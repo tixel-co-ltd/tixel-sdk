@@ -1,0 +1,32 @@
+---
+title: Controlling the Output Pressure
+description: Control the output sound pressure with Intensity and Modulation
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/output-intensity.rs?raw";
+import pySample from "@codes/python/examples/tutorial/output-intensity.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/output-intensity.cs?raw";
+
+The output intensity is controlled by the 8-bit `Intensity` that the `Emission` of each transducer carries.
+Pattern computation functions such as `tixel_rs_pattern::focus` take the intensity as an option.
+For example, the following code sets the intensity to about half of the maximum.
+
+<CodeTabs rust={excerpt(sample, "pattern_intensity")} python={excerpt(pySample, "pattern_intensity")} csharp={excerpt(csSample, "pattern_intensity")} />
+
+Tixel controls the output sound pressure with PWM (pulse width), and by default `Intensity` is converted so that the output sound pressure is roughly proportional to it.
+Strict linearity is not guaranteed because of individual differences between transducers and so on, but the output sound pressure can be considered to increase monotonically with `Intensity`.
+
+The table that converts `Intensity` to a pulse width can be changed with the `SetPulseWidthTable` command.
+
+## Adjusting with Modulation
+
+`Modulation` works by modulating `Intensity` over time.
+Therefore, the intensity actually used is the `Intensity` specified by `Pattern` etc. multiplied by the modulation data (8 bit) of `Modulation` and divided by 255.
+
+For example, in the following code the modulation data varies between 0 and 255 as a 200 Hz sine wave, so the actual intensity varies between 0 and the `Intensity` above.
+
+<CodeTabs rust={excerpt(sample, "modulation")} python={excerpt(pySample, "modulation")} csharp={excerpt(csSample, "modulation")} />

@@ -1,0 +1,54 @@
+---
+title: SamplingConfig
+description: SamplingConfig, the sampling frequency of Modulation / STM
+sidebar:
+  order: 4
+srcPath: crates/tixel-protocol/src/value/sampling_config.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import sample from "@codes/rust/examples/api/basics/sampling-config.rs?raw";
+import pySample from "@codes/python/examples/api/basics/sampling-config.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/sampling-config.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SamplingConfig` represents the sampling frequency of Modulation and STM.
+The sampling frequency must be the ultrasound frequency (40 kHz) divided by an integer.
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+All of the above represent 4 kHz (division ratio 10) and are equivalent.
+
+## Internal representation
+
+`SamplingConfig` holds the division ratio (`NonZeroU16`).
+
+The division ratio <Math tex="N" />, the sampling frequency <Math tex="f_s" /> and the sampling period <Math tex="T_s" /> are related as follows.
+
+<MathBlock tex="f_s = \frac{40\,\mathrm{kHz}}{N}, \quad T_s = 25\,\mathrm{\mu s} \times N" />
+
+The division ratio ranges from 1 to 65535, so the sampling frequency ranges from about 0.61 Hz to 40 kHz and the period from 25 µs to 65535 × 25 µs.
+
+When a frequency or period is given and it does not divide 40 kHz evenly (no integer division ratio), the result is `SamplingConfigError::FreqInvalid` / `PeriodInvalid`.
+Out-of-range values give `FreqOutOfRange` / `PeriodOutOfRange`.
+
+<CodeTabs rust={excerpt(sample, "query")} python={excerpt(pySample, "query")} csharp={excerpt(csSample, "query")} />
+
+| Method     | Returns      | Description        |
+| ---------- | ------------ | ------------------ |
+| `divide()` | `NonZeroU16` | Division ratio     |
+| `freq()`   | `Freq`       | Sampling frequency |
+| `period()` | `Duration`   | Sampling period    |
+
+When the division ratio of a Pattern-based command (`PatternStm` / `FociStm`) is below 10 (above 4 kHz), the Silencer does not apply to its output (see [Silencer](/tixel-sdk/en/guide/silencer/)).
+
+## Presets
+
+Frequently used values are predefined.
+
+| Constant   | Sampling frequency | Division ratio |
+| ---------- | ------------------ | -------------- |
+| `FREQ_40K` | 40 kHz             | 1              |
+| `FREQ_4K`  | 4 kHz              | 10             |

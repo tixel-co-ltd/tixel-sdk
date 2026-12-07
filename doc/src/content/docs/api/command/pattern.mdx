@@ -1,0 +1,75 @@
+---
+title: Pattern
+description: 計算した位相・振幅パターンを Unit へ送るコマンド
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/commands/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import sample from "@codes/rust/examples/api/command/pattern.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/pattern-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/pattern-example.py?raw";
+import pySample from "@codes/python/examples/api/command/pattern.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/pattern-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/pattern.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Pattern` は, 各振動子の位相と振幅をデバイスへ送るコマンド.
+位相と振幅は `Emission` のバッファ 1 つで渡す.
+
+## API
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`Pattern::new` は書き込み先バンクを `PatternBank::B0` とする.
+別バンクへ書く場合は `Pattern::with_bank(bank, emissions)` を使う.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+
+`Pattern(emissions)` は書き込み先バンクを `PatternBank.B0` とする.
+別バンクへ書く場合は `bank=` を指定する.
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+
+`new Pattern(emissions)` は書き込み先バンクを `PatternBank.B0` とする.
+別バンクへ書く場合は `new Pattern(bank, emissions)` を使う.
+</Fragment>
+</CodeTabs>
+
+| フィールド        | 型                    | デフォルト                  | 説明                             |
+| ----------------- | --------------------- | --------------------------- | -------------------------------- |
+| `bank`            | `PatternBank`         | `PatternBank::B0`           | 書き込み先・再生対象のバンク     |
+| `emissions`       | `&[Vec<Emission>]`    | —                           | デバイスごとの位相と振幅         |
+| `transition_mode` | `TransitionMode`      | `TransitionMode::Immediate` | バンク切替時の遷移挙動 ([ActivatePatternBank](/tixel-sdk/api/command/lowlevel/activate-pattern-bank/) 参照) |
+| `encoding`        | `PatternEncoding`     | `PatternEncoding::Full`     | 転送形式 (下記参照)              |
+
+`emissions` は `Geometry::pattern_buffer()` で確保したバッファへ書き込む.
+`emissions` の形 (デバイス数・振動子数) が `Geometry` と合わないと送信時にエラーになる.
+`pattern_buffer()` の初期値は全振動子が無音 (`Emission::NULL`) なので, これをそのまま送ると出力が止まる.
+
+pattern の計算には幾つかの[ヘルパ関数](/tixel-sdk/api/compute/pattern/)が用意されている.
+
+## PatternEncoding
+
+| バリアント | 1 振動子あたり             | 説明 |
+| ---------- | -------------------------- | ---- |
+| `Full`     | 位相 8 bit + 振幅 8 bit    | 全分解能で送る (デフォルト) |
+| `Packed62` | 位相 6 bit + 振幅 2 bit    | 1 byte に詰めて送る. 位相は 64 段, 振幅は 4 段に最近傍で丸められる |
+
+## 等価な低レベルコマンド
+
+`encoding = Full` の `Pattern` は, バンクへの書き込み・設定・切替を 1 フレームで行う [WritePatternFused](/tixel-sdk/api/command/lowlevel/write-pattern-fused/) と等価である.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+`encoding = Packed62` の `Pattern` は, [WritePatternPacked](/tixel-sdk/api/command/lowlevel/write-pattern-packed/) でサンプル 0 を書き, バンクをサンプル数 1 の静止状態に設定してから [ActivatePatternBank](/tixel-sdk/api/command/lowlevel/activate-pattern-bank/) で切り替える.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

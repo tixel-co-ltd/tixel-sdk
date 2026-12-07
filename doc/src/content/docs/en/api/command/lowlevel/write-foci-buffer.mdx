@@ -1,0 +1,42 @@
+---
+title: WriteFociBuffer
+description: Writing foci for Foci STM
+sidebar:
+  order: 18
+srcPath: crates/tixel-rs/src/commands/operation/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/foci-buffer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/foci-buffer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/foci-buffer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/foci-buffer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WriteFociBuffer` is a low-level command that writes a sequence of foci for Foci STM into a Pattern bank.
+The Array Modules compute the phase of each transducer from the received foci and write it into the Pattern bank.
+The computation uses the settings of the preceding [ConfigFociPattern](/tixel-sdk/en/api/command/lowlevel/config-foci-pattern/), so send `ConfigFociPattern` first.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "write")} python={excerpt(pySample, "write")} csharp={excerpt(csSample, "write")} />
+
+| Field         | Type                  | Description                        |
+| ------------- | --------------------- | ---------------------------------- |
+| `bank`        | `PatternBank`         | Destination bank                   |
+| `start_index` | `usize`               | Start sample index within the bank |
+| `points`      | `&[ControlPoints]`    | Sequence of focal samples          |
+
+A `ControlPoints` is one sample holding a list of foci (`ControlPoint`) and an intensity. The number of foci must be the same for all samples.
+See [FociStm](/tixel-sdk/en/api/command/foci-stm/#controlpoint--controlpoints) for details.
+
+`points` that do not fit in one frame are split into several frames at `ControlPoints` boundaries.
+Sending fails if `start_index + points.len()` exceeds 1024.
+
+## Example
+
+Plays foci as a Foci STM with `ConfigFociPattern` → `WriteFociBuffer` → `ConfigPattern` → `ActivatePatternBank` (equivalent to the high-level [FociStm](/tixel-sdk/en/api/command/foci-stm/)).
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

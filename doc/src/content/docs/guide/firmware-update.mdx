@@ -1,0 +1,55 @@
+---
+title: ファームウェア更新
+description: Ethernet 経由で Gateway と Array Module のファームウェアを更新する
+sidebar:
+  order: 8
+---
+
+Tixel Unit のファームウェアは, PC から Ethernet 経由で更新できる.
+Unit の配線は通常の使用時のままでよく, 専用の書き込み器は不要である.
+
+ファームウェアは, Gateway 用と Array Module 用のイメージをまとめたバンドルファイル (`.txlfw`) として提供される.
+
+## 更新ツール
+
+更新には `tixel-firmware-updater` を使う.
+`tixel-firmware-updater` は [コンソール](/tixel-sdk/guide/console/) に同梱されており, コンソールの Firmware タブから GUI で実行することもできる.
+
+```console
+tixel-firmware-updater <バンドルファイル> [--units <Unit 数>] [--interface <インタフェース名>] [--force] [--check]
+```
+
+| オプション      | 既定値   | 説明                                                                                   |
+| --------------- | -------- | -------------------------------------------------------------------------------------- |
+| `--units`       | 1        | 接続している Unit の台数                                                               |
+| `--interface`   | 自動検出 | Unit が接続されているネットワークインタフェースの名前                                  |
+| `--force`       | -        | ファームウェアのバージョンがバンドルと一致していても更新する                           |
+| `--check`       | -        | バンドルのバージョンと, 各 Unit で動いているファームウェアのバージョンを表示するだけで, 更新しない |
+
+ツールは Array Module, Gateway の順に更新する.
+全 Unit のファームウェアのバージョンがバンドルと一致している部分は, `--force` を付けない限り更新しない.
+Unit の台数分の Gateway と Array Module がまとめて更新される.
+
+:::caution
+更新中は, 同じ Unit に接続する他のアプリケーション ([`Client`](/tixel-sdk/api/basics/client/) を使うプログラムなど) を動かさないこと.
+また, 更新中に Unit の電源を切ったり Ethernet ケーブルを抜いたりしないこと.
+:::
+
+## 更新中と更新後の状態
+
+ツールは Array Module を更新する前に全振動子の出力を止めるので, 事前に出力を止めておく必要はない.
+
+更新が終わった Unit は出力を止めたままである.
+また, Gateway を更新すると各 Unit の Gateway が再起動するので, [GatewayConfig](/tixel-sdk/api/basics/gateway-config/) の設定は既定値に戻る.
+更新後に Unit を使うときは, アプリケーションで `Client` を開き直す.
+複数の Unit を使う場合は, 続けて [`realign`](/tixel-sdk/guide/time-sync/#再生位置の整列) で Unit 間の再生位置を揃える.
+
+## 中断した場合
+
+更新が途中で中断した場合は, もう一度 `--force` を付けてツールを実行し, 更新をやり直すこと.
+
+更新後や中断後に Unit が応答しない場合は, Unit の電源を入れ直してからやり直す.
+
+## バージョンの確認
+
+現在のファームウェアバージョンは, `--check` オプションのほか, `Controller::read_firmware_version` / `Controller::read_array_firmware_version` でも確認できる ([状態の確認](/tixel-sdk/guide/diagnostics/#ファームウェアバージョン) 参照).

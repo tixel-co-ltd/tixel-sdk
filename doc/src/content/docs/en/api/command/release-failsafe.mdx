@@ -1,0 +1,36 @@
+---
+title: ReleaseFailsafe
+description: ReleaseFailsafe, which resumes output stopped by failsafe
+sidebar:
+  order: 10.6
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/release-failsafe.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/release-failsafe-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/release-failsafe-example.py?raw";
+import pySample from "@codes/python/examples/api/command/release-failsafe.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/release-failsafe-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/release-failsafe.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ReleaseFailsafe` is a command that resumes output stopped by failsafe (loss of communication with the host or loss of PTP lock).
+For the failsafe conditions and settings, see [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/#failsafe).
+
+The output before the stop resumes as is.
+It does nothing to Units that are not stopped by failsafe.
+A Unit whose trigger condition still holds (e.g. still without PTP lock) rejects it with `Error::DeviceError` (`ErrorKind::FailsafeConditionActive`) and stays stopped.
+If the condition holds again after the release, the Unit enters failsafe again.
+
+[Clear](/tixel-sdk/en/api/command/clear/) does not release failsafe.
+
+The response to `ReleaseFailsafe` is awaited for up to `TransportOption::open_timeout`.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

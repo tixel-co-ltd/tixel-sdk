@@ -1,0 +1,367 @@
+use core::hash::{Hash, Hasher};
+use core::num::NonZeroU16;
+use core::time::Duration as StdDuration;
+
+use pyo3::exceptions::PyTypeError;
+use pyo3::prelude::*;
+use pyo3::types::{PyCapsule, PyComplex, PyInt};
+use tixel_python_capsule::error::invalid_argument;
+use tixel_rs_core::nalgebra::Complex;
+use tixel_rs_core::value::{
+    Emission as CoreEmission, Intensity as CoreIntensity, Phase as CorePhase,
+    SamplingConfig as CoreSamplingConfig,
+};
+
+use crate::units::{Angle, Freq};
+
+#[pyclass(
+    name = "Intensity",
+    module = "tixel_core",
+    eq,
+    ord,
+    hash,
+    frozen,
+    from_py_object
+)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Intensity(pub CoreIntensity);
+
+#[pymethods]
+impl Intensity {
+    #[new]
+    #[pyo3(signature = (value = CoreIntensity::default().0))]
+    fn new(value: u8) -> Self {
+        Self(CoreIntensity(value))
+    }
+
+    #[classattr]
+    #[pyo3(name = "MAX")]
+    fn py_max() -> Self {
+        Self(CoreIntensity::MAX)
+    }
+
+    #[classattr]
+    #[pyo3(name = "MIN")]
+    fn py_min() -> Self {
+        Self(CoreIntensity::MIN)
+    }
+
+    #[getter]
+    fn value(&self) -> u8 {
+        self.0.0
+    }
+
+    fn __int__(&self) -> u8 {
+        self.0.0
+    }
+
+    fn __index__(&self) -> u8 {
+        self.0.0
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Intensity(0x{:02X})", self.0.0)
+    }
+}
+
+#[pyclass(
+    name = "Phase",
+    module = "tixel_core",
+    eq,
+    hash,
+    frozen,
+    from_py_object
+)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct Phase(pub CorePhase);
+
+impl Hash for Phase {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.0.hash(state);
+    }
+}
+
+fn extract_phase(value: &Bound<'_, PyAny>) -> PyResult<CorePhase> {
+    fn extract_complex(value: &Bound<'_, PyAny>) -> PyResult<Option<Complex<f32>>> {
+        let complex = if let Ok(complex) = value.cast::<PyComplex>() {
+            complex.clone()
+        } else if value.hasattr("__complex__")? {
+            value
+                .py()
+                .get_type::<PyComplex>()
+                .call1((value,))?
+                .cast_into::<PyComplex>()?
+        } else {
+            return Ok(None);
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        Ok(Some(Complex::new(
+            complex.real() as f32,
+            complex.imag() as f32,
+        )))
+    }
+
+    if let Ok(phase) = value.cast::<Phase>() {
+        return Ok(phase.get().0);
+    }
+    if let Ok(v) = value.extract::<u8>() {
+        return Ok(CorePhase(v));
+    }
+    if let Ok(angle) = value.cast::<Angle>() {
+        return Ok(CorePhase::from(angle.get().0));
+    }
+    if let Some(complex) = extract_complex(value)? {
+        return Ok(CorePhase::from(complex));
+    }
+    if value.is_instance_of::<PyInt>() {
+        return Err(invalid_argument("Phase expects an int in 0-255"));
+    }
+    Err(PyTypeError::new_err(
+        "Phase expects an int (0-255), an Angle (e.g. 0.5 * pi * rad) or a complex number",
+    ))
+}
+
+#[pymethods]
+impl Phase {
+    #[new]
+    #[pyo3(signature = (value = CorePhase::default()))]
+    fn new(#[pyo3(from_py_with = extract_phase)] value: CorePhase) -> Self {
+        Self(value)
+    }
+
+    #[classattr]
+    #[pyo3(name = "ZERO")]
+    fn py_zero() -> Self {
+        Self(CorePhase::ZERO)
+    }
+
+    #[classattr]
+    #[pyo3(name = "PI")]
+    fn py_pi() -> Self {
+        Self(CorePhase::PI)
+    }
+
+    #[getter]
+    fn value(&self) -> u8 {
+        self.0.0
+    }
+
+    fn rad(&self) -> f32 {
+        self.0.rad()
+    }
+
+    fn __int__(&self) -> u8 {
+        self.0.0
+    }
+
+    fn __index__(&self) -> u8 {
+        self.0.0
+    }
+
+    fn __add__(&self, rhs: Phase) -> Self {
+        Self(self.0 + rhs.0)
+    }
+
+    fn __sub__(&self, rhs: Phase) -> Self {
+        Self(self.0 - rhs.0)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Phase(0x{:02X})", self.0.0)
+    }
+}
+
+#[pyclass(
+    name = "Emission",
+    module = "tixel_core",
+    eq,
+    hash,
+    frozen,
+    from_py_object
+)]
+#[derive(Clone, PartialEq, Eq)]
+pub struct Emission(pub CoreEmission);
+
+impl Hash for Emission {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self.0.phase.0, self.0.intensity.0).hash(state);
+    }
+}
+
+#[pymethods]
+impl Emission {
+    #[new]
+    #[pyo3(signature = (phase = CorePhase::ZERO, intensity = CoreIntensity::MIN))]
+    fn new(
+        #[pyo3(from_py_with = extract_phase)] phase: CorePhase,
+        #[pyo3(from_py_with = extract_intensity)] intensity: CoreIntensity,
+    ) -> Self {
+        Self(CoreEmission { phase, intensity })
+    }
+
+    #[classattr]
+    #[pyo3(name = "NULL")]
+    fn py_null() -> Self {
+        Self(CoreEmission::NULL)
+    }
+
+    #[getter]
+    fn phase(&self) -> Phase {
+        Phase(self.0.phase)
+    }
+
+    #[getter]
+    fn intensity(&self) -> Intensity {
+        Intensity(self.0.intensity)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "Emission(phase=0x{:02X}, intensity=0x{:02X})",
+            self.0.phase.0, self.0.intensity.0
+        )
+    }
+}
+
+fn extract_intensity(value: &Bound<'_, PyAny>) -> PyResult<CoreIntensity> {
+    if let Ok(intensity) = value.cast::<Intensity>() {
+        return Ok(intensity.get().0);
+    }
+    if let Ok(v) = value.extract::<u8>() {
+        return Ok(CoreIntensity(v));
+    }
+    if value.is_instance_of::<PyInt>() {
+        return Err(invalid_argument("Intensity expects an int in 0-255"));
+    }
+    Err(PyTypeError::new_err("Intensity expects an int (0-255)"))
+}
+
+#[pyclass(name = "SamplingConfig", module = "tixel_core", eq, hash, frozen)]
+#[derive(Clone, PartialEq)]
+pub struct SamplingConfig(pub CoreSamplingConfig);
+
+impl Hash for SamplingConfig {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.divide().hash(state);
+    }
+}
+
+#[pymethods]
+impl SamplingConfig {
+    #[classattr]
+    #[pyo3(name = "FREQ_4K")]
+    fn freq_4k() -> Self {
+        Self(CoreSamplingConfig::FREQ_4K)
+    }
+
+    #[classattr]
+    #[pyo3(name = "FREQ_40K")]
+    fn freq_40k() -> Self {
+        Self(CoreSamplingConfig::FREQ_40K)
+    }
+
+    #[new]
+    fn new(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+        if let Ok(freq) = value.extract::<Freq>() {
+            return freq.sampling_config().map(Self).map_err(invalid_argument);
+        }
+        if let Ok(period) = value.extract::<Duration>() {
+            return CoreSamplingConfig::from_period(period.0)
+                .map(Self)
+                .map_err(invalid_argument);
+        }
+        if !value.is_instance_of::<PyInt>() {
+            return Err(PyTypeError::new_err(
+                "SamplingConfig expects an int divider, a frequency (e.g. 4000.0 * Hz), or a Duration",
+            ));
+        }
+        let divide = value
+            .extract::<u16>()
+            .ok()
+            .and_then(NonZeroU16::new)
+            .ok_or_else(|| invalid_argument("divide must be non-zero and at most 65535"))?;
+        Ok(Self(CoreSamplingConfig::new(divide)))
+    }
+
+    fn divide(&self) -> u16 {
+        self.0.divide().get()
+    }
+
+    fn freq(&self) -> Freq {
+        Freq(self.0.freq())
+    }
+
+    fn period(&self) -> Duration {
+        Duration(self.0.period())
+    }
+
+    fn _sampling_config_capsule<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyCapsule>> {
+        tixel_python_capsule::sampling_config_into_capsule(py, self.0)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("{:?}", self.0)
+    }
+}
+
+#[pyclass(
+    name = "Duration",
+    module = "tixel_core",
+    eq,
+    ord,
+    hash,
+    frozen,
+    from_py_object
+)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Hash)]
+pub struct Duration(pub StdDuration);
+
+#[pymethods]
+impl Duration {
+    #[staticmethod]
+    fn from_nanos(nanos: u64) -> Self {
+        Self(StdDuration::from_nanos(nanos))
+    }
+
+    #[staticmethod]
+    fn from_micros(micros: u64) -> Self {
+        Self(StdDuration::from_micros(micros))
+    }
+
+    #[staticmethod]
+    fn from_millis(millis: u64) -> Self {
+        Self(StdDuration::from_millis(millis))
+    }
+
+    #[staticmethod]
+    fn from_secs(secs: u64) -> Self {
+        Self(StdDuration::from_secs(secs))
+    }
+
+    #[staticmethod]
+    fn from_secs_f64(secs: f64) -> PyResult<Self> {
+        StdDuration::try_from_secs_f64(secs)
+            .map(Self)
+            .map_err(invalid_argument)
+    }
+
+    fn as_nanos(&self) -> u128 {
+        self.0.as_nanos()
+    }
+
+    fn as_micros(&self) -> u128 {
+        self.0.as_micros()
+    }
+
+    fn as_millis(&self) -> u128 {
+        self.0.as_millis()
+    }
+
+    fn as_secs_f64(&self) -> f64 {
+        self.0.as_secs_f64()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Duration({:?})", self.0)
+    }
+}

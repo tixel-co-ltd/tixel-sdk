@@ -1,0 +1,70 @@
+[package]
+name = "tixel-simulator"
+version = "0.1.0"
+authors = ["shun suzuki <suzuki@tixel.co.jp>"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+publish = false
+description = "Serve emulated Tixel Units over loopback UDP and draw the sound field they emit."
+
+[workspace]
+
+[[bin]]
+name = "tixel-simulator"
+path = "src/main.rs"
+
+[dependencies]
+tixel-rs = { path = "../crates/tixel-rs", features = ["std"] }
+tixel-rs-firmware-emulator = { path = "../crates/tixel-rs-firmware-emulator", features = ["udp"] }
+tixel-rs-pattern-holo = { path = "../crates/tixel-rs-pattern-holo" }
+
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+bytemuck = { version = "1.25.2", default-features = false, features = ["derive"] }
+clap = { version = "4.6.10", default-features = false, features = [
+    "std",
+    "derive",
+    "help",
+    "usage",
+    "error-context",
+] }
+eframe = { version = "0.38.0", default-features = false, features = [
+    "wgpu",
+    "default_fonts",
+    "links",
+    "persistence",
+    "wayland",
+    "x11",
+] }
+glam = { version = "0.34.3", default-features = false, features = ["std", "bytemuck"] }
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time"] }
+tracing = { version = "0.1.44", default-features = false }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = [
+    "std",
+    "fmt",
+    "ansi",
+    "env-filter",
+] }
+
+[dev-dependencies]
+approx = { version = "0.5.1", default-features = false, features = ["std"] }
+
+[lints.rust]
+warnings = "deny"
+unreachable_pub = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+wildcard_enum_match_arm = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+struct_excessive_bools = "allow"

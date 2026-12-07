@@ -1,0 +1,57 @@
+---
+title: Failsafe
+description: Failsafe that makes a Unit stop its output when communication or time synchronization is lost
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/failsafe.rs?raw";
+import pySample from "@codes/python/examples/guide/failsafe.py?raw";
+import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
+
+Tixel has a failsafe feature with which a Unit stops its own output when communication with the host is lost or when it loses the lock of [time synchronization](/tixel-sdk/en/guide/time-sync/).
+Both are disabled by default and can be enabled with [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/).
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| Field                         | Trigger                                                               | Range         |
+| ----------------------------- | --------------------------------------------------------------------- | ------------- |
+| `failsafe_host_timeout`       | The given time has passed since the last frame from the host          | 100 ms - 60 s |
+| `failsafe_ptp_unlock_timeout` | The lock of time synchronization has been lost for the given time     | 3 s - 60 s    |
+
+Each condition does not hold while no frame from the host has been received since startup, or while time synchronization has never locked since startup, respectively.
+
+The failsafe is evaluated per Unit, and a Unit in failsafe stops the output of all its transducers.
+The failsafe stops the output after the [Silencer](/tixel-sdk/en/guide/silencer/) and the [pulse width table](/tixel-sdk/en/guide/pulse-width/), so the stop is not silenced and the output stops regardless of the pulse width table.
+The Pattern / Modulation / Silencer / output mask settings are kept while the output is stopped.
+
+The [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/) settings return to their defaults (disabled) when the Gateway restarts, so set them every time you open a `Client`.
+
+## Communication loss failsafe and keep-alive
+
+With `failsafe_host_timeout`, a Unit that has not heard from the host for that time stops its output.
+The default is `None` (disabled): even if communication is lost because of a host crash or a cable break, the Unit does not stop the ultrasound.
+
+The `Client` sends nothing to the Units on its own while there is nothing to send.
+When you set `failsafe_host_timeout`, the application must therefore keep sending some frame periodically.
+Keep the interval well below `failsafe_host_timeout` (less than half as a guideline).
+
+The following example reads the Gateway firmware version every 100 ms from a separate task as a keep-alive.
+Since `Controller` sends through `&self`, `client.controller()` can be cloned and passed to another task.
+
+<CodeTabs rust={excerpt(sample, "keepalive")} python={excerpt(pySample, "keepalive")} csharp={excerpt(csSample, "keepalive")} />
+
+## Release
+
+The output stopped by the failsafe does not resume automatically, even after the condition clears.
+Send [`ReleaseFailsafe`](/tixel-sdk/en/api/command/release-failsafe/) to resume it.
+
+<CodeTabs rust={excerpt(sample, "release")} python={excerpt(pySample, "release")} csharp={excerpt(csSample, "release")} />
+
+Sending `ReleaseFailsafe` to a Unit that is still unlocked results in `Error::DeviceError` (`ErrorKind::FailsafeConditionActive`), and the output stays stopped.
+Send it again after the lock recovers.
+The lock state can be checked with `Controller::read_sync_status` (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/#checking-the-synchronization-state)).
+
+[`Clear`](/tixel-sdk/en/api/command/clear/) does not release the failsafe.

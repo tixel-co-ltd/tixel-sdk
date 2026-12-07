@@ -1,0 +1,17 @@
+{
+    "name": "Tixel.Pattern.Holo",
+    "rootNamespace": "Tixel.Holo",
+    "references": [
+        "Tixel.Pattern",
+        "Tixel.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

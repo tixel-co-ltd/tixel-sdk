@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.14,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "tixel-emulator"
+description = "Python bindings for tixel-rs-emulator (emission recording, sound-field computation and the UDP emulator)."
+requires-python = ">=3.10"
+classifiers = ["Programming Language :: Python :: Free Threading :: 2 - Beta"]
+license = "MIT"
+version = "0.1.0"
+dependencies = ["tixel-core==0.1.0", "tixel==0.1.0", "polars", "numpy"]
+
+[tool.maturin]
+module-name = "tixel_emulator"
+manifest-path = "Cargo.toml"
+include = ["THIRD-PARTY-LICENSES.md", "LICENSE"]

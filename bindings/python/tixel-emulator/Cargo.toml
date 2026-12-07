@@ -1,0 +1,25 @@
+[package]
+name = "tixel-python-emulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs-emulator (emission recording, sound-field computation and the UDP emulator)."
+
+[lib]
+name = "tixel_emulator"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs.workspace = true
+tixel-rs-emulator.workspace = true
+tixel-rs-firmware-emulator = { workspace = true, features = ["udp"] }
+tixel-python-capsule = { workspace = true, features = ["frame"] }
+pyo3.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "net", "sync", "time"] }
+zerocopy = { workspace = true, features = ["std"] }
+self_cell.workspace = true
+
+[lints]
+workspace = true

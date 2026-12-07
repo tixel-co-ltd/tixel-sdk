@@ -1,0 +1,48 @@
+---
+title: Simulator
+description: 音場シミュレータの起動と接続
+sidebar:
+  order: 10
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`Simulator` は, Tixel の出力音場を可視化する音場シミュレータ.
+実機がなくても, クライアントが送ったデータから生成される音場を確認できる.
+
+Simulator は PC 上で Tixel Unit を模擬し, クライアントから届いたデータを実機と同じように処理して, その音場をウィンドウに描画する.
+
+## 起動
+
+`Simulator` は GUI コンソール `tixel-console` に同梱されている.
+
+[コンソール](/tixel-sdk/guide/console/) の手順で `tixel-console` を入手して起動し, 上部の「Simulator」タブで「Start」を押すと Simulator のウィンドウが開く.
+「Stop」で終了する.
+
+## 接続
+
+Simulator は IPv6 のループバックアドレスで待ち受けるので, クライアントは Simulator と同じホストで動かす必要がある.
+
+Simulator は既定でポート 34997 で待ち受ける.
+ポートはコンソールの Simulator タブの「UDP port」で変えられる.
+
+クライアントからの接続は, [`TransportOption`](/tixel-sdk/api/basics/transport-option/#interface) の `iface` に `Interface::Loopback` を指定する.
+文字列からは `"loopback"` (既定ポート), または `"loopback:<ポート>"` で作れる.
+
+<CodeTabs
+  rust={'let option = TransportOption {\n    iface: Interface::from("loopback"),\n    ..Default::default()\n};'}
+  python={'option = TransportOption(iface="loopback")'}
+  csharp={'var option = new TransportOption\n{\n    Iface = Interface.Loopback(34997),\n};'}
+/>
+
+## ジオメトリ
+
+台数・配置は Simulator の画面 (Geometry タブ) で設定する.
+クライアントはジオメトリを Simulator へ送らないので, クライアントを開く前に, Geometry タブの台数と配置をクライアントのジオメトリに合わせておく.
+Geometry タブの n 番目の Unit が, クライアントの `geometry[n]` に対応する.
+
+各 Unit の原点 (mm) と姿勢 (ZYZ オイラー角, 度) を入力して配置する.
+「Save to file」で設定したジオメトリを JSON ファイルに保存し, 「Load from file」で読み込める.
+
+Unit の台数を変えると模擬している Unit が作り直されるので, クライアントを開き直す.
+配置・姿勢・順序だけを変えた場合は, Unit の状態は保たれる.

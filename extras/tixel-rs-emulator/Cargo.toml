@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = ["examples"]
+
+[workspace.package]
+version = "0.1.0"
+authors = ["shun suzuki <suzuki@tixel.co.jp>"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+keywords = ["tixel"]
+
+[workspace.lints.rust]
+warnings = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+wildcard_enum_match_arm = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_precision_loss = "allow"
+
+[workspace.dependencies]
+tixel-rs = { version = "0.1.0", path = "../../crates/tixel-rs" }
+tixel-rs-firmware-emulator = { version = "0.1.0", path = "../../crates/tixel-rs-firmware-emulator" }
+tixel-rs-pattern-holo = { version = "0.1.0", path = "../../crates/tixel-rs-pattern-holo" }
+tixel-rs-emulator = { path = "." }
+tixel-rs-pattern = { path = "../../crates/tixel-rs-pattern" }
+tixel-rs-modulation = { path = "../../crates/tixel-rs-modulation" }
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+textplots = { version = "0.8.7", default-features = false }
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+rayon = { version = "1.12.0", default-features = false }
+tokio = { version = "1.54.1", default-features = false }
+
+[package]
+name = "tixel-rs-emulator"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+description = "Hardware-free emulator for Tixel: records what the devices would emit and computes the ultrasound sound field offline."
+readme = "README.md"
+categories = ["science"]
+
+[dependencies]
+tixel-rs = { workspace = true, features = ["std"] }
+tixel-rs-firmware-emulator.workspace = true
+tixel-rs-pattern-holo.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+tixel-rs-pattern.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

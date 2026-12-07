@@ -1,0 +1,32 @@
+from tixel.geometry import Geometry, Tixel, offset
+from tixel.units import m, mm, s
+from tixel_pattern import (
+    LaguerreGaussianOption,
+    laguerre_gaussian_intensity,
+    laguerre_gaussian_phase,
+    wavelength,
+)
+
+geometry = Geometry([Tixel()])
+
+emissions = geometry.pattern_buffer()
+
+target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)
+option = LaguerreGaussianOption(p=0, l=1, waist=10.0 * mm)
+wl = wavelength(340.0 * m / s)
+laguerre_gaussian_phase(
+    geometry,
+    target,
+    [0.0, 0.0, 1.0],
+    option,
+    wl,
+    emissions,
+)
+laguerre_gaussian_intensity(
+    geometry,
+    target,
+    [0.0, 0.0, 1.0],
+    option,
+    wl,
+    emissions,
+)

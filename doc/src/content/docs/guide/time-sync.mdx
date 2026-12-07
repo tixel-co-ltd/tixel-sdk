@@ -1,0 +1,103 @@
+---
+title: 時刻同期
+description: PTP による Unit 間の時刻同期と, 出力タイミングの整列
+sidebar:
+  order: 4
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/time-sync.rs?raw";
+import pySample from "@codes/python/examples/guide/time-sync.py?raw";
+import csSample from "@codes/csharp/examples/guide/time-sync.cs?raw";
+
+Tixel では, 複数の振動子からの超音波出力を揃えるため, 出力のタイミングを同期させている.
+
+## Unit 内の同期
+
+Unit 内の全 Array Module は, Gateway が生成する 40 kHz の同期信号を共有して駆動される.
+そのため Unit 内の出力は常に揃っており, ユーザが同期を意識する必要はない.
+
+## Unit 間の同期
+
+Unit 間では, 各 Unit の時計を PTP (Precision Time Protocol, IEEE 1588) で同期させる.
+PTP の通信はユーザの送信したデータとは別に, Unit 同士が Ethernet 上で自動的に行う.
+
+Unit 0 (PC に最も近い Unit) が時刻の基準になり, 他の Unit は基準の時刻へ自分の時計を合わせ続ける.
+各 Unit は同期した時計の 1 秒ごとの境界に自分の 40 kHz 同期信号の位相を合わせるので, 時計が同期すれば Unit 間の出力タイミングも揃う.
+基準との同期が取れた状態を「ロックした」と言う.
+
+Unit の番号は [`Client`](/tixel-sdk/api/basics/client/) を開いたときに割り当てられるため, 基準となる Unit は `open` するまで決まらない.
+電源投入後に初めて `open` した直後は, まだロックしていないことがある.
+
+PTP の動作パラメータは [GatewayConfig](/tixel-sdk/api/basics/gateway-config/) で変更できるが, 通常は既定値のままでよい.
+
+### 同期状態の確認
+
+各 Unit の同期状態は `Controller::read_sync_status` で確認できる.
+`Client` からは `client.controller()` 経由で呼ぶ.
+`read_sync_status` は Rust のみで, Python / C# のバインディングには無い.
+
+<CodeTabs rust={excerpt(sample, "status")} />
+
+`state` は以下のいずれかである.
+
+| 状態       | 意味                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| `Locked`   | 基準にロックしている                                                     |
+| `Holdover` | 基準との同期を失っている. 直前の周波数補正を保ったまま自走している       |
+| `FreeRun`  | 有効な補正を持たずに自走している (起動直後, またはホールドオーバーの打ち切り後) |
+
+ホールドオーバーが 60 秒続くと, その Unit は `FreeRun` に移り, 40 kHz 同期信号を止める (後述の[注意](#低レベル-api)を参照).
+このとき `stopped_by_sync_loss` が `true` になる.
+同期が回復すると `stopped_by_sync_loss` は自動で `false` に戻るが, 同期信号は止まったままである.
+同期信号の再開には, 後述の `realign` を使う.
+
+同期を失ったときに出力を止める時間を短くしたい場合は, [フェイルセーフ](/tixel-sdk/guide/failsafe/) を使う.
+
+## 再生位置の整列
+
+Modulation や STM の再生位置は, 各 Array Module が電源投入時から数えた 40 kHz の波数から計算される.
+全 Unit の電源を同時に入れれば, 全 Unit の波数が揃い, 再生位置も揃う.
+
+一方, 以下の場合には Unit 間で波数がずれ, そのずれは残り続ける.
+
+- Unit の電源を別々に入れた場合
+- 一部の Unit だけがリセットされた場合
+- 同期を失って同期信号が止まった場合
+
+この場合は `Controller::realign` で全 Unit の波数を揃え直す.
+
+<CodeTabs rust={excerpt(sample, "realign")} python={excerpt(pySample, "realign")} csharp={excerpt(csSample, "realign")} />
+
+`realign` は, 全 Unit の出力を一旦止め, 全 Array Module の波数を 0 に戻してから, 全 Unit で同じ 1 秒の境界から出力を再開させる.
+その後, 全 Unit が揃って再開したかを確かめ, 揃っていなければ [`TransportOption`](/tixel-sdk/api/basics/transport-option/) の `realign_attempts` 回まで再試行する.
+1 回の試行には約 1.2 秒かかり, その間は出力が途切れる.
+再試行しても揃わなければ `Error::Realign` を返す.
+
+`realign` は全 Unit がロックしている必要があり, ロックしていない Unit があれば `RealignError::NotLocked` を返す.
+その場合はロックするまで待ってから呼び直す.
+
+`RealignError` のバリアントは以下の通り.
+
+| バリアント     | 意味                                                         |
+| -------------- | ------------------------------------------------------------ |
+| `NotLocked`    | ロックしていない Unit がある                                 |
+| `EnableMissed` | 出力を再開しなかった Unit がある                             |
+| `Late`         | 出力の再開が他の Unit より遅れた Unit がある                 |
+| `EdgeSpread`   | Unit によって異なる 1 秒の境界で出力を再開した               |
+
+## 低レベル API
+
+`realign` の内部で使う操作も `Controller` から呼び出せる.
+
+| メソッド                       | 説明                                                                |
+| ------------------------------ | ------------------------------------------------------------------- |
+| `set_sync_enabled(enabled)`    | 全 Unit の 40 kHz 同期信号を停止 / 再開する. 再開は次の 1 秒の境界から |
+| `set_sync_enabled_at(seconds)` | 同期した時計の `seconds` 秒の時点で同期信号を再開する               |
+| `realign_arrays()`             | 全 Array Module の波数を 0 に戻す. 同期信号を止めた状態で呼ぶ        |
+
+:::caution
+同期信号を止めると, 出力は無音にならず, 止めた時点の駆動状態のまま凍結する.
+出力を止めたい場合は, 同期信号を止める前に無音の [`Pattern`](/tixel-sdk/api/command/pattern/) を送ること.
+:::

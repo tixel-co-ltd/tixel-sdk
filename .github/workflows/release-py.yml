@@ -1,0 +1,104 @@
+name: release-py
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'py-v*'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: wheels (${{ matrix.os }}, ${{ matrix.abi.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        abi:
+          - name: abi3
+            python: '3.10'
+          - name: abi3t
+            python: '3.15t'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+      - uses: actions/setup-python@v7.1.0
+        id: python
+        with:
+          python-version: ${{ matrix.abi.python }}
+      - name: Select the interpreter
+        env:
+          PYTHON_PATH: ${{ steps.python.outputs.python-path }}
+        run: |
+          case "$RUNNER_OS" in
+            Linux) echo "INTERPRETER=python${{ matrix.abi.python }}" >> "$GITHUB_ENV" ;;
+            Windows) echo "INTERPRETER=$(cygpath -m "$PYTHON_PATH")" >> "$GITHUB_ENV" ;;
+            *) echo "INTERPRETER=$PYTHON_PATH" >> "$GITHUB_ENV" ;;
+          esac
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: cargo-about
+      - name: Generate third-party licenses
+        run: cargo xtask py license
+
+      - name: Build tixel-core
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel-core/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+      - name: Build tixel
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+      - name: Build tixel-pattern
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel-pattern/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+      - name: Build tixel-pattern-holo
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel-pattern-holo/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+      - name: Build tixel-modulation
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel-modulation/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+      - name: Build tixel-emulator
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          manylinux: '2_28'
+          args: --release -m tixel-emulator/Cargo.toml -i ${{ env.INTERPRETER }} -o dist
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wheels-${{ matrix.os }}-${{ matrix.abi.name }}
+          path: bindings/python/dist/*.whl
+
+  publish:
+    name: release-py
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: dist
+          pattern: wheels-*
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

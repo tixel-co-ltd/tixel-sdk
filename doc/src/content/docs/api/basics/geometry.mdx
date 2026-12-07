@@ -1,0 +1,111 @@
+---
+title: Geometry
+description: Unit の物理配置を表現する Geometry
+sidebar:
+  order: 0
+srcPath: crates/tixel-rs-core/src/geometry/mod.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import sample from "@codes/rust/examples/api/basics/geometry.rs?raw";
+import pySample from "@codes/python/examples/api/basics/geometry.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/geometry.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Geometry` は Tixel Unit の物理配置 (位置・姿勢) を表現する.
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`Tixel::new(origin, rotation)` は原点位置 (`Point3`) と姿勢 (`UnitQuaternion`) から 1 台の Unit を構築する.
+`Tixel::default()` は原点に回転なしで置いた Unit である.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+
+`Tixel(origin, rotation)` は原点位置と姿勢 (`[w, x, y, z]` の単位クォータニオン) から 1 台の Unit を構築する.
+`Tixel()` は原点に回転なしで置いた Unit である.
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+
+`new TixelDevice(origin, rotation)` は原点位置 (`Vector3`) と姿勢 (`Quaternion`) から 1 台の Unit を構築する.
+`new TixelDevice()` は原点に回転なしで置いた Unit である.
+</Fragment>
+</CodeTabs>
+
+`Geometry::new` に複数台を渡すと, 先頭から順にデバイス番号 (`idx`) が割り振られる.
+1 デバイスは 1 Unit (Gateway 1 台とその配下の Array Module) に対応する.
+`Geometry::new` に渡す順序は Unit のデイジーチェーン上の順序 (上流から下流) に揃える.
+
+## Tixel
+
+`Tixel` は 1 Unit の振動子配置を表す.
+振動子は 20 × 14 の格子に 10.5 mm 間隔で並ぶ.
+`origin` は格子の左下の振動子の位置で, ローカル座標の `+x` が右, `+y` が上, `+z` が放射方向である.
+デバイス内の振動子番号は row-major (`idx = y * GRID_X + x`) で振られる.
+
+| 定数              | 値      | 説明                          |
+| ----------------- | ------- | ----------------------------- |
+| `NUM_TRANSDUCERS` | `280`   | 1 Unit の振動子数             |
+| `GRID_X`          | `20`    | 格子の列数                    |
+| `GRID_Y`          | `14`    | 格子の行数                    |
+| `PITCH_MM`        | `10.5`  | 振動子間隔 [mm]               |
+| `DEVICE_WIDTH`    | `210.0` | `GRID_X * PITCH_MM` [mm]      |
+| `DEVICE_HEIGHT`   | `147.0` | `GRID_Y * PITCH_MM` [mm]      |
+
+## API
+
+配置全体の情報取得と, 各 `Device` へのアクセスを提供する.
+
+<CodeTabs rust={excerpt(sample, "access")} python={excerpt(pySample, "access")} csharp={excerpt(csSample, "access")} />
+
+| メソッド               | 返り値                             | 説明                                  |
+| ---------------------- | ---------------------------------- | ------------------------------------- |
+| `num_devices()`        | `usize`                            | デバイス台数                          |
+| `num_transducers()`    | `usize`                            | 全デバイスの振動子総数                |
+| `center()`             | `Point3<f32>`                      | アレイ全体の中心座標                  |
+| `pattern_buffer()`     | `Vec<Vec<Emission>>`               | Pattern 計算用のバッファを確保 (初期値 `Emission::NULL` = 無音) |
+| `phase_buffer()`       | `Vec<Vec<Phase>>`                  | 位相バッファを確保 (初期値 0)         |
+| `intensity_buffer()`   | `Vec<Vec<Intensity>>`              | 振幅バッファを確保 (初期値最大)       |
+| `output_mask_buffer()` | `Vec<Vec<u8>>`                     | `SetOutputMask` 用の出力マスクバッファを確保 (初期値 `0xFF`) |
+| `is_empty()`           | `bool`                             | デバイスが 1 台も無いか               |
+| `iter()` / `&geometry` | `Iterator<Item = &Device>`         | 各 `Device` を走査                    |
+| `geometry[i]`          | `&Device`                          | `i` 番目の `Device` を取得            |
+
+バッファはいずれも `[デバイス][振動子]` の 2 次元で, 振動子の並びは `Device::positions()` と同じである.
+
+## Device
+
+1 台のデバイス (Unit) を表す.
+`geometry[i]` または `&geometry` の走査で得る.
+各振動子の位置や, デバイスの姿勢を取得できる.
+振動子の法線方向はデバイス内で共通で, `axial_direction()` が返す.
+
+<CodeTabs rust={excerpt(sample, "device")} python={excerpt(pySample, "device")} csharp={excerpt(csSample, "device")} />
+
+| メソッド             | 返り値                  | 説明                                          |
+| -------------------- | ----------------------- | --------------------------------------------- |
+| `idx()`              | `usize`                 | `Geometry` 内でのデバイス番号                 |
+| `num_transducers()`  | `usize`                 | 振動子数                                      |
+| `center()`           | `Point3<f32>`           | デバイス中心座標                              |
+| `rotation()`         | `UnitQuaternion<f32>`   | デバイスの姿勢 (回転)                         |
+| `x_direction()`      | `UnitVector3<f32>`      | ローカル x 軸方向                             |
+| `y_direction()`      | `UnitVector3<f32>`      | ローカル y 軸方向                             |
+| `axial_direction()`  | `UnitVector3<f32>`      | 軸方向 (超音波の放射方向)                     |
+| `positions()`        | `&[Point3<f32>]`        | 全振動子の位置                                |
+| `position(i)`        | `Point3<f32>`           | `i` 番目の振動子の位置                        |
+| `to_local(p)`        | `Point3<f32>`           | グローバル座標 `p` をデバイスのローカル座標 (先頭の振動子が原点) へ変換 |
+
+## 座標ヘルパ
+
+座標を組み立てるヘルパがある.
+引数の型が `Length` になっており, `150 * mm` のように単位を指定することができる ([単位](/tixel-sdk/api/basics/units/) 参照).
+座標の内部表現は mm である.
+
+| 関数                | 返り値          | 説明                                         |
+| ------------------- | --------------- | -------------------------------------------- |
+| `point(x, y, z)`    | `Point3<f32>`   | 絶対座標の点                                 |
+| `offset(x, y, z)`   | `Vector3<f32>`  | 相対変位ベクトル                             |

@@ -1,0 +1,88 @@
+---
+title: コンセプト
+description: Tixel SDK のアーキテクチャと設計思想
+sidebar:
+  order: 1
+---
+
+import Mermaid from "@components/Mermaid.astro";
+
+このページでは Tixel SDK の全体像と中心的な概念を説明する.
+各 API の詳細は [API リファレンス](/tixel-sdk/api/basics/geometry/) を参照すること.
+
+Tixel は多数の超音波振動子の位相と振幅を制御し, 空間中に任意の音場を生成する装置である.
+本 SDK はこの位相・振幅の計算と, 装置への送信を担う.
+
+## システム構成
+
+Tixel のシステムは, PC と, Ethernet でデイジーチェーン接続した 1 台以上の Tixel Unit からなる.
+
+<Mermaid
+  title="システム構成"
+  code={`flowchart LR
+  PC["PC (Tixel SDK)"]
+  subgraph U0["Unit 0"]
+    GW0["Gateway"]
+    AM0["Array Module × 4"]
+    GW0 --> AM0
+  end
+  subgraph U1["Unit 1"]
+    GW1["Gateway"]
+    AM1["Array Module × 4"]
+    GW1 --> AM1
+  end
+  PC -- Ethernet --> GW0
+  GW0 -- Ethernet --> GW1`}
+/>
+
+- **Tixel Unit**: 280 個の振動子を持つ 1 台の装置. SDK では 1 台の Unit を 1 デバイスとして扱う.
+- **Gateway**: Unit ごとに 1 つあり, PC との通信と Unit 間の時刻同期を担う.
+- **Array Module**: Unit ごとに 4 つあり, それぞれが 70 個の振動子を駆動する.
+
+PC と Unit は IPv6 リンクローカルの UDP で通信する.
+専用のネットワークインタフェースカードやドライバは不要で, 通常の Ethernet ポートを使う.
+Unit は電源投入時に番号を持たず, [`Client`](/tixel-sdk/api/basics/client/) を開いたときに PC に近い順に 0, 1, 2, ... と番号が割り当てられる.
+
+振動子は 40 kHz で駆動され, 位相と振幅はそれぞれ 8 bit で指定する.
+Unit 間の出力は PTP (IEEE 1588) による時刻同期で揃えられる ([時刻同期](/tixel-sdk/guide/time-sync/) 参照).
+
+## 駆動信号の生成
+
+各振動子へ送る駆動信号は, 以下のデータフローで生成される.
+
+<Mermaid
+  title="駆動信号生成のデータフロー"
+  code={`flowchart LR
+  PS["Pattern / STM"]
+  MASK["Output mask"]
+  CORR["Phase correction"]
+  MOD["Modulation"]
+  MUL(["×"])
+  SIL["Silencer"]
+  PWE["Pulse width table"]
+  PWM["PWM"]
+  PS -- Intensity --> MASK
+  MASK --> SIL
+  SIL -- Intensity --> MUL
+  MOD --> MUL
+  MUL --> PWE
+  PS -- Phase --> CORR
+  CORR --> SIL
+  PWE --> PWM
+  SIL -- Phase --> PWM`}
+/>
+
+- Pattern の振幅には出力マスク ([SetOutputMask](/tixel-sdk/api/command/output-mask/)) が掛かり, 位相には位相補正 ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/)) が加わる.
+- 振幅には Modulation の値が掛かる.
+- 位相と振幅の急な変化は [Silencer](/tixel-sdk/guide/silencer/) が補間する.
+- 振幅は [パルス幅テーブル](/tixel-sdk/guide/pulse-width/) でパルス幅に変換され, PWM 信号として出力される.
+
+## 全体像
+
+Tixel SDK は次の層から構成される.
+
+- **Geometry**: Unit の物理配置 (位置・姿勢) を表現する.
+- **Pattern**: 各振動子の位相と振幅 (`Emission`) を並べたバッファ.
+- **Modulation**: 出力振幅を時間方向に変調する (AM).
+- **STM**: Pattern をデバイス上のタイマで切り替える機能.
+- **Client**: 上記の Pattern や Modulation などのデータをデバイスへ送信する.

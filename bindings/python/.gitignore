@@ -1,0 +1,10 @@
+target
+.venv
+.venv-*
+__pycache__/
+.mypy_cache/
+*.pyc
+*.so
+
+*/THIRD-PARTY-LICENSES.md
+*/LICENSE

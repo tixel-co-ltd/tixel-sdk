@@ -1,0 +1,48 @@
+---
+title: Modulation
+description: Amplitude modulation (AM) that modulates the output amplitude over time
+sidebar:
+  order: 20
+---
+
+import Math from "@components/Math.astro";
+import Install from "@components/Install.astro";
+
+Modulation is an amplitude modulation (AM) feature that modulates the output amplitude of each transducer over time.
+It applies a coefficient sequence common to all transducers while sampling it at a fixed period, thereby varying the intensity of the sound field produced by the Pattern over time.
+
+<Install rust="tixel-rs-modulation" />
+
+Each sample is an 8 bit amplitude coefficient <Math tex="0 \le m \le 255" />, which is multiplied by the transducer output amplitude and then divided by 255 (rounded down).
+<Math tex="m = 255" /> means no modulation, and <Math tex="m = 0" /> means silence.
+
+## Output Buffer
+
+Every function writes into a `&mut Vec<u8>`.
+The existing contents of the buffer are cleared before writing.
+`modulation_buffer()` returns an empty `Vec<u8>` with capacity for the maximum number of samples a bank can hold (4096).
+
+## SamplingConfig
+
+Each sample in the buffer is applied in order at the period of the `SamplingConfig` passed to the [Modulation](/tixel-sdk/en/api/command/modulation/) command (`Modulation::new(config, &buffer)`).
+`sine` / `square` / `fourier` take the same `SamplingConfig` and compute the waveform at its sampling frequency <Math tex="f_s" />.
+<Math tex="f_s" /> is an integer division of 40 kHz; for example, `SamplingConfig::FREQ_4K` is 4 kHz (see [SamplingConfig](/tixel-sdk/en/api/basics/sampling-config/)).
+Pass the same `SamplingConfig` to the command as the one used for the computation.
+
+## Function List
+
+- [constant](/tixel-sdk/en/api/compute/modulation/constant/) — constant amplitude (no modulation)
+- [sine](/tixel-sdk/en/api/compute/modulation/sine/) — sine wave
+- [square](/tixel-sdk/en/api/compute/modulation/square/) — square wave
+- [fourier](/tixel-sdk/en/api/compute/modulation/fourier/) — synthesis of multiple sine waves
+- [radiation_pressure](/tixel-sdk/en/api/compute/modulation/radiation/) — radiation pressure correction
+
+All failures are returned as `ModulationError`.
+
+## Smoothing
+
+The Modulation is applied after the Silencer, so the steps between the samples of the table are output as intensity steps as they are (see [Silencer](/tixel-sdk/en/guide/silencer/#modulation-steps)).
+To smooth the steps, process the table with the following before sending it.
+
+- `low_pass(&mut buffer, from, to, cutoff)` — stretches a table made at the sampling frequency `from` to `to` by repeating each sample, then applies a circular low-pass filter (Kaiser-windowed sinc, β = 8) with cutoff `cutoff`. The division of `to` must divide that of `from` (`ModulationError::LowPassNotUpsampling`). A result longer than 4096 samples gives `ModulationError::UpsampledTooLong`. `cutoff` must be below the Nyquist frequency of `to` and at least the frequency of one table cycle (`ModulationError::CutoffOutOfRange`). Send the result with `to` as the `SamplingConfig`
+- `quiet(&mut buffer, from)` — calls `low_pass` with `to` = 20 kHz (`QUIET_SAMPLING`) and `cutoff` = 148.6 Hz (`QUIET_CUTOFF`, −3 dB point at about 115 Hz) and returns the `SamplingConfig` it used. These settings reproduce the silencing filter of the FPGA of the old AUTD3

@@ -1,0 +1,57 @@
+---
+title: フェイルセーフ
+description: 通信途絶・時刻同期の喪失時に Unit が出力を止めるフェイルセーフ
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/failsafe.rs?raw";
+import pySample from "@codes/python/examples/guide/failsafe.py?raw";
+import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
+
+ホストとの通信が途絶えたときや, [時刻同期](/tixel-sdk/guide/time-sync/) のロックを失ったときに, Unit が自分で出力を止めるフェイルセーフ機能がある.
+どちらも既定では無効で, [GatewayConfig](/tixel-sdk/api/basics/gateway-config/) で有効化できる.
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| フィールド                    | 発動条件                                                         | 設定範囲      |
+| ----------------------------- | ---------------------------------------------------------------- | ------------- |
+| `failsafe_host_timeout`       | ホストからのフレームを最後に受けてから指定時間以上経過した       | 100 ms - 60 s |
+| `failsafe_ptp_unlock_timeout` | 時刻同期のロックを失った状態が指定時間以上続いた                 | 3 s - 60 s    |
+
+起動後にホストのフレームを 1 度も受けていない間, および時刻同期が 1 度もロックしていない間は, それぞれの条件は成り立たない.
+
+フェイルセーフは Unit ごとに判定され, 発動した Unit は全振動子の出力を止める.
+フェイルセーフは [Silencer](/tixel-sdk/guide/silencer/) と[パルス幅テーブル](/tixel-sdk/guide/pulse-width/)の後段で出力を止めるため, 停止は静音化されず, パルス幅テーブルの内容によらず出力は止まる.
+出力を止めている間も, Pattern / Modulation / Silencer / 出力マスクの設定は保持される.
+
+[GatewayConfig](/tixel-sdk/api/basics/gateway-config/) の設定は Gateway の再起動で既定値 (無効) に戻るので, `Client` を開くたびに設定する.
+
+## 通信途絶のフェイルセーフと生存確認
+
+`failsafe_host_timeout` を指定すると, ホストからの通信がその時間途絶えた Unit は出力を止める.
+既定は `None` (無効) で, ホストのクラッシュやケーブル断で通信が途絶えても Unit は超音波を止めない.
+
+`Client` は, 送るものが無い間, 自分からは Unit へ何も送らない.
+そのため `failsafe_host_timeout` を指定した場合は, アプリケーション側で定期的に何らかのフレームを送り続ける必要がある.
+間隔は `failsafe_host_timeout` より十分短くする (半分未満を目安にする).
+
+以下は, 別タスクから 100 ms ごとに Gateway のファームウェアバージョンを読み出して生存確認とする例.
+`Controller` は `&self` で送信できるので, `client.controller()` を複製して別タスクへ渡せる.
+
+<CodeTabs rust={excerpt(sample, "keepalive")} python={excerpt(pySample, "keepalive")} csharp={excerpt(csSample, "keepalive")} />
+
+## 解除
+
+フェイルセーフで止まった出力は, 条件が消えても自動では戻らない.
+[`ReleaseFailsafe`](/tixel-sdk/api/command/release-failsafe/) を送ると再開する.
+
+<CodeTabs rust={excerpt(sample, "release")} python={excerpt(pySample, "release")} csharp={excerpt(csSample, "release")} />
+
+時刻同期のロックを失ったままの Unit へ `ReleaseFailsafe` を送ると, `Error::DeviceError` (`ErrorKind::FailsafeConditionActive`) になり, 出力は止まったままになる.
+ロックが回復してから送り直すこと.
+ロックの状態は `Controller::read_sync_status` で確認できる ([時刻同期](/tixel-sdk/guide/time-sync/#同期状態の確認) 参照).
+
+[`Clear`](/tixel-sdk/api/command/clear/) ではフェイルセーフは解除されない.

@@ -1,0 +1,37 @@
+---
+title: WriteModulationBuffer
+description: Writing to the Modulation buffer
+sidebar:
+  order: 15
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/mod-bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/mod-bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/mod-bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/mod-bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WriteModulationBuffer` is a low-level command that writes an AM waveform (`&[u8]`) to the given bank at the given offset.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "write")} python={excerpt(pySample, "write")} csharp={excerpt(csSample, "write")} />
+
+| Field      | Type             | Description                      |
+| ---------- | ---------------- | -------------------------------- |
+| `bank`     | `ModulationBank` | Destination bank                 |
+| `offset`   | `usize`          | Start offset within the bank     |
+| `data`     | `&[u8]`          | AM waveform samples              |
+
+`data` that does not fit in one frame is split into several frames.
+Sending fails if `data` is empty or if `offset + data.len()` exceeds 4096.
+
+## Example
+
+Plays an AM waveform with `WriteModulationBuffer` → `ConfigModulation` → `ActivateModulationBank` (equivalent to the high-level [Modulation](/tixel-sdk/en/api/command/modulation/)).
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

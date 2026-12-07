@@ -1,0 +1,52 @@
+---
+title: SetPhaseCorrection
+description: 振動子ごとの位相補正 SetPhaseCorrection
+sidebar:
+  order: 8
+srcPath: crates/tixel-rs/src/commands/operation/phase_correction.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/phase-correction.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/phase-correction-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/phase-correction-example.py?raw";
+import pySample from "@codes/python/examples/api/command/phase-correction.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/phase-correction-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/phase-correction.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetPhaseCorrection` は, 各振動子へ加える位相オフセットを設定するコマンド.
+ここで設定したオフセットは以降のすべての出力位相へ加算される.
+振動子ごとの個体差を補正するためのもので, Pattern とは独立に保持される.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| フィールド | 型                | 説明                                                                                     |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `phases`   | `Vec<Vec<Phase>>` | デバイスごとの位相オフセット表. `Geometry::phase_buffer()` で確保する (初期値 0 = 補正なし) |
+
+位相補正は [Clear](/tixel-sdk/api/command/clear/) でも Array Module の初期化でも消えない.
+電源投入直後は全振動子 0 (補正なし) である.
+
+## Flash への保存
+
+位相補正は Array Module の Flash に保存できる.
+
+<CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
+
+`Controller::store_phase_correction()` は, 現在の位相補正を Flash に保存する.
+保存中は Array Module の出力が止まり, 自動では再開しない.
+出力を再開するには, 続けて `Controller::init_arrays()` を呼ぶ.
+
+電源投入時に Flash の値が自動で読み込まれることはない.
+保存した位相補正を使うときは, `open` の後に `Controller::restore_phase_correction()` を 1 度呼ぶ.
+
+<CodeTabs rust={excerpt(fullSample, "restore")} python={excerpt(pyFullSample, "restore")} csharp={excerpt(csFullSample, "restore")} />
+
+一度も保存していない場合は `ErrorKind::PhaseCorrectionNotStored`, 保存したデータが壊れている場合は `ErrorKind::PhaseCorrectionCorrupted`, 保存した形式が現在のファームウェアと合わない場合は `ErrorKind::PhaseCorrectionVersionMismatch` の `Error::DeviceError` になる.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

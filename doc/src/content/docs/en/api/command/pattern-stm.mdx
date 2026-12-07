@@ -1,0 +1,65 @@
+---
+title: PatternStm
+description: STM that switches a sequence of host-computed Patterns at high speed
+sidebar:
+  order: 3
+srcPath: crates/tixel-rs/src/commands/stm/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/pattern-stm.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/pattern-stm-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/pattern-stm-example.py?raw";
+import pySample from "@codes/python/examples/api/command/pattern-stm.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/pattern-stm-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/pattern-stm.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`PatternStm` provides an STM feature that switches arbitrary sound fields (phase and intensity of each transducer) with a timer inside the devices.
+Unlike [FociStm](/tixel-sdk/en/api/command/foci-stm/), it can handle any Pattern, but transfers more data (= higher latency).
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Argument   | Type                       | Description                                          |
+| ---------- | -------------------------- | ---------------------------------------------------- |
+| `config`   | `SamplingConfig`           | Sampling setting per sample                          |
+| `samples`  | `&[Vec<Vec<Emission>>]`    | Phase and intensity of each sample (1 to 1024 samples) |
+| `option`   | `PatternStmOption`         | Options such as transfer format, loop and transition |
+
+`config` is the sampling setting per sample.
+Each element of `samples` has the same shape as `Geometry::pattern_buffer()`.
+
+## PatternStmOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field             | Type              | Default                     | Description                  |
+| ----------------- | ----------------- | --------------------------- | ---------------------------- |
+| `bank`            | `PatternBank`     | `PatternBank::B0`           | Bank to write and play       |
+| `loop_behavior`   | `LoopBehavior`    | `LoopBehavior::Infinite`    | Number of loops              |
+| `transition_mode` | `TransitionMode`  | `TransitionMode::Immediate` | Timing of the bank switch    |
+| `encoding`        | `PatternEncoding` | `PatternEncoding::Full`     | Transfer format of one sample (see [Pattern](/tixel-sdk/en/api/command/pattern/#patternencoding)) |
+
+For the behavior of `loop_behavior` and `transition_mode`, see [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+
+## Transfer format
+
+| `encoding` | Frames per sample                                                   |
+| ---------- | ------------------------------------------------------------------- |
+| `Full`     | [WritePatternComponent](/tixel-sdk/en/api/command/lowlevel/write-pattern-component/) × 2 (phase and intensity) |
+| `Packed62` | [WritePatternPacked](/tixel-sdk/en/api/command/lowlevel/write-pattern-packed/) × 1                  |
+
+The number of frames grows with the number of samples, so sending with [`send_streaming`](/tixel-sdk/en/api/basics/client/#streaming) is faster.
+
+## Equivalent low-level commands
+
+`PatternStm` expands into [WritePatternComponent](/tixel-sdk/en/api/command/lowlevel/write-pattern-component/) (or [WritePatternPacked](/tixel-sdk/en/api/command/lowlevel/write-pattern-packed/)) + [ConfigPattern](/tixel-sdk/en/api/command/lowlevel/config-pattern/) + [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+The following combination is equivalent to `PatternStm::new(config, &samples, option)` with `encoding = Full`.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

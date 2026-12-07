@@ -1,0 +1,55 @@
+---
+title: Firmware Update
+description: Updating the Gateway and Array Module firmware over Ethernet
+sidebar:
+  order: 8
+---
+
+The firmware of a Tixel Unit can be updated from the PC over Ethernet.
+The Unit can stay wired as in normal use, and no dedicated programmer is needed.
+
+The firmware is provided as a bundle file (`.txlfw`) that contains the images for the Gateway and the Array Modules.
+
+## Update tool
+
+Use `tixel-firmware-updater` for the update.
+`tixel-firmware-updater` is bundled with the [console](/tixel-sdk/en/guide/console/), and it can also be run from the console's Firmware tab with a GUI.
+
+```console
+tixel-firmware-updater <bundle file> [--units <number of Units>] [--interface <interface name>] [--force] [--check]
+```
+
+| Option        | Default     | Description                                                                        |
+| ------------- | ----------- | ---------------------------------------------------------------------------------- |
+| `--units`     | 1           | Number of connected Units                                                          |
+| `--interface` | autodetect  | Name of the network interface the Units are connected to                           |
+| `--force`     | -           | Update even if the firmware version already matches the bundle                     |
+| `--check`     | -           | Only print the bundle versions and the firmware versions running on each Unit; do not update |
+
+The tool updates the Array Modules first and then the Gateways.
+A part whose firmware version already matches the bundle on all Units is not updated unless `--force` is given.
+The Gateways and Array Modules of all Units are updated together.
+
+:::caution
+During the update, do not run other applications that connect to the same Units (such as programs using a [`Client`](/tixel-sdk/en/api/basics/client/)).
+Also do not power off the Units or unplug the Ethernet cables during the update.
+:::
+
+## State during and after the update
+
+The tool stops the output of all transducers before updating the Array Modules, so you do not need to stop the output beforehand.
+
+After the update, the Units keep their output stopped.
+Updating the Gateways also restarts the Gateway of each Unit, so the [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/) settings return to their defaults.
+To use the Units after the update, open a `Client` again in your application.
+When using multiple Units, then align their playback positions with [`realign`](/tixel-sdk/en/guide/time-sync/#aligning-the-playback-position).
+
+## If the update is interrupted
+
+If the update is interrupted, run the tool again with `--force` to redo the update.
+
+If a Unit does not respond after an update or an interruption, power-cycle the Unit and try again.
+
+## Checking the version
+
+Besides the `--check` option, the current firmware versions can be read with `Controller::read_firmware_version` / `Controller::read_array_firmware_version` (see [Checking the State](/tixel-sdk/en/guide/diagnostics/#firmware-versions)).

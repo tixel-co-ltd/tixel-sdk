@@ -1,0 +1,8 @@
+dist/
+.astro/
+node_modules/
+env.d.ts
+.cache/
+codes/rust/target/
+
+src/content/versions/*

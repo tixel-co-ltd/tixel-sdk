@@ -1,0 +1,101 @@
+---
+title: Silencer
+description: How the Silencer interpolates abrupt phase and intensity changes to suppress audible noise
+sidebar:
+  order: 2
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import SilencerPlot from "@components/SilencerPlot.astro";
+
+When the focus is moved quickly or the intensity is changed abruptly, the phase and intensity data given to the transducers change abruptly over time, which shows up as audible noise.
+
+Tixel has a Silencer feature that suppresses this noise by linearly interpolating changes in phase and intensity data.
+
+The Silencer is configured with [`SetSilencer`](/tixel-sdk/en/api/command/silencer/).
+
+## Theory
+
+See the paper by Suzuki et al.[^suzuki2020] for details.
+The outline is as follows.
+
+- Amplitude-modulated ultrasound produces audible sound.
+- When driving an ultrasound transducer, a phase change causes an amplitude fluctuation.
+    - Therefore audible noise is produced.
+- Linearly interpolating the phase change so that it changes in steps suppresses the amplitude fluctuation.
+    - Therefore the noise can be reduced.
+- The finer the interpolation, the smaller the noise.
+
+## Phase interpolation
+
+The Silencer quiets the output by linearly interpolating the change of the phase <Math tex="P" /> so that it changes in steps.
+This is almost equivalent to passing the phase time series through a moving-average filter, but differs in that it takes the periodicity of the phase into account.
+
+Let <Math tex="T" /> be the value of one phase period.
+That is, <Math tex="P=0" /> corresponds to <Math tex="0\,\mathrm{rad}" /> and <Math tex="P=T" /> to <Math tex="2\pi\,\mathrm{rad}" /> (the phase of Tixel has 8 bits, so <Math tex="T=256" />).
+For the current phase <Math tex="P" /> and the target <Math tex="P_r" />, the Silencer updates <Math tex="P" /> as follows.
+
+<MathBlock tex="P \leftarrow \begin{cases} P + \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{if } |P_r - P| \le T/2 \\ P - \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{(otherwise)} \end{cases}" />
+
+Here <Math tex="\Delta" /> is the update amount per step, and the update is performed every ultrasound period (25 µs).
+The figure below shows the phase change when the target changes at <Math tex="t_s" /> (<Math tex="T=12" /> for readability).
+The smaller <Math tex="\Delta" />, the smoother the change and the stronger the noise suppression.
+
+<SilencerPlot mode="phase" period={12} p0={2} target={6} delta={1} />
+
+When the distance to the target exceeds <Math tex="T/2" />, the opposite direction is shorter, so the Silencer interpolates that way.
+For example, with <Math tex="T=12" />, going from <Math tex="P=2" /> to <Math tex="P_r=10" />, <Math tex="P=-2" /> is closer than <Math tex="P=10" />.
+
+Because of this implementation, the behavior can differ from a moving-average filter.
+In terms of fidelity to the original time series the moving-average filter is correct, but handling phase changes larger than <Math tex="\pi" /> and a variable <Math tex="\Delta" /> (variable filter length) is cumbersome, hence the current implementation.
+
+## Intensity interpolation
+
+Since amplitude fluctuation causes noise, applying an equivalent filter to the intensity parameter <Math tex="D" /> suppresses the noise caused by intensity changes.
+Unlike the phase, the intensity is not periodic, so for the current <Math tex="D" /> and the target <Math tex="D_r" /> it is updated as follows.
+
+<MathBlock tex="D \leftarrow D + \mathrm{sign}(D_r - D) \min (|D_r - D|, \Delta)" />
+
+<SilencerPlot mode="intensity" p0={40} target={200} delta={16} />
+
+The intensity target is the Pattern intensity after the output mask has been applied (see [Concept](/tixel-sdk/en/guide/concept/#drive-signal-generation)).
+The Modulation is applied after the Silencer, so intensity changes caused by the modulation are not interpolated (see [Modulation steps](#modulation-steps)).
+Likewise, the phase target is the phase after the phase correction has been added.
+
+## Modes
+
+There are two interpolation modes.
+
+- `FixedCompletionTime`: specifies the completion time so that phase / intensity changes complete in a fixed time.
+    - The completion time must be an integer multiple of the ultrasound period (25 µs).
+    - Each time the target changes, <Math tex="\Delta" /> is recomputed from the distance between the current value and the target.
+- `FixedUpdateRate`: specifies <Math tex="\Delta" /> above directly, so the speed of phase / intensity change is the same for all transducers.
+
+The default is `FixedCompletionTime` with completion times of 250 µs for intensity and 1 ms for phase.
+Disabling the Silencer (`SetSilencer::disable()`) is equivalent to completing phase / intensity changes in a single step of one ultrasound period (25 µs).
+
+In `FixedCompletionTime` mode, if the completion time is longer than the sampling period, the next data arrives before the target is reached, so the value moves on to the next target without completing the interpolation.
+To prevent this, by default (strict mode) a completion time longer than the sampling period is an error.
+For how to deal with this error, see [Tutorial/Silencer](/tixel-sdk/en/getting-started/tutorial/silencer/).
+
+## When the Silencer does not apply
+
+Regardless of the Silencer settings, no interpolation is performed in the following cases.
+
+- When the sampling frequency of the Pattern (STM) exceeds 4 kHz (the division of `SamplingConfig` is less than 10).
+  Neither phase nor intensity is interpolated, and the targets are output as they are.
+
+## Modulation steps
+
+The Modulation is applied after the Silencer, so the steps between the samples of the modulation table are not interpolated by the Silencer.
+The intensity steps at every sample change, and larger steps are more likely to produce audible noise.
+To make the modulation quiet, smooth the table before sending it.
+`low_pass` in `tixel-rs-modulation` stretches the table to a target sampling frequency and then applies a low-pass filter.
+`quiet` calls it with the same settings as the filter the FPGA of the old AUTD3 used for silencing (20 kHz, −3 dB point at about 115 Hz).
+The table is treated as a loop, so the seam from the end back to the start is smoothed as well.
+
+AUTD3 (FPGA) applies the Modulation before the Silencer, so the Silencer also interpolates the modulation steps.
+Tixel applies them in the opposite order.
+
+[^suzuki2020]: Suzuki, Shun, et al. "Reducing amplitude fluctuation by gradual phase shift in midair ultrasound haptics." IEEE transactions on haptics 13.1 (2020): 87-93.

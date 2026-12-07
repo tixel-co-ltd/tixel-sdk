@@ -1,0 +1,19 @@
+{
+    "name": "Tixel.Samples.FocusSine",
+    "rootNamespace": "Tixel.Samples",
+    "references": [
+        "Tixel",
+        "Tixel.Core",
+        "Tixel.Pattern",
+        "Tixel.Modulation"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

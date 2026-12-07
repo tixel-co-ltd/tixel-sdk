@@ -1,0 +1,75 @@
+---
+title: Pattern
+description: Command that sends a computed phase/intensity pattern to the Units
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/commands/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import sample from "@codes/rust/examples/api/command/pattern.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/pattern-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/pattern-example.py?raw";
+import pySample from "@codes/python/examples/api/command/pattern.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/pattern-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/pattern.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Pattern` is a command that sends the phase and intensity of each transducer to the devices.
+Phases and intensities are passed together in a single buffer of `Emission`.
+
+## API
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`Pattern::new` writes to `PatternBank::B0`.
+To write to another bank, use `Pattern::with_bank(bank, emissions)`.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+
+`Pattern(emissions)` writes to `PatternBank.B0`.
+To write to another bank, pass `bank=`.
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+
+`new Pattern(emissions)` writes to `PatternBank.B0`.
+To write to another bank, use `new Pattern(bank, emissions)`.
+</Fragment>
+</CodeTabs>
+
+| Field             | Type                  | Default                     | Description                      |
+| ----------------- | --------------------- | --------------------------- | -------------------------------- |
+| `bank`            | `PatternBank`         | `PatternBank::B0`           | Bank to write and play           |
+| `emissions`       | `&[Vec<Emission>]`    | —                           | Phase and intensity per device   |
+| `transition_mode` | `TransitionMode`      | `TransitionMode::Immediate` | Behavior when switching banks (see [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/)) |
+| `encoding`        | `PatternEncoding`     | `PatternEncoding::Full`     | Transfer format (see below)      |
+
+Write `emissions` into a buffer allocated with `Geometry::pattern_buffer()`.
+If the shape of `emissions` (number of devices and transducers) does not match the `Geometry`, sending fails.
+`pattern_buffer()` is initialized to silence (`Emission::NULL`) for every transducer, so sending it as is stops the output.
+
+Several [helper functions](/tixel-sdk/en/api/compute/pattern/) are provided to compute patterns.
+
+## PatternEncoding
+
+| Variant    | Per transducer                   | Description |
+| ---------- | -------------------------------- | ----------- |
+| `Full`     | 8-bit phase + 8-bit intensity    | Full resolution (default) |
+| `Packed62` | 6-bit phase + 2-bit intensity    | Packed into one byte. The phase is rounded to 64 levels and the intensity to 4 levels (nearest) |
+
+## Equivalent low-level commands
+
+A `Pattern` with `encoding = Full` is equivalent to [WritePatternFused](/tixel-sdk/en/api/command/lowlevel/write-pattern-fused/), which writes, configures and switches the bank in a single frame.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+A `Pattern` with `encoding = Packed62` writes sample 0 with [WritePatternPacked](/tixel-sdk/en/api/command/lowlevel/write-pattern-packed/), configures the bank as a static single-sample pattern, and then switches with [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

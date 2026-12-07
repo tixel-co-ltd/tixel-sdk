@@ -1,0 +1,37 @@
+using System;
+using System.Threading.Tasks;
+using Tixel;
+using static Tixel.Units;
+
+// HIDE
+namespace DocSamples.ApiCommandPatternStmExample;
+
+internal static class Sample
+{
+    internal static async Task Run()
+    {
+        // HIDE_END
+        using var geometry = new Geometry(new[] { new TixelDevice() });
+        var option = new TransportOption();
+        using var client = await Client.OpenAsync(geometry, option);
+
+        var center = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);
+        var wavelength = Pattern.Wavelength(340.0f * m / s);
+        var samples = new EmissionBuffer[200];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var theta = 2.0f * MathF.PI * i / samples.Length;
+            var target = center + Offset(30.0f * MathF.Cos(theta) * mm, 30.0f * MathF.Sin(theta) * mm, 0.0f * mm);
+            samples[i] = geometry.EmissionBuffer();
+            Pattern.Focus(geometry, target, wavelength, samples[i]);
+        }
+
+        await client.SendStreamingAsync(new PatternStm(
+            new SamplingConfig(1.0f * Hz * samples.Length),
+            samples,
+            new PatternStmOption()
+        ));
+        // HIDE
+    }
+}
+// HIDE_END

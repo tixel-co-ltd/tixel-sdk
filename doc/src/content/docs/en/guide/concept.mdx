@@ -1,0 +1,88 @@
+---
+title: Concept
+description: Architecture and design philosophy of the Tixel SDK
+sidebar:
+  order: 1
+---
+
+import Mermaid from "@components/Mermaid.astro";
+
+This page explains the overall picture of the Tixel SDK and its central concepts.
+For details of each API, refer to the [API reference](/tixel-sdk/en/api/basics/geometry/).
+
+Tixel is a device that controls the phase and amplitude of many ultrasound transducers to generate an arbitrary sound field in space.
+This SDK computes the phases and amplitudes and sends them to the device.
+
+## System structure
+
+A Tixel system consists of a PC and one or more Tixel Units daisy-chained over Ethernet.
+
+<Mermaid
+  title="System structure"
+  code={`flowchart LR
+  PC["PC (Tixel SDK)"]
+  subgraph U0["Unit 0"]
+    GW0["Gateway"]
+    AM0["Array Module × 4"]
+    GW0 --> AM0
+  end
+  subgraph U1["Unit 1"]
+    GW1["Gateway"]
+    AM1["Array Module × 4"]
+    GW1 --> AM1
+  end
+  PC -- Ethernet --> GW0
+  GW0 -- Ethernet --> GW1`}
+/>
+
+- **Tixel Unit**: one device with 280 transducers. The SDK treats one Unit as one device.
+- **Gateway**: one per Unit. It handles the communication with the PC and the time synchronization between Units.
+- **Array Module**: four per Unit. Each drives 70 transducers.
+
+The PC and the Units communicate over UDP on IPv6 link-local addresses.
+No dedicated network card or driver is needed; an ordinary Ethernet port is enough.
+Units have no number at power-on; when a [`Client`](/tixel-sdk/en/api/basics/client/) is opened, they are numbered 0, 1, 2, ... starting from the one closest to the PC.
+
+The transducers are driven at 40 kHz, and phase and amplitude are each specified with 8 bits.
+The outputs of different Units are aligned by time synchronization with PTP (IEEE 1588) (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/)).
+
+## Drive signal generation
+
+The drive signal sent to each transducer is generated through the following data flow.
+
+<Mermaid
+  title="Data flow of drive signal generation"
+  code={`flowchart LR
+  PS["Pattern / STM"]
+  MASK["Output mask"]
+  CORR["Phase correction"]
+  MOD["Modulation"]
+  MUL(["×"])
+  SIL["Silencer"]
+  PWE["Pulse width table"]
+  PWM["PWM"]
+  PS -- Intensity --> MASK
+  MASK --> SIL
+  SIL -- Intensity --> MUL
+  MOD --> MUL
+  MUL --> PWE
+  PS -- Phase --> CORR
+  CORR --> SIL
+  PWE --> PWM
+  SIL -- Phase --> PWM`}
+/>
+
+- The output mask ([SetOutputMask](/tixel-sdk/en/api/command/output-mask/)) is applied to the Pattern's amplitude, and the phase correction ([SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) is added to its phase.
+- The amplitude is multiplied by the Modulation value.
+- Abrupt changes of phase and amplitude are interpolated by the [Silencer](/tixel-sdk/en/guide/silencer/).
+- The amplitude is converted into a pulse width by the [pulse width table](/tixel-sdk/en/guide/pulse-width/) and output as a PWM signal.
+
+## Overview
+
+The Tixel SDK consists of the following layers.
+
+- **Geometry**: represents the physical placement (position and orientation) of the Units.
+- **Pattern**: a buffer of the phase and amplitude (`Emission`) of each transducer.
+- **Modulation**: modulates the output amplitude over time (AM).
+- **STM**: switches Patterns with a timer on the device.
+- **Client**: sends the above data, such as Pattern and Modulation, to the devices.

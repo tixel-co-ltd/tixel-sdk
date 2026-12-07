@@ -1,0 +1,38 @@
+---
+title: ConfigPattern
+description: Configuring a Pattern bank
+sidebar:
+  order: 13
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ConfigPattern` is a low-level command that sets the playback parameters of a Pattern bank.
+The settings are only written; to activate them, send [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+Banks holding Foci STM foci are also configured with this command.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| Field           | Type              | Description                                       |
+| --------------- | ----------------- | ------------------------------------------------- |
+| `bank`          | `PatternBank`     | Target bank                                       |
+| `config`        | `SamplingConfig`  | Playback sampling frequency                       |
+| `size`          | `usize`           | Number of samples in the bank (1 to 1024)         |
+| `loop_behavior` | `LoopBehavior`    | Number of playback loops (`Infinite` / `Finite`)  |
+
+With `loop_behavior` set to `Finite(n)`, the last sample keeps being output after `n` loops (it does not become silent).
+`LoopBehavior::ONCE` is `Finite(1)`.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

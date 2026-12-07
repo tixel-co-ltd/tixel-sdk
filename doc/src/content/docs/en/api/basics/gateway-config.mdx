@@ -1,0 +1,62 @@
+---
+title: GatewayConfig
+description: Runtime settings of the Gateway (PTP, failsafe and watchdog)
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs/src/instruction/instructions/gateway_config.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/gateway-config.rs?raw";
+import pySample from "@codes/python/examples/api/basics/gateway-config.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/gateway-config.cs?raw";
+
+`GatewayConfig` holds the runtime settings of the Gateway of each Unit.
+It configures the PTP time synchronization, the failsafe conditions and the hardware watchdog.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+`Controller::set_config` sends the same settings to every Unit, and `Controller::read_config` returns the current settings of each Unit.
+From a `Client`, call them through `client.controller()`.
+
+The settings live only in the Gateway's RAM and return to their defaults when the Gateway restarts (including after a firmware update).
+To change only some fields, modify the values read with `read_config` and send them back.
+
+| Field                         | Type               | Default  | Range                    | Description |
+| ----------------------------- | ------------------ | -------- | ------------------------ | ----------- |
+| `ptp_sync_interval`           | `Duration`         | 1 s      | 125 ms - 1 s             | Interval of the PTP Sync messages. Effective only on Unit 0 |
+| `ptp_step_threshold`          | `Duration`         | 1 ms     | 100 µs - 10 ms           | Step the clock when the offset exceeds this |
+| `ptp_max_rate_ppb`            | `u32`              | 5000000  | 100000 - 5000000         | Limit of the PI servo rate correction [ppb] |
+| `ptp_kp_milli`                | `u32`              | 700      | 100 - 1500               | Proportional gain of the PI servo (in 1/1000) |
+| `ptp_ki_milli`                | `u32`              | 300      | 0 - 1000                 | Integral gain of the PI servo (in 1/1000). 0 means P control only |
+| `failsafe_host_timeout`       | `Option<Duration>` | `None`   | 100 ms - 60 s            | Time without frames from the host before entering failsafe |
+| `failsafe_ptp_unlock_timeout` | `Option<Duration>` | `None`   | 3 s - 60 s               | Time without PTP lock before entering failsafe |
+| `watchdog_timeout`            | `Option<Duration>` | `None`   | 6 s - 8 s                | Hardware watchdog timeout. The same value is used for the Gateway and all Array Modules |
+
+`None` means disabled.
+Durations are truncated to ms (ns for `ptp_step_threshold`) when sent.
+Settings containing an out-of-range value are rejected by the Gateway with `Error::DeviceError` (`ErrorKind::InvalidConfig`).
+`Some(Duration::ZERO)` is rejected as out of range.
+
+For the PTP parameters, see [Time Synchronization](/tixel-sdk/en/guide/time-sync/).
+
+## Failsafe
+
+When `failsafe_host_timeout` or `failsafe_ptp_unlock_timeout` is set, the Unit enters failsafe and stops its output when either of the following holds.
+
+- At least `failsafe_host_timeout` has passed since the last frame from the host
+- PTP has been unlocked for at least `failsafe_ptp_unlock_timeout`
+
+Neither condition holds until the first frame from the host has been received after boot, or until PTP has locked once, respectively.
+The Pattern / Modulation / Silencer / output mask settings are kept during failsafe.
+Failsafe is not released automatically when the condition goes away; release it with [ReleaseFailsafe](/tixel-sdk/en/api/command/release-failsafe/).
+
+## Watchdog
+
+Setting `watchdog_timeout` enables the hardware watchdogs of the Gateway and the Array Modules.
+Once enabled, the watchdog cannot be stopped until the next restart.
+After it is enabled, only the same value is accepted; a different value or `None` is rejected with `InvalidConfig`.
+To disable it or change the timeout, restart the Gateway with `Controller::reboot` first.

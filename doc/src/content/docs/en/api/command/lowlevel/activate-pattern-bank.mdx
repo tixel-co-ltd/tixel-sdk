@@ -1,0 +1,45 @@
+---
+title: ActivatePatternBank
+description: Switching the Pattern bank
+sidebar:
+  order: 14
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ActivatePatternBank` is a low-level command that switches the Pattern bank being played.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "change")} python={excerpt(pySample, "change")} csharp={excerpt(csSample, "change")} />
+
+| Field             | Type             | Description              |
+| ----------------- | ---------------- | ------------------------ |
+| `bank`            | `PatternBank`    | Bank to switch to        |
+| `transition_mode` | `TransitionMode` | Behavior of the switch   |
+
+## TransitionMode
+
+| Value       | When the switch happens |
+| ----------- | ----------------------- |
+| `Immediate` | Immediately. The new bank starts from its first sample |
+| `SyncIdx`   | When the sample index of the bank being played next returns to 0. Immediately if that bank has finished its finite loops and stopped |
+| `Ext`       | Extended mode. If the new bank loops infinitely, switch immediately, and from then on switch to the other bank every time the sample index of the bank being played returns to 0. If the new bank loops finitely, same as `SyncIdx` |
+
+`SyncIdx` switches happen in the same ultrasound period on every Array Module.
+
+While `Ext` alternates between the two banks, the `loop_behavior` of each bank is ignored and both are treated as infinite loops.
+To stop alternating, switch again with a transition mode other than `Ext`.
+By rewriting one bank while the other is playing, a long sequence can be played seamlessly.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

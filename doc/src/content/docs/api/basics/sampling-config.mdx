@@ -1,0 +1,54 @@
+---
+title: SamplingConfig
+description: Modulation / STM のサンプリング周波数を表す SamplingConfig
+sidebar:
+  order: 4
+srcPath: crates/tixel-protocol/src/value/sampling_config.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import sample from "@codes/rust/examples/api/basics/sampling-config.rs?raw";
+import pySample from "@codes/python/examples/api/basics/sampling-config.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/sampling-config.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SamplingConfig` は Modulation や STM のサンプリング周波数を表す.
+サンプリング周波数は超音波周波数 (40 kHz) を整数で分周した値でなければならない.
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+上記はいずれも 4 kHz (分周比 10) を表し, 互いに等価.
+
+## 内部表現
+
+`SamplingConfig` は分周比 (`NonZeroU16`) を保持する.
+
+分周比 <Math tex="N" /> とサンプリング周波数 <Math tex="f_s" />, サンプリング周期 <Math tex="T_s" /> の関係は次の通り.
+
+<MathBlock tex="f_s = \frac{40\,\mathrm{kHz}}{N}, \quad T_s = 25\,\mathrm{\mu s} \times N" />
+
+分周比の範囲は 1 から 65535 なので, サンプリング周波数は約 0.61 Hz から 40 kHz, 周期は 25 µs から 65535 × 25 µs になる.
+
+周波数・周期で指定した場合, それが 40 kHz を割り切れない (整数の分周比にならない) と `SamplingConfigError::FreqInvalid` / `PeriodInvalid` になる.
+範囲外は `FreqOutOfRange` / `PeriodOutOfRange` になる.
+
+<CodeTabs rust={excerpt(sample, "query")} python={excerpt(pySample, "query")} csharp={excerpt(csSample, "query")} />
+
+| メソッド   | 返り値       | 説明               |
+| ---------- | ------------ | ------------------ |
+| `divide()` | `NonZeroU16` | 分周比             |
+| `freq()`   | `Freq`       | サンプリング周波数 |
+| `period()` | `Duration`   | サンプリング周期   |
+
+Pattern 系 (`PatternStm` / `FociStm`) の分周比が 10 未満 (4 kHz を超える) のとき, その出力には Silencer が効かない ([Silencer](/tixel-sdk/guide/silencer/) 参照).
+
+## プリセット
+
+よく使う定数はあらかじめ用意されている.
+
+| 定数       | サンプリング周波数 | 分周比 |
+| ---------- | ------------------ | ------ |
+| `FREQ_40K` | 40 kHz             | 1      |
+| `FREQ_4K`  | 4 kHz              | 10     |

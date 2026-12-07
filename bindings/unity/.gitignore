@@ -1,0 +1,11 @@
+*/*.cs
+
+*/*.meta
+
+*/Plugins/
+
+*/LICENSE.md
+*/THIRD-PARTY-LICENSES.md
+*/NOTICE
+
+dist/

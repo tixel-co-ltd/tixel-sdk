@@ -1,0 +1,82 @@
+---
+title: Checking the State
+description: Reading the connection state, firmware versions and fault records of the Units
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/diagnostics.rs?raw";
+import pySample from "@codes/python/examples/guide/diagnostics.py?raw";
+import csSample from "@codes/csharp/examples/guide/diagnostics.cs?raw";
+
+`Controller` has methods that read the state of the Units.
+From a `Client`, call them via `client.controller()`.
+The Python / C# bindings only read the firmware versions, as methods of `Client`.
+The other methods are Rust only.
+Each of them collects the replies from all Units and returns them in Unit order.
+
+For the time synchronization state, see [Time Synchronization](/tixel-sdk/en/guide/time-sync/#checking-the-synchronization-state).
+
+## lane and dev
+
+A Unit has four Array Modules, and an Array Module drives 70 transducers with five devices (14 per device).
+The methods below call an Array Module a lane (0 - 3) and a device inside an Array Module a dev (0 - 4).
+For which region of the transducer grid each lane covers, see [Tixel Unit](/tixel-sdk/en/hardware/unit/#lanes-and-transducers).
+
+## List of Units
+
+`units()` returns the number assigned to each Unit at `open` (`unit_id`) and the Unit's IPv6 link-local address (`addr`).
+
+<CodeTabs rust={excerpt(sample, "units")} />
+
+## Firmware versions
+
+`read_firmware_version()` returns the Gateway firmware version of each Unit, and `read_array_firmware_version()` returns the firmware version of every device of all Array Modules of each Unit.
+For updating the firmware, see [Firmware Update](/tixel-sdk/en/guide/firmware-update/).
+
+<CodeTabs rust={excerpt(sample, "version")} python={excerpt(pySample, "version")} csharp={excerpt(csSample, "version")} />
+
+## Communication state
+
+`heartbeat()` checks whether the Gateway can communicate with each device of each lane, and returns the result per Unit and per lane.
+The result of each lane has the state of the whole lane, `status`, and the state of each device, `devices`.
+Both are `ErrorKind`, and `NoError` means normal.
+
+If the Gateway could not communicate with the lane at all, `status` is a communication error such as `UartTimeout`.
+When a lane result is printed, it shows a single value such as `NoError` if all devices are in the same state, and otherwise one value per device range, such as `0-2: NoError, 3-4: UartTimeout`.
+
+<CodeTabs rust={excerpt(sample, "heartbeat")} />
+
+## Fault records
+
+When the Gateway or Array Module firmware terminates abnormally, it leaves a record and restarts automatically.
+The record can be read after the restart.
+
+- `read_gateway_last_fault()`: the record of the Gateway of each Unit
+- `read_last_fault()`: the record of each device of each lane of each Unit
+
+A record holds the cumulative number of abnormal terminations and the kind and location of the last one.
+`has_fault()` returns whether there is a record.
+
+<CodeTabs rust={excerpt(sample, "fault")} />
+
+## Communication error statistics
+
+`read_relay_diag()` returns, per device, statistics of the errors that occurred in the communication inside each lane.
+They hold the count per error kind, the kinds of the first and last errors, and the device uptime at which they occurred.
+
+<CodeTabs rust={excerpt(sample, "relay")} />
+
+## diagnostics example
+
+`examples/src/bin/diagnostics.rs` in the tixel-sdk repository is an example that prints all of the above.
+Run the following at the root of the repository.
+
+```console
+cargo xtask rust example diagnostics <number of Units> [interface name]
+```
+
+If the interface name is omitted, it is detected automatically (see [TransportOption](/tixel-sdk/en/api/basics/transport-option/#interface)).
+Attach this output when reporting a problem.

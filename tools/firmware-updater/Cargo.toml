@@ -1,0 +1,25 @@
+[package]
+name = "tixel-firmware-updater"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+publish = false
+description = "CLI tool for updating Tixel Gateway / Array Module firmware over the application protocol."
+
+[dependencies]
+tixel-firmware-bundle = { workspace = true }
+tixel-rs-core = { workspace = true }
+tixel-rs = { workspace = true }
+
+anyhow = { workspace = true }
+bytes = { workspace = true, features = ["std"] }
+clap = { workspace = true }
+crc = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }
+
+[[bin]]
+name = "tixel-firmware-updater"
+path = "src/main.rs"

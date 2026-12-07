@@ -1,0 +1,40 @@
+---
+title: Custom Pattern and Modulation
+description: Building arbitrary phase/amplitude patterns and AM waveforms directly, without helper functions
+sidebar:
+  order: 7
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import pattern from "@codes/rust/examples/guide/custom-pattern.rs?raw";
+import modulation from "@codes/rust/examples/guide/custom-modulation.rs?raw";
+import pyModulation from "@codes/python/examples/guide/custom-modulation.py?raw";
+import pyPattern from "@codes/python/examples/guide/custom-pattern.py?raw";
+import csModulation from "@codes/csharp/examples/guide/custom-modulation.cs?raw";
+import csPattern from "@codes/csharp/examples/guide/custom-pattern.cs?raw";
+
+`Pattern` and `Modulation` are commands that send precomputed buffers to the devices as they are.
+The [compute helpers](/tixel-sdk/en/api/compute/pattern/) are ready-made helpers for computing them.
+By building the buffers directly without the helpers, you can express arbitrary patterns and modulations.
+
+## Custom Pattern
+
+A pattern is a buffer of `Vec<Emission>`, one per device.
+An `Emission` is the pair of phase (`phase`) and amplitude (`intensity`) of one transducer.
+`Geometry::pattern_buffer` allocates the buffer for all devices, and you can set the phase and amplitude of each transducer freely.
+The transducers in the buffer are in the same order as `Device::positions()`.
+
+The following example computes the same single focus as [`focus`](/tixel-sdk/en/api/compute/pattern/focus/) by hand, without the helper.
+It gives each transducer a phase according to its distance to the focus.
+
+<CodeTabs rust={excerpt(pattern, "api")} python={excerpt(pyPattern, "api")} csharp={excerpt(csPattern, "api")} />
+
+## Custom Modulation
+
+A modulation is the pair of a `&[u8]` buffer representing the AM waveform and a [`SamplingConfig`](/tixel-sdk/en/api/basics/sampling-config/).
+Each element of the buffer is the amplitude of one sample.
+
+The following is an example of a burst modulation that outputs only the first sample of each period.
+
+<CodeTabs rust={excerpt(modulation, "api")} python={excerpt(pyModulation, "api")} csharp={excerpt(csModulation, "api")} />

@@ -1,0 +1,62 @@
+---
+title: GatewayConfig
+description: Gateway の実行時設定 (PTP・フェイルセーフ・watchdog)
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs/src/instruction/instructions/gateway_config.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/gateway-config.rs?raw";
+import pySample from "@codes/python/examples/api/basics/gateway-config.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/gateway-config.cs?raw";
+
+`GatewayConfig` は各 Unit の Gateway が持つ実行時設定である.
+PTP による時刻同期のパラメータ, フェイルセーフの条件, ハードウェア watchdog を設定する.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+`Controller::set_config` は全 Unit に同じ設定を送り, `Controller::read_config` は Unit ごとの現在値を返す.
+`Client` からは `client.controller()` 経由で呼ぶ.
+
+設定は Gateway の RAM にだけ保持され, Gateway の再起動 (ファームウェア更新を含む) で既定値に戻る.
+一部のフィールドだけを変えるときは, `read_config` で読んだ値を書き換えて送る.
+
+| フィールド                    | 型                 | 既定値   | 範囲                     | 説明 |
+| ----------------------------- | ------------------ | -------- | ------------------------ | ---- |
+| `ptp_sync_interval`           | `Duration`         | 1 s      | 125 ms - 1 s             | PTP の Sync を送る周期. Unit 0 でだけ効く |
+| `ptp_step_threshold`          | `Duration`         | 1 ms     | 100 µs - 10 ms           | 時刻のずれがこれを超えたらステップ補正する |
+| `ptp_max_rate_ppb`            | `u32`              | 5000000  | 100000 - 5000000         | PI サーボのレート補正の上限 [ppb] |
+| `ptp_kp_milli`                | `u32`              | 700      | 100 - 1500               | PI サーボの比例ゲイン (1/1000 単位) |
+| `ptp_ki_milli`                | `u32`              | 300      | 0 - 1000                 | PI サーボの積分ゲイン (1/1000 単位). 0 で P 制御のみ |
+| `failsafe_host_timeout`       | `Option<Duration>` | `None`   | 100 ms - 60 s            | ホストからのフレームが途絶えてからフェイルセーフに入るまでの時間 |
+| `failsafe_ptp_unlock_timeout` | `Option<Duration>` | `None`   | 3 s - 60 s               | PTP のロックを失ってからフェイルセーフに入るまでの時間 |
+| `watchdog_timeout`            | `Option<Duration>` | `None`   | 6 s - 8 s                | ハードウェア watchdog の timeout. Gateway と全 Array Module に同じ値を使う |
+
+`None` は無効を表す.
+時間は ms 単位 (`ptp_step_threshold` は ns 単位) に切り捨てて送る.
+範囲外の値を含む設定は Gateway が拒否し, `Error::DeviceError` (`ErrorKind::InvalidConfig`) になる.
+`Some(Duration::ZERO)` は範囲外として拒否される.
+
+PTP のパラメータは [時刻同期](/tixel-sdk/guide/time-sync/) を参照.
+
+## フェイルセーフ
+
+`failsafe_host_timeout` または `failsafe_ptp_unlock_timeout` を設定すると, 以下のいずれかが成り立ったときに Unit はフェイルセーフに入り, 出力を止める.
+
+- ホストからのフレームを最後に受けてから `failsafe_host_timeout` 以上経過した
+- PTP のロックを失った状態が `failsafe_ptp_unlock_timeout` 以上続いた
+
+起動後にホストのフレームを 1 度も受けていない間, および PTP が 1 度もロックしていない間は, それぞれの条件は成り立たない.
+フェイルセーフ中も Pattern / Modulation / Silencer / 出力マスクの設定は保持される.
+条件が消えても自動では解除されないので, [ReleaseFailsafe](/tixel-sdk/api/command/release-failsafe/) で解除する.
+
+## watchdog
+
+`watchdog_timeout` を設定すると, Gateway と Array Module のハードウェア watchdog が有効になる.
+watchdog は一度有効にすると再起動まで止められない.
+有効にした後は同じ値の設定しか受け付けず, 別の値や `None` は `InvalidConfig` で拒否される.
+無効化や timeout の変更は, `Controller::reboot` で Gateway を再起動してから行う.

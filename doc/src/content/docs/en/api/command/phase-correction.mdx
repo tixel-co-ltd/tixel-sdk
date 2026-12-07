@@ -1,0 +1,52 @@
+---
+title: SetPhaseCorrection
+description: SetPhaseCorrection, a per-transducer phase correction
+sidebar:
+  order: 8
+srcPath: crates/tixel-rs/src/commands/operation/phase_correction.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/phase-correction.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/phase-correction-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/phase-correction-example.py?raw";
+import pySample from "@codes/python/examples/api/command/phase-correction.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/phase-correction-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/phase-correction.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetPhaseCorrection` is a command that sets a phase offset added to each transducer.
+The offset set here is added to every subsequent output phase.
+It is meant to compensate for individual differences between transducers and is kept independently of the Pattern.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Field      | Type              | Description                                                                              |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `phases`   | `Vec<Vec<Phase>>` | Phase offset table per device. Allocate it with `Geometry::phase_buffer()` (initialized to 0 = no correction) |
+
+The phase correction is not cleared by [Clear](/tixel-sdk/en/api/command/clear/) or by initializing the Array Modules.
+Right after power-on it is 0 (no correction) for every transducer.
+
+## Storing in flash
+
+The phase correction can be stored in the Array Modules' flash.
+
+<CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
+
+`Controller::store_phase_correction()` stores the current phase correction in flash.
+The Array Modules stop their output while storing and do not resume automatically.
+To resume the output, call `Controller::init_arrays()` afterwards.
+
+The value in flash is not loaded automatically at power-on.
+To use a stored phase correction, call `Controller::restore_phase_correction()` once after `open`.
+
+<CodeTabs rust={excerpt(fullSample, "restore")} python={excerpt(pyFullSample, "restore")} csharp={excerpt(csFullSample, "restore")} />
+
+If nothing has ever been stored, the result is `Error::DeviceError` with `ErrorKind::PhaseCorrectionNotStored`; if the stored data is corrupted, `ErrorKind::PhaseCorrectionCorrupted`; and if it was stored in a format that does not match the current firmware, `ErrorKind::PhaseCorrectionVersionMismatch`.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

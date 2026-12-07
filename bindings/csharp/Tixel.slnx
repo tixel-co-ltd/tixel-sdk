@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tixel.Core/Tixel.Core.csproj" />
+    <Project Path="src/Tixel/Tixel.csproj" />
+    <Project Path="src/Tixel.Pattern/Tixel.Pattern.csproj" />
+    <Project Path="src/Tixel.Pattern.Holo/Tixel.Pattern.Holo.csproj" />
+    <Project Path="src/Tixel.Modulation/Tixel.Modulation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tixel.Tests/Tixel.Tests.csproj" />
+    <Project Path="tests/Tixel.Unity.Samples/Tixel.Unity.Samples.csproj" />
+  </Folder>
+</Solution>

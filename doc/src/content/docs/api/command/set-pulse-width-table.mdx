@@ -1,0 +1,46 @@
+---
+title: SetPulseWidthTable
+description: 強度から PWM パルス幅への変換テーブルを設定する SetPulseWidthTable
+sidebar:
+  order: 9.5
+srcPath: crates/tixel-rs/src/commands/operation/pulse_width.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/set-pulse-width-table.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/set-pulse-width-table-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/set-pulse-width-table-example.py?raw";
+import pySample from "@codes/python/examples/api/command/set-pulse-width-table.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/set-pulse-width-table-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/set-pulse-width-table.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetPulseWidthTable` は, 強度 (0-255) から PWM のパルス幅への変換テーブルを設定するコマンド.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| フィールド | 型                             | 説明                                                 |
+| ---------- | ------------------------------ | ---------------------------------------------------- |
+| `table`    | `[PulseWidth; PWE_TABLE_SIZE]` | 強度インデックス (0-255) ごとのパルス幅 (256 要素)   |
+
+`PulseWidth` は `PulseWidth::new(u8)` (1 周期 256 刻みのパルス幅, 0 以上 128 以下) か `PulseWidth::from_duty(f32)` (デューティ比, 0 以上 0.5 以下) で作る.
+範囲外は `PulseWidthError` になる.
+パルス幅 128 (デューティ比 50%) が最大出力である.
+
+デフォルトのコマンドは arcsin 形状のテーブルを設定する.
+これは出力音圧が強度に対して (理論的に) 線形になるようなテーブルであり, デバイスが起動時に持つテーブルと同じである.
+
+<CodeTabs rust={excerpt(sample, "default")} python={excerpt(pySample, "default")} csharp={excerpt(csSample, "default")} />
+
+`empty_table` は全要素が 0 のテーブルを返す.
+
+<CodeTabs rust={excerpt(sample, "empty")} python={excerpt(pySample, "empty")} csharp={excerpt(csSample, "empty")} />
+
+テーブルは 3 フレームに分けて送られ, 転送中の短い間は新旧が混ざったテーブルで出力されうる.
+[Clear](/tixel-sdk/api/command/clear/) でデフォルトのテーブルに戻る.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

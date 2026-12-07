@@ -1,0 +1,34 @@
+---
+title: Clear
+description: Command that clears the device state
+sidebar:
+  order: 10
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/clear.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/clear-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/clear-example.py?raw";
+import pySample from "@codes/python/examples/api/command/clear.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/clear-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/clear.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Clear` is a command that returns the banks and all settings of the Array Modules to their power-on state.
+Silencer / Pattern / Modulation / output mask / pulse width table settings are all reset, and the output stops.
+`Client::open` also sends `Clear` internally.
+
+The phase correction ([SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) and the diagnostic counters are not affected by `Clear` and keep their values.
+It does not release failsafe either (see [ReleaseFailsafe](/tixel-sdk/en/api/command/release-failsafe/)).
+
+`Clear` also erases the focus settings and the transducer coordinates, but then redistributes the transducer coordinates (see [FociStm](/tixel-sdk/en/api/command/foci-stm/#distributing-the-transducer-coordinates)).
+A `FociStm` can therefore be sent right after `Clear`.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

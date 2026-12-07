@@ -1,0 +1,82 @@
+---
+title: 状態の確認
+description: Unit の接続状態・ファームウェアバージョン・異常の記録を読み出す
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/diagnostics.rs?raw";
+import pySample from "@codes/python/examples/guide/diagnostics.py?raw";
+import csSample from "@codes/csharp/examples/guide/diagnostics.cs?raw";
+
+`Controller` には, Unit の状態を読み出すメソッドがある.
+`Client` からは `client.controller()` 経由で呼ぶ.
+Python / C# のバインディングが持つのはファームウェアバージョンの読み出しだけで, `Client` のメソッドとして呼ぶ.
+それ以外のメソッドは Rust のみ.
+いずれもすべての Unit から返信を集め, Unit の番号順に並べて返す.
+
+時刻同期の状態は [時刻同期](/tixel-sdk/guide/time-sync/#同期状態の確認) を参照.
+
+## lane と dev
+
+1 台の Unit は 4 つの Array Module を持ち, 1 つの Array Module は 5 つのデバイスで 70 個の振動子を駆動する (1 デバイスあたり 14 個).
+以下のメソッドでは, Array Module を lane (0 - 3), Array Module 内のデバイスを dev (0 - 4) と呼ぶ.
+各 lane が振動子の格子のどの領域を担当するかは [Tixel Unit](/tixel-sdk/hardware/unit/#lane-と振動子の対応) を参照.
+
+## Unit の一覧
+
+`units()` は, `open` で割り当てた Unit の番号 (`unit_id`) と, Unit の IPv6 リンクローカルアドレス (`addr`) を返す.
+
+<CodeTabs rust={excerpt(sample, "units")} />
+
+## ファームウェアバージョン
+
+`read_firmware_version()` は各 Unit の Gateway のファームウェアバージョンを, `read_array_firmware_version()` は各 Unit の全 Array Module のファームウェアバージョンをデバイスごとに返す.
+ファームウェアの更新については [ファームウェア更新](/tixel-sdk/guide/firmware-update/) を参照.
+
+<CodeTabs rust={excerpt(sample, "version")} python={excerpt(pySample, "version")} csharp={excerpt(csSample, "version")} />
+
+## 通信状態
+
+`heartbeat()` は, Gateway から各 lane の各デバイスへの通信が正常かを確かめ, Unit ごと, lane ごとの結果を返す.
+各 lane の結果は, lane 全体の状態 `status` と, デバイスごとの状態 `devices` を持つ.
+いずれも `ErrorKind` で, 正常なら `NoError` である.
+
+lane 全体と通信できなかった場合は, `status` が `UartTimeout` などの通信エラーになる.
+lane の結果を表示すると, 全デバイスが同じ状態なら `NoError` のように 1 つだけ, 異なる場合は `0-2: NoError, 3-4: UartTimeout` のようにデバイスの範囲ごとに表示される.
+
+<CodeTabs rust={excerpt(sample, "heartbeat")} />
+
+## 異常の記録
+
+Gateway と Array Module のファームウェアは, 異常終了したときにその記録を残してから自動で再起動する.
+記録は再起動後に読み出せる.
+
+- `read_gateway_last_fault()`: 各 Unit の Gateway の記録
+- `read_last_fault()`: 各 Unit の各 lane の各デバイスの記録
+
+記録は異常終了の累計回数と, 最後の異常の種類・発生箇所を持つ.
+`has_fault()` は異常の記録があるかを返す.
+
+<CodeTabs rust={excerpt(sample, "fault")} />
+
+## 通信エラーの統計
+
+`read_relay_diag()` は, 各 lane 内の通信で起きたエラーの統計をデバイスごとに返す.
+エラーの種類ごとの回数と, 最初と最後のエラーの種類, およびその発生時のデバイスの稼働時間を持つ.
+
+<CodeTabs rust={excerpt(sample, "relay")} />
+
+## diagnostics example
+
+tixel-sdk リポジトリの `examples/src/bin/diagnostics.rs` は, 上記をまとめて表示する example である.
+リポジトリのルートで以下を実行する.
+
+```console
+cargo xtask rust example diagnostics <Unit 数> [インタフェース名]
+```
+
+インタフェース名を省略すると, 自動で検出する ([TransportOption](/tixel-sdk/api/basics/transport-option/#interface) 参照).
+不具合を報告する際は, この出力を添えること.

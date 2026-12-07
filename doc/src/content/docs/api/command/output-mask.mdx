@@ -1,0 +1,39 @@
+---
+title: SetOutputMask
+description: 振動子ごとに出力の強さを絞る SetOutputMask
+sidebar:
+  order: 9
+srcPath: crates/tixel-rs/src/commands/operation/output_mask.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import sample from "@codes/rust/examples/api/command/output-mask.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/output-mask-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/output-mask-example.py?raw";
+import pySample from "@codes/python/examples/api/command/output-mask.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/output-mask-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/output-mask.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetOutputMask` は, 振動子ごとのゲインを設定し, 出力の強さを絞るコマンド.
+ゲインは Pattern の振幅に掛かり, `0xFF` で等倍, `0x00` で無音になる.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| フィールド | 型               | 説明                                     |
+| ---------- | ---------------- | ---------------------------------------- |
+| `masks`    | `Vec<Vec<u8>>`   | デバイスごとの振動子ごとのゲイン         |
+
+`Geometry::output_mask_buffer` で全デバイス分のマスクを確保できる.
+初期値はすべて `0xFF` (全振動子が等倍で出力).
+
+出力される振幅は <Math tex="\lfloor \text{intensity} \times \text{mask} / 255 \rfloor" /> である.
+マスクは Pattern とは独立に保持されるので, Pattern を差し替えても効き続ける.
+[Clear](/tixel-sdk/api/command/clear/) で全振動子 `0xFF` に戻る.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

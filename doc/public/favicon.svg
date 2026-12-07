@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="108.4mm" height="108.4mm" viewBox="0 0 108.4 108.4" version="1.1" xmlns="http://www.w3.org/2000/svg"
+  xmlns:svg="http://www.w3.org/2000/svg">
+  <g id="content" transform="translate(0,0)">
+    <rect id="badge" width="108.4" height="108.4" rx="23.85" style="fill:#3978a4" />
+    <g id="glyph" transform="translate(54.2,51.56)">
+    <g id="g-mark">
+      <circle style="fill:#ffffff" cx="0" cy="0" r="8.8" />
+      <path style="fill:none;stroke:#ffffff;stroke-width:10;stroke-linecap:round;stroke-linejoin:round" d="M 19.13 1.67 C 19.39 -1.36 18.93 -4.42 17.78 -7.24 C 16.64 -10.06 14.83 -12.57 12.52 -14.55 C 10.22 -16.54 7.47 -17.95 4.51 -18.66 C 1.54 -19.38 -1.54 -19.38 -4.51 -18.66 C -7.47 -17.95 -10.22 -16.54 -12.52 -14.55 C -14.83 -12.57 -16.64 -10.06 -17.78 -7.24 C -18.93 -4.42 -19.39 -1.36 -19.13 1.67" />
+      <path style="fill:none;stroke:#ffffff;stroke-width:10;stroke-linecap:round;stroke-linejoin:round" d="M -28.83 -20.19 C -31.69 -16.11 -33.65 -11.46 -34.58 -6.57 C -35.51 -1.67 -35.39 3.37 -34.23 8.22 C -33.06 13.06 -30.88 17.61 -27.83 21.55 C -24.78 25.49 -20.93 28.74 -16.53 31.08" />
+      <path style="fill:none;stroke:#ffffff;stroke-width:10;stroke-linecap:round;stroke-linejoin:round" d="M 28.83 -20.19 C 31.69 -16.11 33.65 -11.46 34.58 -6.57 C 35.51 -1.67 35.39 3.37 34.23 8.22 C 33.06 13.06 30.88 17.61 27.83 21.55 C 24.78 25.49 20.93 28.74 16.53 31.08" />
+    </g>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,907 @@
+mod inflight;
+pub(crate) mod open;
+mod response;
+
+pub use inflight::{InflightFrames, UnitStats};
+pub use open::{InitError, UnitEntry};
+pub use response::Response;
+
+use alloc::{vec, vec::Vec};
+use core::future::Future;
+use core::pin::pin;
+use core::sync::atomic::{AtomicU16, Ordering};
+use core::task::Poll;
+use core::time::Duration;
+
+use bytes::{BufMut, Bytes, BytesMut};
+use tixel_rs_core::geometry::Geometry;
+use tixel_rs_core::protocol::{ErrorKind, FirmwareVersion, MAX_PAYLOAD_SIZE, Tag, TixelHeader};
+use zerocopy::FromBytes;
+
+use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution};
+use crate::datagram::{Datagram, Frame, Frames};
+use crate::error::{Error, PayloadError, RealignError, convert_hal};
+use crate::instruction::{
+    self, FaultInfo, GatewayConfig, Instruction, LaneFaultInfo, LaneHeartbeat, LanePhaseCorrection,
+    LaneRelayDiag, LaneSyncDiag, Response as InstructionResponse, RxFrame, SyncState, SyncStatus,
+    check_response_error,
+};
+use crate::lock::Lock;
+use crate::transport::Transport;
+#[cfg(feature = "std")]
+use crate::udp::TokioUdpTransport;
+use crate::udp::{Channel, RECV_BUFFER_BYTES, TransportOption, build_frame};
+
+use inflight::{Collected, ROUND_TTL, Rounds, earlier};
+
+const ENABLE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const ENABLE_LAND_TIMEOUT: Duration = Duration::from_millis(2_000);
+const ENABLE_EDGE_SPREAD_LIMIT: Duration = Duration::from_millis(500);
+const ENABLE_AT_BUSY_BACKOFF: Duration = Duration::from_millis(20);
+const ENABLE_AT_ATTEMPTS: usize = 3;
+
+#[cfg(feature = "std")]
+pub struct Controller<T: Transport = TokioUdpTransport> {
+    geometry: Geometry,
+    channel: Channel<T>,
+    units: Vec<UnitEntry>,
+    msg_id: AtomicU16,
+    rounds: Lock<Rounds<T>>,
+    option: TransportOption,
+}
+
+#[cfg(not(feature = "std"))]
+pub struct Controller<T: Transport> {
+    geometry: Geometry,
+    channel: Channel<T>,
+    units: Vec<UnitEntry>,
+    msg_id: AtomicU16,
+    rounds: Lock<Rounds<T>>,
+    option: TransportOption,
+}
+
+#[derive(Clone, Copy)]
+enum Payloads<'a> {
+    Broadcast(&'a [u8]),
+    PerUnit(&'a [Datagram]),
+    Unit(usize, &'a [u8]),
+}
+
+struct Release<'a, T: Transport> {
+    controller: &'a Controller<T>,
+    msg_id: u16,
+}
+
+impl<T: Transport> Drop for Release<'_, T> {
+    fn drop(&mut self) {
+        let expires_at = T::after(self.controller.channel.transport().now(), ROUND_TTL);
+        self.controller
+            .rounds
+            .lock()
+            .release(self.msg_id, expires_at);
+    }
+}
+
+struct Abandon<'a, T: Transport> {
+    rounds: &'a Lock<Rounds<T>>,
+    msg_id: Option<u16>,
+}
+
+impl<T: Transport> Drop for Abandon<'_, T> {
+    fn drop(&mut self) {
+        if let Some(msg_id) = self.msg_id {
+            self.rounds.lock().abandon(msg_id);
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl Controller<TokioUdpTransport> {
+    pub async fn open(geometry: &Geometry, option: &TransportOption) -> Result<Self, Error> {
+        let transport = crate::udp::resolve(&option.iface).await?;
+        Self::open_with(geometry, transport, option).await
+    }
+}
+
+impl<T: Transport> Controller<T> {
+    pub async fn open_with(
+        geometry: &Geometry,
+        transport: T,
+        option: &TransportOption,
+    ) -> Result<Self, Error> {
+        let channel = Channel::new(transport);
+        let (units, msg_id) = open::open(&channel, geometry.num_devices()).await?;
+        let controller = Self {
+            geometry: geometry.clone(),
+            rounds: Lock::new(Rounds::new(units.len())),
+            channel,
+            units,
+            msg_id: AtomicU16::new(msg_id),
+            option: option.clone(),
+        };
+        if option.init_arrays_on_open {
+            controller.init_arrays().await?;
+            controller.send(Clear).await?;
+        }
+        Ok(controller)
+    }
+
+    #[must_use]
+    pub fn geometry(&self) -> &Geometry {
+        &self.geometry
+    }
+
+    pub(crate) fn max_inflight(&self) -> usize {
+        self.option.max_inflight
+    }
+
+    pub async fn configure_foci_geometry(&self) -> Result<(), Error> {
+        self.send(ConfigureFociGeometry).await
+    }
+
+    #[must_use]
+    pub fn stats(&self) -> Vec<UnitStats> {
+        if let Err(e) = self.drain() {
+            tracing::warn!("failed to drain replies before reading stats: {e}");
+        }
+        self.rounds.lock().stats()
+    }
+
+    #[must_use]
+    pub fn num_devices(&self) -> usize {
+        self.geometry.num_devices()
+    }
+
+    #[must_use]
+    pub fn units(&self) -> &[UnitEntry] {
+        &self.units
+    }
+
+    pub fn send<C: Command>(
+        &self,
+        cmd: C,
+    ) -> impl Future<Output = Result<(), Error>> + use<'_, C, T> {
+        let frames = Frames::encode(&self.geometry, cmd);
+        async move {
+            for frame in &frames? {
+                let msg_id = self.send_frame(frame).await?;
+                self.collect(msg_id).await?.check()?;
+            }
+            Ok(())
+        }
+    }
+
+    pub async fn send_frame(&self, frame: Frame<'_>) -> Result<u16, Error> {
+        let (tag, payloads) = match frame.distribution() {
+            Distribution::Broadcast => {
+                let datagram = &frame.datagrams()[0];
+                (datagram.tag, Payloads::Broadcast(datagram.payload()))
+            }
+            Distribution::PerDevice => {
+                let datagrams = frame.datagrams();
+                let tag = datagrams
+                    .iter()
+                    .map(|d| d.tag)
+                    .max_by_key(|tag| (tag.is_exclusive(), tag.is_array_forward()))
+                    .unwrap_or(Tag::Echo);
+                (tag, Payloads::PerUnit(datagrams))
+            }
+        };
+        let timeout = if tag == Tag::ReleaseFailsafe {
+            self.option.open_timeout
+        } else {
+            self.option.timeout
+        };
+        self.start_round(tag, payloads, true, timeout).await
+    }
+
+    pub async fn collect(&self, msg_id: u16) -> Result<Response, Error> {
+        let timeout = self
+            .rounds
+            .lock()
+            .wait(msg_id)
+            .unwrap_or(self.option.timeout);
+        let replies = self.collect_round(msg_id, timeout).await?;
+        Ok(Response {
+            results: replies
+                .iter()
+                .map(|(unit, frame)| check_response_error(frame).map_err(|e| convert_hal(*unit, e)))
+                .collect(),
+        })
+    }
+
+    pub async fn read_firmware_version(&self) -> Result<Vec<FirmwareVersion>, Error> {
+        self.request(instruction::ReadFirmwareVersion, self.option.timeout)
+            .await
+    }
+
+    pub async fn read_array_firmware_version(&self) -> Result<Vec<Vec<FirmwareVersion>>, Error> {
+        self.request(instruction::ArrayReadFirmwareVersion, self.option.timeout)
+            .await
+    }
+
+    pub async fn heartbeat(&self) -> Result<Vec<Vec<LaneHeartbeat>>, Error> {
+        self.request(instruction::ArrayHeartbeat, self.option.timeout)
+            .await
+    }
+
+    pub async fn read_last_fault(&self) -> Result<Vec<Vec<LaneFaultInfo>>, Error> {
+        self.request(instruction::ArrayReadLastFault, self.option.timeout)
+            .await
+    }
+
+    pub async fn read_gateway_last_fault(&self) -> Result<Vec<FaultInfo>, Error> {
+        self.request(instruction::GatewayReadLastFault, self.option.timeout)
+            .await
+    }
+
+    pub async fn read_relay_diag(&self) -> Result<Vec<Vec<LaneRelayDiag>>, Error> {
+        self.request(instruction::ArrayReadRelayDiag, self.option.timeout)
+            .await
+    }
+
+    pub async fn read_sync_diag(&self) -> Result<Vec<Vec<LaneSyncDiag>>, Error> {
+        self.request(instruction::ArrayReadSyncDiag, self.option.timeout)
+            .await
+    }
+
+    pub async fn set_sync_enabled(&self, enabled: bool) -> Result<(), Error> {
+        self.request(instruction::EnableSync { enabled }, self.option.timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn read_sync_status(&self) -> Result<Vec<SyncStatus>, Error> {
+        self.request(instruction::ReadSyncStatus, self.option.timeout)
+            .await
+    }
+
+    pub async fn set_sync_enabled_at(&self, seconds: u64) -> Result<(), Error> {
+        for attempt in 1..=ENABLE_AT_ATTEMPTS {
+            let result = self
+                .request(instruction::EnableSyncAt { seconds }, self.option.timeout)
+                .await;
+            match result {
+                Err(Error::DeviceError {
+                    kind: ErrorKind::Busy,
+                    ..
+                }) if attempt < ENABLE_AT_ATTEMPTS => {
+                    self.channel.transport().sleep(ENABLE_AT_BUSY_BACKOFF).await;
+                }
+                other => return other.map(|_| ()),
+            }
+        }
+        unreachable!("the last attempt returns")
+    }
+
+    pub async fn store_phase_correction(&self) -> Result<(), Error> {
+        self.request(
+            instruction::ArrayStorePhaseCorrection,
+            self.option.open_timeout,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn restore_phase_correction(&self) -> Result<(), Error> {
+        self.request(
+            instruction::ArrayRestorePhaseCorrection,
+            self.option.timeout,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn read_phase_correction(&self) -> Result<Vec<Vec<LanePhaseCorrection>>, Error> {
+        self.request(instruction::ArrayReadPhaseCorrection, self.option.timeout)
+            .await
+    }
+
+    pub async fn clear_diag(&self, targets: u8) -> Result<(), Error> {
+        self.request(instruction::ArrayClearDiag { targets }, self.option.timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn init_arrays(&self) -> Result<(), Error> {
+        self.request(instruction::ArrayInit, self.option.open_timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn reset_arrays(&self) -> Result<(), Error> {
+        self.request(instruction::GatewayResetArray, self.option.open_timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn reboot(self) -> Result<(), Error> {
+        for unit in (0..self.units.len()).rev() {
+            self.request_to(unit, instruction::GatewayReboot, self.option.timeout)
+                .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn set_config(&self, config: GatewayConfig) -> Result<(), Error> {
+        self.request(instruction::GatewaySetConfig(config), self.option.timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn read_config(&self) -> Result<Vec<GatewayConfig>, Error> {
+        self.request(instruction::GatewayReadConfig, self.option.timeout)
+            .await
+    }
+
+    pub async fn realign_arrays(&self) -> Result<(), Error> {
+        self.request(instruction::ArrayRealign, self.option.realign_timeout)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn realign(&self) -> Result<(), Error> {
+        for (unit, status) in self.read_sync_status().await?.iter().enumerate() {
+            if status.state != SyncState::Locked {
+                return Err(RealignError::NotLocked {
+                    unit,
+                    state: status.state,
+                }
+                .into());
+            }
+        }
+        let mut last = None;
+        for _ in 0..self.option.realign_attempts.max(1) {
+            match self.realign_once().await? {
+                None => return Ok(()),
+                Some(failure) => last = Some(failure),
+            }
+        }
+        Err(last.expect("at least one attempt runs").into())
+    }
+
+    async fn realign_once(&self) -> Result<Option<RealignError>, Error> {
+        self.set_sync_enabled(false).await?;
+        self.realign_arrays().await?;
+        let before = self.read_sync_status().await?;
+        self.set_sync_enabled(true).await?;
+        let (landed, status) = self.await_sync_enable(&before).await?;
+        if let Some(unit) = landed.iter().position(Option::is_none) {
+            return Ok(Some(RealignError::EnableMissed { unit }));
+        }
+        if let Some((unit, periods)) = status.iter().enumerate().find_map(|(unit, s)| {
+            (s.enable_late_periods != 0).then_some((unit, s.enable_late_periods))
+        }) {
+            return Ok(Some(RealignError::Late { unit, periods }));
+        }
+        let spread_ns = match (landed.iter().flatten().min(), landed.iter().flatten().max()) {
+            (Some(first), Some(last)) => last - first,
+            _ => 0,
+        };
+        if spread_ns > ENABLE_EDGE_SPREAD_LIMIT.as_nanos() as i128 {
+            return Ok(Some(RealignError::EdgeSpread {
+                spread_ms: (spread_ns / 1_000_000) as u128,
+            }));
+        }
+        Ok(None)
+    }
+
+    async fn await_sync_enable(
+        &self,
+        before: &[SyncStatus],
+    ) -> Result<(Vec<Option<i128>>, Vec<SyncStatus>), Error> {
+        let transport = self.channel.transport();
+        let started = transport.now();
+        let deadline = T::after(started, ENABLE_LAND_TIMEOUT);
+        let mut landed = vec![None; before.len()];
+        loop {
+            transport.sleep(ENABLE_POLL_INTERVAL).await;
+            let polled_at = T::signed_nanos_between(started, transport.now());
+            let status = self.read_sync_status().await?;
+            for (unit, s) in status.iter().enumerate() {
+                if landed[unit].is_none() && s.enable_seq != before[unit].enable_seq {
+                    landed[unit] = Some(polled_at);
+                }
+            }
+            if landed.iter().all(Option::is_some) || self.is_due(deadline) {
+                return Ok((landed, status));
+            }
+        }
+    }
+
+    #[doc(hidden)]
+    pub async fn request<I: Instruction>(
+        &self,
+        instruction: I,
+        timeout: Duration,
+    ) -> Result<Vec<<I::Response as InstructionResponse>::Output>, Error> {
+        let payload = serialize(&instruction);
+        let msg_id = self
+            .start_round(I::tag(), Payloads::Broadcast(&payload), true, timeout)
+            .await?;
+        self.collect_round(msg_id, timeout)
+            .await?
+            .into_iter()
+            .map(|(unit, frame)| {
+                instruction
+                    .create_response()
+                    .deserialize(frame)
+                    .map_err(|e| convert_hal(unit, e))
+            })
+            .collect()
+    }
+
+    #[doc(hidden)]
+    pub async fn request_to<I: Instruction>(
+        &self,
+        unit: usize,
+        instruction: I,
+        timeout: Duration,
+    ) -> Result<<I::Response as InstructionResponse>::Output, Error> {
+        let payload = serialize(&instruction);
+        let msg_id = self
+            .start_round(I::tag(), Payloads::Unit(unit, &payload), true, timeout)
+            .await?;
+        let (_, frame) = self
+            .collect_round(msg_id, timeout)
+            .await?
+            .pop()
+            .ok_or(Error::Timeout)?;
+        instruction
+            .create_response()
+            .deserialize(frame)
+            .map_err(|e| convert_hal(unit, e))
+    }
+
+    #[doc(hidden)]
+    pub async fn dispatch<I: Instruction>(&self, instruction: I) -> Result<u16, Error> {
+        let payload = serialize(&instruction);
+        self.start_round(
+            I::tag(),
+            Payloads::Broadcast(&payload),
+            false,
+            self.option.timeout,
+        )
+        .await
+    }
+
+    fn is_due(&self, deadline: T::Instant) -> bool {
+        T::signed_nanos_between(deadline, self.channel.transport().now()) >= 0
+    }
+
+    async fn start_round(
+        &self,
+        tag: Tag,
+        payloads: Payloads<'_>,
+        keep: bool,
+        timeout: Duration,
+    ) -> Result<u16, Error> {
+        let len = match payloads {
+            Payloads::Broadcast(payload) | Payloads::Unit(_, payload) => payload.len(),
+            Payloads::PerUnit(datagrams) => datagrams
+                .iter()
+                .map(|d| d.payload().len())
+                .max()
+                .unwrap_or(0),
+        };
+        if len > MAX_PAYLOAD_SIZE {
+            return Err(PayloadError::PayloadTooLarge { len }.into());
+        }
+        let units: Vec<usize> = match payloads {
+            Payloads::Unit(unit, _) if unit >= self.units.len() => {
+                return Err(Error::InvalidUnitIndex(unit));
+            }
+            Payloads::Unit(unit, _) => vec![unit],
+            Payloads::Broadcast(_) | Payloads::PerUnit(_) => (0..self.units.len()).collect(),
+        };
+        let windowed = tag.is_array_forward();
+        let open = |rounds: &mut Rounds<T>| {
+            if windowed && !rounds.has_room(tag.is_exclusive(), self.max_inflight()) {
+                return None;
+            }
+            let msg_id = self.msg_id.fetch_add(1, Ordering::Relaxed);
+            if windowed || keep {
+                let expires_at = (!keep || !timeout.is_zero())
+                    .then(|| T::after(self.channel.transport().now(), timeout.max(ROUND_TTL)));
+                rounds.open(msg_id, units.clone(), windowed, keep, expires_at, timeout);
+            }
+            Some(msg_id)
+        };
+        let msg_id = match self.wait_until(None, open).await? {
+            Some(msg_id) => msg_id,
+            None => unreachable!("waiting without a deadline only ends with a msg_id"),
+        };
+        let mut abandon = Abandon {
+            rounds: &self.rounds,
+            msg_id: Some(msg_id),
+        };
+        self.transmit(msg_id, tag, payloads).await?;
+        abandon.msg_id = None;
+        Ok(msg_id)
+    }
+
+    async fn transmit(&self, msg_id: u16, tag: Tag, payloads: Payloads<'_>) -> Result<(), Error> {
+        let frame = |payload: &[u8]| build_frame(msg_id, tag, |buf| buf.put_slice(payload));
+        match payloads {
+            Payloads::Broadcast(payload) => {
+                self.channel
+                    .send(self.channel.all_nodes(), &frame(payload))
+                    .await?;
+            }
+            Payloads::Unit(unit, payload) => {
+                self.channel
+                    .send(
+                        self.channel.unicast_dst(self.units[unit].addr),
+                        &frame(payload),
+                    )
+                    .await?;
+            }
+            Payloads::PerUnit(datagrams) => {
+                for (entry, datagram) in self.units.iter().zip(datagrams) {
+                    let frame = build_frame(msg_id, datagram.tag, |buf| {
+                        buf.put_slice(datagram.payload());
+                    });
+                    self.channel
+                        .send(self.channel.unicast_dst(entry.addr), &frame)
+                        .await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn collect_round(
+        &self,
+        msg_id: u16,
+        timeout: Duration,
+    ) -> Result<Vec<(usize, RxFrame)>, Error> {
+        let _release = Release {
+            controller: self,
+            msg_id,
+        };
+        let deadline =
+            (!timeout.is_zero()).then(|| T::after(self.channel.transport().now(), timeout));
+        let collected = self
+            .wait_until(deadline, |rounds| match rounds.take(msg_id) {
+                Collected::Pending => None,
+                Collected::Done(replies) => Some(Ok(replies)),
+                Collected::Lost => Some(Err(Error::Timeout)),
+            })
+            .await?;
+        collected.unwrap_or(Err(Error::Timeout))
+    }
+
+    fn drain(&self) -> Result<(), Error> {
+        let mut buf = [0; RECV_BUFFER_BYTES];
+        let mut rounds = self.rounds.lock();
+        while let Some((len, src)) = self.channel.try_recv(&mut buf)? {
+            let Some(unit) = self.units.iter().position(|entry| entry.addr == src) else {
+                continue;
+            };
+            let Ok((header, payload)) = TixelHeader::read_from_prefix(&buf[..len]) else {
+                continue;
+            };
+            rounds.record(unit, &header, || RxFrame {
+                src_addr: src,
+                header,
+                payload: Bytes::copy_from_slice(payload),
+            });
+        }
+        rounds.expire(self.channel.transport().now());
+        Ok(())
+    }
+
+    async fn wait_until<R>(
+        &self,
+        deadline: Option<T::Instant>,
+        mut ready: impl FnMut(&mut Rounds<T>) -> Option<R>,
+    ) -> Result<Option<R>, Error> {
+        loop {
+            self.drain()?;
+            let wake_at = {
+                let mut rounds = self.rounds.lock();
+                if let Some(r) = ready(&mut rounds) {
+                    return Ok(Some(r));
+                }
+                if deadline.is_some_and(|deadline| self.is_due(deadline)) {
+                    return Ok(None);
+                }
+                match (deadline, rounds.next_expiry()) {
+                    (Some(a), Some(b)) => Some(earlier::<T>(a, b)),
+                    (a, b) => a.or(b),
+                }
+            };
+            let mut readable = pin!(self.channel.readable_until(wake_at));
+            if let Poll::Ready(result) =
+                core::future::poll_fn(|cx| Poll::Ready(readable.as_mut().poll(cx))).await
+            {
+                result?;
+                continue;
+            }
+            self.drain()?;
+            if let Some(r) = ready(&mut self.rounds.lock()) {
+                return Ok(Some(r));
+            }
+            readable.await?;
+        }
+    }
+}
+
+fn serialize<I: Instruction>(instruction: &I) -> BytesMut {
+    let mut payload = BytesMut::new();
+    instruction.serialize(&mut payload);
+    payload
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+
+    use crate::instruction::{ArrayHeartbeat, ArrayInit, Echo};
+    use crate::test_support::open_chain;
+
+    use super::*;
+
+    const TIMEOUT: Duration = Duration::from_millis(100);
+
+    #[tokio::test]
+    async fn a_request_returns_one_output_per_unit_in_unit_order() {
+        let (controller, _) = open_chain(3, 4).await;
+
+        let echoed = controller
+            .request(Echo::new(Bytes::from_static(&[1, 2, 3])), TIMEOUT)
+            .await
+            .unwrap();
+
+        assert_eq!(echoed, vec![Bytes::from_static(&[1, 2, 3]); 3]);
+        assert_eq!(controller.units()[2].unit_id, 2);
+    }
+
+    #[tokio::test]
+    async fn a_silent_unit_times_the_request_out_at_its_deadline() {
+        let (controller, chain) = open_chain(2, 4).await;
+        chain.borrow_mut().silent[1] = true;
+        let sent_at = chain.borrow().now_ns;
+
+        let result = controller
+            .request(Echo::new(Bytes::from_static(&[1])), TIMEOUT)
+            .await;
+
+        assert!(matches!(result, Err(Error::Timeout)));
+        assert_eq!(chain.borrow().now_ns - sent_at, TIMEOUT.as_nanos() as u64);
+    }
+
+    #[tokio::test]
+    async fn a_device_error_names_the_unit_that_returned_it() {
+        let (controller, chain) = open_chain(3, 4).await;
+        chain.borrow_mut().errors[1] = ErrorKind::Busy;
+
+        let result = controller
+            .request_to(1, Echo::new(Bytes::new()), TIMEOUT)
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(Error::DeviceError {
+                device: 1,
+                kind: ErrorKind::Busy
+            })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_payload_over_the_datagram_limit_is_rejected_and_the_limit_itself_passes() {
+        let (controller, _) = open_chain(1, 4).await;
+
+        let at_limit = Bytes::from(vec![0x5A; MAX_PAYLOAD_SIZE]);
+        let echoed = controller
+            .request(Echo::new(at_limit.clone()), TIMEOUT)
+            .await
+            .unwrap();
+        assert_eq!(echoed, vec![at_limit]);
+
+        let result = controller
+            .request(
+                Echo::new(Bytes::from(vec![0; MAX_PAYLOAD_SIZE + 1])),
+                TIMEOUT,
+            )
+            .await;
+        assert!(matches!(
+            result,
+            Err(Error::InvalidPayload(PayloadError::PayloadTooLarge { len })) if len == MAX_PAYLOAD_SIZE + 1
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_unit_index_past_the_chain_is_rejected() {
+        let (controller, _) = open_chain(1, 4).await;
+
+        let result = controller
+            .request_to(1, Echo::new(Bytes::new()), TIMEOUT)
+            .await;
+
+        assert!(matches!(result, Err(Error::InvalidUnitIndex(1))));
+    }
+
+    #[tokio::test]
+    async fn a_full_window_waits_until_the_unanswered_rounds_expire() {
+        let (controller, chain) = open_chain(2, 2).await;
+        chain.borrow_mut().silent[1] = true;
+        let opened_at = chain.borrow().now_ns;
+
+        for _ in 0..3 {
+            controller.dispatch(ArrayHeartbeat).await.unwrap();
+        }
+
+        let sent = chain.borrow().sent.clone();
+        assert_eq!(sent[2].1 - opened_at, ROUND_TTL.as_nanos() as u64);
+        let stats = controller.stats();
+        assert_eq!(stats[0].sent, 3);
+        assert_eq!(stats[0].timeouts, 0);
+        assert_eq!(stats[1].timeouts, 2);
+    }
+
+    #[tokio::test]
+    async fn a_dropped_request_without_a_timeout_frees_its_slot_after_the_round_ttl() {
+        let (controller, chain) = open_chain(1, 1).await;
+        chain.borrow_mut().silent[0] = true;
+        let opened_at = chain.borrow().now_ns;
+
+        {
+            let request = pin!(controller.request(ArrayHeartbeat, Duration::ZERO));
+            let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+            assert!(request.poll(&mut cx).is_pending());
+        }
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            controller.dispatch(ArrayHeartbeat),
+        )
+        .await
+        .expect("the dropped round never left the window")
+        .unwrap();
+
+        let (_, at) = chain.borrow().sent[1];
+        assert_eq!(at - opened_at, ROUND_TTL.as_nanos() as u64);
+        assert_eq!(controller.stats()[0].timeouts, 1);
+    }
+
+    #[tokio::test]
+    async fn answered_rounds_leave_the_window_at_once() {
+        let (controller, chain) = open_chain(2, 1).await;
+        let opened_at = chain.borrow().now_ns;
+
+        for _ in 0..3 {
+            controller.dispatch(ArrayHeartbeat).await.unwrap();
+        }
+
+        assert!(chain.borrow().sent.iter().all(|&(_, at)| at == opened_at));
+    }
+
+    #[tokio::test]
+    async fn gateway_commands_do_not_take_a_window_slot() {
+        let (controller, chain) = open_chain(1, 1).await;
+        chain.borrow_mut().silent[0] = true;
+        let opened_at = chain.borrow().now_ns;
+
+        for _ in 0..3 {
+            controller.dispatch(Echo::new(Bytes::new())).await.unwrap();
+        }
+
+        assert!(chain.borrow().sent.iter().all(|&(_, at)| at == opened_at));
+        assert_eq!(controller.stats()[0].sent, 0);
+    }
+
+    #[tokio::test]
+    async fn an_exclusive_round_waits_for_the_window_to_drain() {
+        let (controller, chain) = open_chain(1, 4).await;
+        chain.borrow_mut().unanswered_frames = 1;
+        let opened_at = chain.borrow().now_ns;
+
+        controller.dispatch(ArrayHeartbeat).await.unwrap();
+        controller.request(ArrayInit, TIMEOUT).await.unwrap();
+
+        let (tag, at) = chain.borrow().sent[1];
+        assert_eq!(
+            (tag, at - opened_at),
+            (Tag::ArrayInit, ROUND_TTL.as_nanos() as u64)
+        );
+    }
+
+    #[tokio::test]
+    async fn release_failsafe_waits_for_the_open_timeout() {
+        let (controller, chain) = open_chain(1, 4).await;
+        chain.borrow_mut().silent[0] = true;
+        let sent_at = chain.borrow().now_ns;
+
+        let result = controller.send(crate::commands::ReleaseFailsafe).await;
+
+        assert!(matches!(result, Err(Error::Timeout)));
+        assert_eq!(
+            chain.borrow().now_ns - sent_at,
+            TransportOption::default().open_timeout.as_nanos() as u64
+        );
+    }
+
+    #[tokio::test]
+    async fn a_per_device_frame_padded_with_nops_takes_a_window_slot() {
+        let (controller, chain) = open_chain(2, 1).await;
+        chain.borrow_mut().unanswered_frames = 1;
+        let opened_at = chain.borrow().now_ns;
+        let frames = crate::Frames::encode(
+            controller.geometry(),
+            crate::commands::each(|dev: &crate::Device| {
+                (dev.idx() == 1).then_some(crate::commands::ActivateModulationBank {
+                    bank: tixel_rs_core::value::ModulationBank::B0,
+                    transition_mode: tixel_rs_core::value::TransitionMode::Immediate,
+                })
+            }),
+        )
+        .unwrap();
+        let frame = frames.frame(0).unwrap();
+        assert_eq!(frame.datagrams()[0].tag, Tag::Echo);
+
+        controller.send_frame(frame).await.unwrap();
+        controller.send_frame(frame).await.unwrap();
+
+        let sent = chain.borrow().sent.clone();
+        assert_eq!(sent.len(), 4);
+        assert_eq!(sent[2].1 - opened_at, ROUND_TTL.as_nanos() as u64);
+    }
+
+    #[tokio::test]
+    async fn replies_are_counted_per_unit() {
+        let (controller, chain) = open_chain(2, 4).await;
+        chain.borrow_mut().errors[1] = ErrorKind::UartTimeout;
+
+        controller.dispatch(ArrayHeartbeat).await.unwrap();
+        controller.dispatch(ArrayHeartbeat).await.unwrap();
+
+        let stats = controller.stats();
+        assert_eq!((stats[0].sent, stats[0].acked), (2, 2));
+        assert_eq!(stats[0].device_errors, 0);
+        assert_eq!((stats[1].acked, stats[1].device_errors), (0, 2));
+    }
+
+    #[tokio::test]
+    async fn frames_in_flight_are_collected_in_the_order_they_were_sent() {
+        let (controller, chain) = open_chain(2, 4).await;
+        chain.borrow_mut().errors[0] = ErrorKind::Busy;
+        let frames = crate::Frames::encode(
+            controller.geometry(),
+            crate::commands::ConfigureFociGeometry,
+        )
+        .unwrap();
+        let mut inflight = InflightFrames::default();
+        for _ in 0..2 {
+            inflight.push(
+                controller
+                    .send_frame(frames.frame(0).unwrap())
+                    .await
+                    .unwrap(),
+            );
+        }
+
+        let first = inflight.collect_oldest(&controller).await.unwrap().unwrap();
+
+        assert!(matches!(
+            first.check(),
+            Err(Error::DeviceError { device: 0, .. })
+        ));
+        assert!(first.results()[1].is_ok());
+        assert_eq!(inflight.len(), 1);
+        assert!(
+            inflight
+                .collect_oldest(&controller)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            inflight
+                .collect_oldest(&controller)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}

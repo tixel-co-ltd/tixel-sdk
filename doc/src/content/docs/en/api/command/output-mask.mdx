@@ -1,0 +1,39 @@
+---
+title: SetOutputMask
+description: SetOutputMask, which attenuates the output per transducer
+sidebar:
+  order: 9
+srcPath: crates/tixel-rs/src/commands/operation/output_mask.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import sample from "@codes/rust/examples/api/command/output-mask.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/output-mask-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/output-mask-example.py?raw";
+import pySample from "@codes/python/examples/api/command/output-mask.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/output-mask-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/output-mask.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetOutputMask` is a command that sets a gain per transducer to attenuate the output.
+The gain is applied to the Pattern intensity; `0xFF` is unity and `0x00` is silence.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Field      | Type             | Description                              |
+| ---------- | ---------------- | ---------------------------------------- |
+| `masks`    | `Vec<Vec<u8>>`   | Gain of each transducer, per device      |
+
+`Geometry::output_mask_buffer` allocates a mask for all devices.
+It is initialized to `0xFF` everywhere (every transducer outputs at unity).
+
+The output intensity is <Math tex="\lfloor \text{intensity} \times \text{mask} / 255 \rfloor" />.
+The mask is kept independently of the Pattern, so it stays in effect when the Pattern is replaced.
+[Clear](/tixel-sdk/en/api/command/clear/) resets it to `0xFF` for every transducer.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

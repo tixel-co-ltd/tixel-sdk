@@ -1,0 +1,61 @@
+---
+title: TransportOption
+description: UDP/IPv6 リンクローカルで Tixel と通信するための設定
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/udp/option.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/transport-option.rs?raw";
+import pySample from "@codes/python/examples/api/basics/transport-option.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/transport-option.cs?raw";
+
+`TransportOption` は [`Client`](/tixel-sdk/api/basics/client/) を開くときの接続設定である.
+Tixel とは IPv6 リンクローカルの UDP で通信する.
+ホスト側の前提条件 (ファイアウォールなど) は [ホストのネットワーク設定](/tixel-sdk/getting-started/setup/network/) を参照.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| フィールド            | 型          | 既定値   | 説明                                                                                          |
+| --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
+| `iface`               | `Interface` | `Auto`   | 接続先                                                                                        |
+| `timeout`             | `Duration`  | 500 ms   | 1 フレームの応答を待つ時間. 超えると `Error::Timeout`                                         |
+| `open_timeout`        | `Duration`  | 30 s     | Array Module の初期化, `ReleaseFailsafe`, 位相補正の保存など, 時間のかかる処理の応答を待つ時間 |
+| `realign_timeout`     | `Duration`  | 2 s      | Array Module の再整列の応答を待つ時間 ([時刻同期](/tixel-sdk/guide/time-sync/) 参照)           |
+| `realign_attempts`    | `usize`     | 3        | `realign` の再試行回数の上限                                                                  |
+| `max_inflight`        | `usize`     | 4        | 応答を待たずに重ねられる Array Module 宛フレーム数の上限 (`send_streaming` など)              |
+| `init_arrays_on_open` | `bool`      | `true`   | `open` 時に Array Module を初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送るか         |
+
+基本的に `iface` 以外を変更することは推奨しない.
+
+`init_arrays_on_open = true` のとき, `open` は Array Module を初期化して `Clear` を送るので, 出力は止まった状態から始まる.
+`false` にすると Array Module には何も送らない.
+Array Module が応答しない状態から復旧するときなど, 初期化に失敗して `open` できない場合に使う.
+
+## Interface
+
+<CodeTabs rust={excerpt(sample, "iface")} python={excerpt(pySample, "iface")} csharp={excerpt(csSample, "iface")} />
+
+| 値              | 接続先                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `Auto`          | Unit が応答したネットワークインタフェース                                                              |
+| `Name(..)`      | 名前で指定したネットワークインタフェースにつながっている実機                                            |
+| `Loopback(port)` | ループバック上の指定ポートで待ち受けている emulator (`tixel-rs-emulator`)                              |
+
+`Auto` は IPv6 リンクローカルアドレスを持つすべてのインタフェースに問い合わせ, Unit が応答したインタフェースを使う.
+どのインタフェースからも応答が無ければ `UdpError::NoUnitFound`, 複数のインタフェースから応答があれば `UdpError::AmbiguousInterface` になる.
+後者の場合は `Name` でインタフェースを指定する.
+
+`Name` で指定したインタフェースが存在しなければ `UdpError::InterfaceNotFound`, IPv6 リンクローカルアドレスを持たなければ `UdpError::NoLinkLocalAddress` になる.
+
+`Interface` は文字列からも作れる.
+`"loopback"` は既定ポート (34997) の `Loopback`, `"loopback:<port>"` は指定ポートの `Loopback`, それ以外はインタフェース名になる.
+`Option` から作ると `None` は `Auto` になるので, コマンドライン引数をそのまま渡せる.
+
+C# には文字列からの変換が無いので, `Interface.Name` / `Interface.Loopback` を使う.
+
+<CodeTabs rust={excerpt(sample, "iface_from")} python={excerpt(pySample, "iface_from")} />

@@ -1,0 +1,48 @@
+---
+title: Modulation
+description: 出力の振幅を時間方向に変調する振幅変調 (AM)
+sidebar:
+  order: 20
+---
+
+import Math from "@components/Math.astro";
+import Install from "@components/Install.astro";
+
+Modulation は, 各振動子の出力振幅を時間方向に変調する振幅変調 (AM) 機能である.
+全振動子に共通の係数列を一定周期でサンプリングしながら適用し, Pattern が作る音場の強度を時間的に変化させる.
+
+<Install rust="tixel-rs-modulation" />
+
+各サンプルは 8 bit の振幅係数 <Math tex="0 \le m \le 255" /> で, 振動子の出力振幅に乗算され, その後 255 で割られる (切り捨て).
+<Math tex="m = 255" /> で変調なし, <Math tex="m = 0" /> で無音になる.
+
+## 出力バッファ
+
+各関数は `&mut Vec<u8>` に書き込む.
+書き込む前にバッファの既存の内容は消去される.
+`modulation_buffer()` は, 1 バンクに書けるサンプル数の上限 (4096) 分の容量を確保した空の `Vec<u8>` を返す.
+
+## SamplingConfig
+
+バッファの各サンプルは, [Modulation](/tixel-sdk/api/command/modulation/) コマンド (`Modulation::new(config, &buffer)`) に渡す `SamplingConfig` の周期で順に適用される.
+`sine` / `square` / `fourier` は同じ `SamplingConfig` を受け取り, そのサンプリング周波数 <Math tex="f_s" /> で波形を計算する.
+<Math tex="f_s" /> は 40 kHz の整数分周で, 例えば `SamplingConfig::FREQ_4K` は 4 kHz である ([SamplingConfig](/tixel-sdk/api/basics/sampling-config/) 参照).
+計算に使った `SamplingConfig` と同じものをコマンドに渡すこと.
+
+## 関数一覧
+
+- [constant](/tixel-sdk/api/compute/modulation/constant/) — 一定振幅 (変調なし)
+- [sine](/tixel-sdk/api/compute/modulation/sine/) — 正弦波
+- [square](/tixel-sdk/api/compute/modulation/square/) — 矩形波
+- [fourier](/tixel-sdk/api/compute/modulation/fourier/) — 複数正弦波の合成
+- [radiation_pressure](/tixel-sdk/api/compute/modulation/radiation/) — 放射圧補正
+
+失敗はすべて `ModulationError` で返る.
+
+## 平滑化
+
+Modulation は Silencer の後段で掛かるため, テーブルのサンプル間の段差はそのまま強度のステップとして出力される ([Silencer](/tixel-sdk/guide/silencer/#modulation-の段差) 参照).
+段差を均すには, 送る前に以下でテーブルを加工する.
+
+- `low_pass(&mut buffer, from, to, cutoff)` — `from` のサンプリング周波数で作ったテーブルを, 各サンプルを繰り返して `to` へ引き伸ばし, カットオフ `cutoff` の低域通過フィルタ (Kaiser 窓 sinc, β = 8) を巡回で掛ける. `to` の分周比は `from` の分周比を割り切ること (`ModulationError::LowPassNotUpsampling`). 結果が 4096 サンプルを超えると `ModulationError::UpsampledTooLong`. `cutoff` は `to` のナイキスト周波数未満かつテーブル 1 周期の周波数以上 (`ModulationError::CutoffOutOfRange`). 送るときは `to` を `SamplingConfig` に使う
+- `quiet(&mut buffer, from)` — `to` = 20 kHz (`QUIET_SAMPLING`), `cutoff` = 148.6 Hz (`QUIET_CUTOFF`, −3 dB 点 約 115 Hz) で `low_pass` を呼び, 使った `SamplingConfig` を返す. 旧 AUTD3 の FPGA の静音化フィルタを再現する設定

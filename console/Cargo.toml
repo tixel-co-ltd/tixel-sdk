@@ -1,0 +1,49 @@
+[package]
+name = "tixel-console"
+version = "0.1.0"
+authors = ["shun suzuki <suzuki@tixel.co.jp>"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+publish = false
+description = "GUI console that launches the Tixel tools (simulator / firmware updater)"
+
+[workspace]
+
+[[bin]]
+name = "tixel-console"
+path = "src/main.rs"
+
+[dependencies]
+tixel-protocol = { path = "../crates/tixel-protocol" }
+
+eframe = { version = "0.38.0", default-features = false, features = [
+    "glow",
+    "default_fonts",
+    "links",
+    "persistence",
+    "wayland",
+    "x11",
+] }
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+axoupdater = { version = "0.10.3", default-features = false, features = [
+    "blocking",
+    "github_releases",
+] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+
+[lints.rust]
+warnings = "deny"
+unreachable_pub = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+wildcard_enum_match_arm = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

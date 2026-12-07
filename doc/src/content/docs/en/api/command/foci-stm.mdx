@@ -1,0 +1,98 @@
+---
+title: FociStm
+description: STM that switches a sequence of focal points at high speed
+sidebar:
+  order: 4
+srcPath: crates/tixel-rs/src/commands/stm/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/foci-stm.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/foci-stm-example.rs?raw";
+import clearSample from "@codes/rust/examples/api/command/clear.rs?raw";
+import pyClearSample from "@codes/python/examples/api/command/clear.py?raw";
+import pyFullSample from "@codes/python/examples/api/command/foci-stm-example.py?raw";
+import pySample from "@codes/python/examples/api/command/foci-stm.py?raw";
+import csClearSample from "@codes/csharp/examples/api/command/clear.cs?raw";
+import csFullSample from "@codes/csharp/examples/api/command/foci-stm-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/foci-stm.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`FociStm` provides an STM feature that switches single- and multi-focus sound fields with a timer inside the devices.
+Unlike [`PatternStm`](/tixel-sdk/en/api/command/pattern-stm/), it can only handle foci, but it transfers less data and has lower latency.
+The phase of each transducer is computed by the Array Modules from the focal coordinates.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Argument  | Type                     | Description                                |
+| --------- | ------------------------ | ------------------------------------------ |
+| `config`  | `SamplingConfig`         | Sampling setting per sample                |
+| `points`  | `&[ControlPoints]`       | Sequence of focal samples (1 to 1024)      |
+| `option`  | `FociStmOption`          | Options such as sound speed, loop and transition |
+
+`config` is the sampling setting per sample.
+To derive it from "the frequency of one full cycle over all samples", multiply that frequency by the number of samples (e.g. 200 samples cycled at 1 Hz means 200 Hz).
+
+## ControlPoint / ControlPoints
+
+One sample is a `ControlPoints`.
+The length of `points` is the number of simultaneous foci (1 to 8) and must be the same for all samples (otherwise sending fails).
+
+- `ControlPoint { point, phase_offset }`: global focal coordinates [mm] and a phase offset. `phase_offset` only applies to the second and later foci; it is ignored for the first one.
+- `ControlPoints { points: Vec<ControlPoint>, intensity }`: the foci and the intensity. There is one intensity per sample.
+
+`ControlPoints` can be built with `From` from a `Point3` (single focus at maximum intensity), a `ControlPoint`, or a `[Point3; N]`.
+
+<CodeTabs rust={excerpt(sample, "circle")} python={excerpt(pySample, "circle")} csharp={excerpt(csSample, "circle")} />
+
+## FociStmOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field             | Type             | Default                     | Description                            |
+| ----------------- | ---------------- | --------------------------- | -------------------------------------- |
+| `bank`            | `PatternBank`    | `PatternBank::B0`           | Bank to write and play                 |
+| `sound_speed`     | `Velocity`       | `340 m/s`                   | Sound speed used for the focus computation |
+| `loop_behavior`   | `LoopBehavior`   | `LoopBehavior::Infinite`    | Number of loops                        |
+| `transition_mode` | `TransitionMode` | `TransitionMode::Immediate` | Timing of the bank switch              |
+
+For the behavior of `loop_behavior` and `transition_mode`, see [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+
+## Coordinate range
+
+Focal coordinates are quantized to 0.025 mm when sent.
+The following is validated before sending.
+
+- Each coordinate is within ±3276.775 mm
+- Between every transducer and every focus, the difference along each of x / y / z is within 3784 mm
+
+The precision of the phase computation (`coord_shift`) is chosen automatically from the largest per-axis difference.
+
+| Largest per-axis difference | Distance resolution of the phase computation |
+| --------------------------- | -------------------------------------------- |
+| up to 946 mm                | 0.025 mm                                     |
+| up to 1892 mm               | 0.05 mm                                      |
+| up to 3784 mm               | 0.1 mm                                       |
+
+## Distributing the transducer coordinates
+
+The Array Modules compute the phases from the global coordinates of the transducers.
+These coordinates are built from the `Geometry` and distributed by `Client::open` and [Clear](/tixel-sdk/en/api/command/clear/), so you normally do not need to care about them.
+When they need to be distributed again, for example after opening with `init_arrays_on_open = false`, send `ConfigureFociGeometry` (`Controller::configure_foci_geometry()` does the same).
+
+<CodeTabs rust={excerpt(clearSample, "foci_geometry")} python={excerpt(pyClearSample, "foci_geometry")} csharp={excerpt(csClearSample, "foci_geometry")} />
+
+Sending a `FociStm` before the coordinates are distributed results in `Error::DeviceError` (`ErrorKind::FociNotConfigured`).
+
+## Equivalent low-level commands
+
+`FociStm` is equivalent to the four commands [ConfigFociPattern](/tixel-sdk/en/api/command/lowlevel/config-foci-pattern/) + [WriteFociBuffer](/tixel-sdk/en/api/command/lowlevel/write-foci-buffer/) + [ConfigPattern](/tixel-sdk/en/api/command/lowlevel/config-pattern/) + [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/).
+The following combination is equivalent to `FociStm::new(config, &points, option)` with a single focus and coordinate differences of at most 946 mm.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,42 @@
+---
+title: WriteFociBuffer
+description: Foci STM 用の焦点列の書き込み
+sidebar:
+  order: 18
+srcPath: crates/tixel-rs/src/commands/operation/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/foci-buffer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/foci-buffer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/foci-buffer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/foci-buffer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WriteFociBuffer` は, Foci STM 用の焦点列を Pattern バンクへ書き込む低レベルコマンド.
+Array Module は受け取った焦点から各振動子の位相を計算し, Pattern バンクへ書き込む.
+計算には直前の [ConfigFociPattern](/tixel-sdk/api/command/lowlevel/config-foci-pattern/) の設定を使うので, 先に `ConfigFociPattern` を送る.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "write")} python={excerpt(pySample, "write")} csharp={excerpt(csSample, "write")} />
+
+| フィールド    | 型                    | 説明                               |
+| ------------- | --------------------- | ---------------------------------- |
+| `bank`        | `PatternBank`         | 書き込み先バンク                   |
+| `start_index` | `usize`               | バンク内の書き込み開始サンプル番号 |
+| `points`      | `&[ControlPoints]`    | 焦点サンプルの列                   |
+
+`ControlPoints` は焦点 (`ControlPoint`) の列と振幅を持つ 1 サンプル. 焦点数は全サンプルで揃える.
+詳細は [FociStm](/tixel-sdk/api/command/foci-stm/#controlpoint--controlpoints) を参照.
+
+1 フレームに収まらない `points` は, `ControlPoints` の境目で複数フレームに分けて送られる.
+`start_index + points.len()` が 1024 を超えると送信時にエラーになる.
+
+## Example
+
+`ConfigFociPattern` → `WriteFociBuffer` → `ConfigPattern` → `ActivatePatternBank` で焦点列を Foci STM として再生する例 (高レベルの [FociStm](/tixel-sdk/api/command/foci-stm/) と等価).
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,21 @@
+---
+title: ログ出力
+description: ライブラリのログを標準出力・標準エラーへ出す
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/tracing.rs?raw";
+import pySample from "@codes/python/examples/api/basics/tracing.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/tracing.cs?raw";
+
+ライブラリのログは `tracing` crate を用いて出力される.
+ライブラリはログの初期化 API を持たないので, `tracing-subscriber` などで初期化する.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+環境変数 `RUST_LOG` が設定されていれば, `EnvFilter::try_from_default_env()` がそれを使う.

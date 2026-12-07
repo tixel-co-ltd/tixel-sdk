@@ -1,0 +1,119 @@
+---
+title: Client
+description: The Client that manages connection and transmission to the Units
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/client.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Install from "@components/Install.astro";
+import { excerpt } from "@lib/excerpt";
+import methods from "@codes/rust/examples/api/basics/client.rs?raw";
+import sample from "@codes/rust/examples/api/basics/send.rs?raw";
+import pyMethods from "@codes/python/examples/api/basics/client.py?raw";
+import pySample from "@codes/python/examples/api/basics/send.py?raw";
+import csMethods from "@codes/csharp/examples/api/basics/client.cs?raw";
+import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
+
+`Client` is the object that sends commands and reads state.
+
+<Install rust="tixel-rs" />
+
+<CodeTabs rust={excerpt(methods, "open")} python={excerpt(pyMethods, "open")} csharp={excerpt(csMethods, "open")} />
+
+| Parameter  | Type               | Description                                                                  |
+| ---------- | ------------------ | ---------------------------------------------------------------------------- |
+| `geometry` | `&Geometry`        | Physical layout of the Units                                                 |
+| `option`   | `&TransportOption` | Connection settings. See [`TransportOption`](/tixel-sdk/en/api/basics/transport-option/) |
+
+`open` enumerates the Units on the network, assigns them numbers, and checks that the number of Units matches the number of devices in `geometry`.
+If it does not, the result is `UdpError::DeviceCountMismatch`.
+It then initializes the Array Modules and sends [`Clear`](/tixel-sdk/en/api/command/clear/) (this can be disabled with `TransportOption::init_arrays_on_open`).
+Output is therefore stopped right after `open`.
+
+## API
+
+<CodeTabs rust={excerpt(methods, "api")} python={excerpt(pyMethods, "api")} csharp={excerpt(csMethods, "api")} />
+
+| Method                    | async | Returns                               | Description                                                |
+| ------------------------- | :---: | ------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                               | Number of connected devices (Units)                        |
+| `geometry()`              | —     | `&Geometry`                           | Physical layout of the Units given at open time            |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | Gateway firmware version of each Unit                      |
+| `send(cmd)`               | ✓     | `Result<(), Error>`                   | Send a command, confirming the response frame by frame     |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                   | Send a command without waiting for each response, then confirm the responses of every frame (see [streaming](#streaming)) |
+| `controller()`            | —     | `&Arc<Controller>`                    | The underlying [`Controller`](#controller)                 |
+
+The firmware version of the Array Modules is read with `controller().read_array_firmware_version()` (see [Firmware Update](/tixel-sdk/en/guide/firmware-update/)).
+
+Several commands can be passed to a single `send` as a tuple, a `Vec`, an array or a slice.
+They are sent in order from the first one.
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+Before sending anything, `send` converts every command into frames and validates the input.
+If validation fails, no frame is sent and `Error::InvalidPayload` is returned.
+
+There is no function that stops the devices.
+Dropping a `Client` closes the socket but sends nothing to the Units.
+The Units keep their last output after the client is closed, so stopping the output is the user's responsibility.
+To stop the output, send a [`Pattern`](/tixel-sdk/en/api/command/pattern/) of the initial `Geometry::pattern_buffer()` (all transducers silent).
+To have the Unit stop its output when communication with the host is lost, set `failsafe_host_timeout` in [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/).
+
+## streaming
+
+`send` waits for the response to each frame (stop-and-wait).
+`send_streaming` keeps sending up to `TransportOption::max_inflight` frames without waiting, and checks the responses from the oldest frame.
+Use it to send commands that span many frames, such as Modulation or STM, quickly.
+
+<CodeTabs rust={excerpt(sample, "streaming")} python={excerpt(pySample, "streaming")} csharp={excerpt(csSample, "streaming")} />
+
+## each
+
+`each` takes a closure that receives a device and assigns a different command to each device.
+Nothing is sent to a device for which the closure returns `None`.
+
+<CodeTabs rust={excerpt(sample, "each")} python={excerpt(pySample, "each")} csharp={excerpt(csSample, "each")} />
+
+All return values of the closure must have the same type.
+To mix commands of different types, convert them to `BoxedCommand` with `.boxed()`.
+
+<CodeTabs rust={excerpt(sample, "each_boxed")} python={excerpt(pySample, "each_boxed")} csharp={excerpt(csSample, "each_boxed")} />
+
+## Controller
+
+A `Client` wraps an `Arc<Controller>`.
+A `Controller` can also be opened directly with `Controller::open(&geometry, &option)`; its `send` takes `&self`, so it can be shared between tasks.
+`Controller` has no `send_streaming`.
+
+Operations that `Client` does not provide are called through `controller()`.
+The Python / C# bindings have no `controller()`; `Client` has the methods below directly.
+
+<CodeTabs rust={excerpt(methods, "controller")} python={excerpt(pyMethods, "controller")} csharp={excerpt(csMethods, "controller")} />
+
+| Method                       | Description                                                          |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `store_phase_correction()`   | Store the phase correction in the Array Modules' flash (see [SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) |
+| `restore_phase_correction()` | Load the phase correction stored in flash                            |
+| `configure_foci_geometry()`  | Redistribute the transducer coordinates to the Array Modules (see [FociStm](/tixel-sdk/en/api/command/foci-stm/)) |
+| `set_config(config)` / `read_config()` | Write and read the Gateway runtime settings (see [GatewayConfig](/tixel-sdk/en/api/basics/gateway-config/)) |
+| `init_arrays()`              | Initialize the Array Modules. Called by `open` when `init_arrays_on_open = true` |
+| `reset_arrays()`             | Hardware-reset the Array Modules. Must be followed by `init_arrays()` |
+| `reboot()`                   | Reboot the Gateways of all Units. It consumes the `Controller`; `open` again to continue |
+| `units()`                    | Number and IPv6 link-local address of each Unit                      |
+
+For the APIs that synchronize the Units, see [Time Synchronization](/tixel-sdk/en/guide/time-sync/); for the diagnostic APIs, see [Diagnostics](/tixel-sdk/en/guide/diagnostics/).
+
+## Errors
+
+Every failure is returned as `tixel_rs::Error`.
+
+| Class         | Variants                                                        | What to do                           |
+| ------------- | --------------------------------------------------------------- | ------------------------------------ |
+| Transient     | `Timeout`                                                       | Retrying is fine                     |
+| Deterministic | `DeviceError` / `UartError` / `InvalidPayload` / `InvalidResponse` / `Realign` | Fix the input, the firmware or the configuration |
+| Fatal         | `Network` (`UdpError`)                                          | Reopen the `Client`                  |
+
+`DeviceError` and `UartError` carry the index of the device that returned the error (`device`) and an `ErrorKind`.
+`InvalidPayload` is a failure of the input validation before sending; the cause is given by `PayloadError`.

@@ -1,0 +1,45 @@
+@media (min-width: 50rem) {
+  html.txl-sidebar-collapsed .sidebar {
+    display: none;
+  }
+  html.txl-sidebar-collapsed .main-frame {
+    padding-inline-start: 0;
+  }
+}
+
+.txl-sidebar-toggle {
+  position: fixed;
+  top: 50%;
+  left: var(--sl-sidebar-width);
+  transform: translate(-50%, -50%);
+  z-index: var(--sl-z-index-navbar, 10);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 54px;
+  padding: 0;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 8px;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-gray-2);
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--sl-shadow-md);
+  transition:
+    left 0.15s ease,
+    background 0.1s ease;
+}
+.txl-sidebar-toggle:hover {
+  background: var(--sl-color-gray-5);
+  color: var(--sl-color-white);
+}
+html.txl-sidebar-collapsed .txl-sidebar-toggle {
+  left: 0;
+}
+@media (max-width: 50rem) {
+  .txl-sidebar-toggle {
+    display: none;
+  }
+}

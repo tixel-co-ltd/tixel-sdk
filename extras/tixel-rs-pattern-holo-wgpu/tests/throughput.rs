@@ -1,0 +1,75 @@
+use std::time::Instant;
+use tixel_rs_core::common::units::{m, s};
+use tixel_rs_core::geometry::{Geometry, Point3, Tixel, UnitQuaternion, Vector3};
+use tixel_rs_core::value::Emission;
+use tixel_rs_pattern_holo::*;
+use tixel_rs_pattern_holo_wgpu::WgpuBackend;
+
+#[test]
+#[ignore = "requires a GPU; run explicitly to re-measure"]
+fn throughput_vs_nalgebra() {
+    let Ok(gpu) = WgpuBackend::new() else {
+        eprintln!("no GPU");
+        return;
+    };
+    let wl = tixel_rs_pattern::wavelength(340.0 * m / s);
+    println!(
+        "{:<8} {:>4} {:>5} {:>12} {:>12} {:>8}",
+        "alg", "dev", "foci", "cpu[ms]", "gpu[ms]", "speedup"
+    );
+    for d in [9usize, 64] {
+        let g = Geometry::new((0..d).map(|i| {
+            Tixel::new(
+                Point3::new(i as f32 * Tixel::DEVICE_WIDTH, 0.0, 0.0),
+                UnitQuaternion::identity(),
+            )
+        }));
+        for nf in [1usize, 16] {
+            let f: Vec<AmplitudeTarget> = (0..nf)
+                .map(|i| AmplitudeTarget {
+                    point: g.center() + Vector3::new(i as f32 * 10.0, 0.0, 150.0),
+                    amplitude: 5e3 * Pa,
+                })
+                .collect();
+            let mut dst = g.pattern_buffer();
+            for (name, run) in [("naive", 0), ("gs", 1), ("gspat", 2)] {
+                let mut cpu_ms = 0.0;
+                let mut gpu_ms = 0.0;
+                for (tag, acc) in [(0, &mut cpu_ms), (1, &mut gpu_ms)] {
+                    for _ in 0..2 {
+                        call(tag, run, &gpu, &g, &f, wl, &mut dst);
+                    }
+                    let t = Instant::now();
+                    let iters = 5.0;
+                    for _ in 0..5 {
+                        call(tag, run, &gpu, &g, &f, wl, &mut dst);
+                    }
+                    *acc = t.elapsed().as_secs_f64() / iters * 1e3;
+                }
+                println!(
+                    "{name:<8} {d:>4} {nf:>5} {cpu_ms:>12.2} {gpu_ms:>12.2} {:>7.2}x",
+                    cpu_ms / gpu_ms
+                );
+            }
+        }
+    }
+}
+
+fn call(
+    tag: u8,
+    run: u8,
+    gpu: &WgpuBackend,
+    g: &Geometry,
+    f: &[AmplitudeTarget],
+    wl: tixel_rs_core::common::Length,
+    dst: &mut [Vec<Emission>],
+) {
+    match (tag, run) {
+        (0, 0) => naive(&NalgebraBackend, g, f, wl, &NaiveOption::default(), dst).unwrap(),
+        (0, 1) => gs(&NalgebraBackend, g, f, wl, &GsOption::default(), dst).unwrap(),
+        (0, _) => gspat(&NalgebraBackend, g, f, wl, &GspatOption::default(), dst).unwrap(),
+        (_, 0) => naive(gpu, g, f, wl, &NaiveOption::default(), dst).unwrap(),
+        (_, 1) => gs(gpu, g, f, wl, &GsOption::default(), dst).unwrap(),
+        (_, _) => gspat(gpu, g, f, wl, &GspatOption::default(), dst).unwrap(),
+    }
+}

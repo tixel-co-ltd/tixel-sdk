@@ -1,0 +1,6 @@
+bin/
+obj/
+dist/
+src/*/runtimes/
+
+src/*/THIRD-PARTY-LICENSES.md

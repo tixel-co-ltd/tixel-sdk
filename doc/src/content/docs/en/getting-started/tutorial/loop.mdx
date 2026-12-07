@@ -1,0 +1,48 @@
+---
+title: Loop and Transition
+description: Finite loop counts and the timing of bank switches
+sidebar:
+  order: 7
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/loop.rs?raw";
+import pySample from "@codes/python/examples/tutorial/loop.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/loop.cs?raw";
+
+By default, `FociStm` / `PatternStm` repeat the same pattern sequence infinitely.
+
+<CodeTabs rust={excerpt(sample, "infinite")} python={excerpt(pySample, "infinite")} csharp={excerpt(csSample, "infinite")} />
+
+## Finite Loop
+
+The number of repetitions is specified with `loop_behavior` of `FociStmOption` / `PatternStmOption`.
+`LoopBehavior::Infinite` (default) loops infinitely, and `LoopBehavior::Finite(n)` plays `n` times (up to 65535 times) and then stops.
+`LoopBehavior::ONCE` is the same as `Finite(1)`.
+After stopping, the last pattern keeps being output.
+
+In the example below, a circular trajectory that plays only 3 times is written to `B1`, not to the playing `B0`, and playback switches to `B1` when `B0` completes a cycle.
+
+<CodeTabs rust={excerpt(sample, "finite")} python={excerpt(pySample, "finite")} csharp={excerpt(csSample, "finite")} />
+
+## Transition Timing
+
+The timing of switching to the bank to play is specified with `transition_mode`.
+
+- `Immediate` (default): switch banks immediately after the write.
+- `SyncIdx`: switch when the playback index of the playing bank returns to 0.
+  If the playing bank has finished its finite loop and stopped, switch immediately.
+- `Ext`: extended mode.
+  When the target bank loops infinitely, switch immediately, and from then on switch to the other bank automatically every time the playback within a bank completes a cycle.
+  During this, the `loop_behavior` of each bank is ignored.
+  Switching again with a transition mode other than `Ext` stops it.
+  When the target bank has a finite loop, it behaves like `SyncIdx`.
+
+With `Ext`, a long pattern sequence can be split into two, and one half can be rewritten while the other is playing.
+
+## Loop and Transition of Modulation
+
+`Modulation` also has `loop_behavior` and `transition_mode`.
+However, the playback position of `Modulation` is derived from the running count of ultrasound periods shared by all Units, and the rules for the switch timing differ from those of `Pattern`.
+See [Modulation](/tixel-sdk/en/api/command/modulation/) for details.

@@ -1,0 +1,40 @@
+---
+title: 焦点の移動
+description: 焦点を時間的に動かす方法 (ソフトウェア制御 / STM)
+sidebar:
+  order: 3
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import software from "@codes/rust/examples/tutorial/moving-focus-software.rs?raw";
+import stm from "@codes/rust/examples/tutorial/moving-focus-stm.rs?raw";
+import pySoftware from "@codes/python/examples/tutorial/moving-focus-software.py?raw";
+import pyStm from "@codes/python/examples/tutorial/moving-focus-stm.py?raw";
+import csSoftware from "@codes/csharp/examples/tutorial/moving-focus-software.cs?raw";
+import csStm from "@codes/csharp/examples/tutorial/moving-focus-stm.cs?raw";
+
+## ソフトウェア制御
+
+Tixel において, `Pattern` は送信するたびに上書きされる.
+したがって, 次のようなコードを実行すると, 約 1 秒ごとに焦点の位置が移動する.
+
+<CodeTabs rust={excerpt(software, "loop")} python={excerpt(pySoftware, "loop")} csharp={excerpt(csSoftware, "loop")} />
+
+上記のコードはソフトウェア的にタイミングを制御している.
+これの精度は OS や実行環境に依存するため, より精度の高い制御が必要な場合は, `FociStm` / `PatternStm` を使用することをおすすめする.
+
+## FociStm によるハードウェア制御
+
+[`FociStm`](/tixel-sdk/api/command/foci-stm/) を使用して上記と同等の動作を実現するコードは以下の通りである.
+
+<CodeTabs rust={excerpt(stm, "stm")} python={excerpt(pyStm, "stm")} csharp={excerpt(csStm, "stm")} />
+
+`FociStm` / `PatternStm` は Unit 内部でループされるため, ソフトウェアループは必要なく, 送信以降自動的に無限ループする.
+また, タイミングは 40 kHz の超音波の周期を数えて決まるため精度が高く, 最高で 25 µs 単位で指定できる.
+
+`FociStm` / `PatternStm` の切り替え間隔は [`SamplingConfig`](/tixel-sdk/api/basics/sampling-config/) で指定する.
+`SamplingConfig` は 40 kHz の整数分周で表されるので, 40 kHz を割り切れない周波数は指定できない (`SamplingConfig::from_freq` がエラーを返す).
+
+`FociStm` は焦点の座標だけを送り, 各振動子の位相は Unit 側で計算される.
+焦点に限らず任意のパターンを切り替えたい場合は, `FociStm` の代わりに [`PatternStm`](/tixel-sdk/api/command/pattern-stm/) を使う.

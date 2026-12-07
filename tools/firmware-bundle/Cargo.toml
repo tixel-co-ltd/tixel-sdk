@@ -1,0 +1,18 @@
+[package]
+name = "tixel-firmware-bundle"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+publish = false
+description = "The .txlfw firmware bundle format shared by `xtask bundle-firmware` and `tools/firmware-updater`."
+
+[dependencies]
+tixel-rs-core = { workspace = true }
+
+crc = { workspace = true }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+thiserror = { workspace = true }

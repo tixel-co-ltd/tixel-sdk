@@ -1,0 +1,70 @@
+---
+title: Modulation
+description: 計算した AM 波形を Unit へ送るコマンド
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/commands/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import sample from "@codes/rust/examples/api/command/modulation.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/modulation-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/modulation-example.py?raw";
+import pySample from "@codes/python/examples/api/command/modulation.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/modulation-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/modulation.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Modulation` は, AM 波形データ (`&[u8]`) をデバイスへ送るコマンド.
+波形の各サンプルは振幅に掛かる係数で, `0xFF` が等倍, `0x00` が無音である.
+
+## API
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`Modulation::new` は書き込み先バンクを `ModulationBank::B0`, ループを `Infinite`, 遷移を `Immediate` とする.
+別バンクへ書く場合は `Modulation::with_bank(bank, config, data)` を使う.
+ループ回数や遷移タイミングも変えたい場合は, フィールドを直接指定して構築する.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+
+`Modulation(config, data)` は書き込み先バンクを `ModulationBank.B0`, ループを `Infinite`, 遷移を `Immediate` とする.
+バンク・ループ回数・遷移タイミングはキーワード引数 `bank=` / `loop_behavior=` / `transition_mode=` で変える.
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+
+`new Modulation(config, data)` は書き込み先バンクを `ModulationBank.B0`, ループを `Infinite`, 遷移を `Immediate` とする.
+別バンクへ書く場合は `new Modulation(bank, config, data)` を使い, ループ回数や遷移タイミングは省略可能な引数 `loopBehavior` / `transitionMode` で変える.
+</Fragment>
+</CodeTabs>
+
+| フィールド        | 型               | デフォルト                  | 説明                         |
+| ----------------- | ---------------- | --------------------------- | ---------------------------- |
+| `bank`            | `ModulationBank` | `ModulationBank::B0`        | 書き込み先・再生対象のバンク |
+| `config`          | `SamplingConfig` | —                           | 再生サンプリング周波数       |
+| `data`            | `&[u8]`          | —                           | AM 波形サンプル列 (1 以上 4096 以下)  |
+| `loop_behavior`   | `LoopBehavior`   | `LoopBehavior::Infinite`    | 再生ループ回数               |
+| `transition_mode` | `TransitionMode` | `TransitionMode::Immediate` | バンク切替時の遷移挙動       |
+
+`config` は [`SamplingConfig`](/tixel-sdk/api/basics/sampling-config/) で指定する.
+`data` は `modulation_buffer()` で確保したバッファへ書き込む.
+`data` が空, または 4096 サンプルを超えると送信時にエラーになる.
+`loop_behavior` / `transition_mode` の挙動は [ActivateModulationBank](/tixel-sdk/api/command/lowlevel/activate-modulation-bank/) を参照.
+
+modulation の計算には幾つかの[ヘルパ関数](/tixel-sdk/api/compute/modulation/)が用意されている.
+
+## 等価な低レベルコマンド
+
+`Modulation` は [WriteModulationBuffer](/tixel-sdk/api/command/lowlevel/write-modulation-buffer/) + [ConfigModulation](/tixel-sdk/api/command/lowlevel/config-modulation/) + [ActivateModulationBank](/tixel-sdk/api/command/lowlevel/activate-modulation-bank/) の 3 つと等価である.
+以下は `Modulation { bank, config, data, loop_behavior, transition_mode }` と等価な組み合わせである.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

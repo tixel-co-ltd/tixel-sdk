@@ -1,0 +1,70 @@
+---
+title: Tixel Unit
+description: Structure, transducer arrangement and coordinate system of a Tixel Unit
+sidebar:
+  order: 1
+---
+
+A Tixel Unit is a phased array with 280 ultrasound transducers.
+The SDK treats one Unit as one device.
+
+## Structure
+
+| Component    | Count | Role                                                          |
+| ------------ | ----- | ------------------------------------------------------------- |
+| Gateway      | 1     | Communication with the PC, control of the Array Modules, time synchronization between Units |
+| Array Module | 4     | Drives the transducers. Each drives 70 transducers with five devices, 14 each |
+| Transducer   | 280   | Driving frequency 40 kHz                                      |
+
+## Connection and power
+
+A Unit has two Ethernet ports, connected upstream (to the PC or the previous Unit) and downstream (to the next Unit).
+Multiple Units are daisy-chained over Ethernet.
+The Units are numbered 0, 1, 2, ... starting from the one closest to the PC.
+For the connection procedure, see [Setup/Hardware](/tixel-sdk/en/getting-started/setup/hardware/).
+
+The power supply is a single 18 V DC supply.
+Both the driving power of the transducers and the logic power of the Gateway and Array Modules are supplied from it.
+
+## Transducer arrangement
+
+The transducers are arranged in a grid of 20 columns × 14 rows with a pitch of 10.5 mm in both directions.
+
+| Item              | Value                    | `Tixel` constant  |
+| ----------------- | ------------------------ | ----------------- |
+| Transducers       | 280                      | `NUM_TRANSDUCERS` |
+| Columns           | 20                       | `GRID_X`          |
+| Rows              | 14                       | `GRID_Y`          |
+| Pitch             | 10.5 mm                  | `PITCH_MM`        |
+| Unit width        | 210 mm (20 × 10.5 mm)    | `DEVICE_WIDTH`    |
+| Unit height       | 147 mm (14 × 10.5 mm)    | `DEVICE_HEIGHT`   |
+
+`DEVICE_WIDTH` / `DEVICE_HEIGHT` are the period of the transducer grid, that is, the spacing of the origins when Units are tiled without gaps (see [Tutorial/Multiple Units](/tixel-sdk/en/getting-started/tutorial/multiple-unit/)).
+
+## Coordinate system
+
+The local coordinate system of a Unit is defined as follows, looking at the emitting face from the front.
+
+- Origin: the center of the bottom-left transducer
+- `+x`: right
+- `+y`: up
+- `+z`: the direction of ultrasound emission
+
+When the position and orientation of a Unit are given in [`Geometry`](/tixel-sdk/en/api/basics/geometry/), this local coordinate system is mapped to the global coordinate system.
+Coordinates are in mm.
+
+Transducers in a Unit are numbered from the bottom left to the right, then row by row upward (row-major).
+The transducer in column `x` (0 - 19) and row `y` (0 - 13) has number `y * 20 + x`.
+Pattern buffers and `Device::positions()` are in this order.
+
+## Lanes and transducers
+
+Each lane (Array Module number) used in [Checking the State](/tixel-sdk/en/guide/diagnostics/) covers one quarter of the transducer grid.
+
+|                         | Left half (`x` = 0 - 9) | Right half (`x` = 10 - 19) |
+| ----------------------- | ----------------------- | -------------------------- |
+| Upper half (`y` = 7 - 13) | lane 1                | lane 2                     |
+| Lower half (`y` = 0 - 6)  | lane 0                | lane 3                     |
+
+The mapping between devices (dev) in a lane and transducers is not regular.
+The number of the transducer driven by output `c` (0 - 13) of dev `d` in lane `l` is given by `Tixel::grid_index(l * 70 + d * 14 + c)`.

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.14,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "tixel-pattern"
+description = "Python bindings for tixel-rs-pattern (focus, etc.)."
+requires-python = ">=3.10"
+classifiers = ["Programming Language :: Python :: Free Threading :: 2 - Beta"]
+license = "MIT"
+version = "0.1.0"
+dependencies = ["tixel-core==0.1.0"]
+
+[tool.maturin]
+module-name = "tixel_pattern"
+manifest-path = "Cargo.toml"
+include = ["THIRD-PARTY-LICENSES.md", "LICENSE"]

@@ -1,0 +1,36 @@
+---
+title: ReleaseFailsafe
+description: フェイルセーフで止まった出力を再開させる ReleaseFailsafe
+sidebar:
+  order: 10.6
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/release-failsafe.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/release-failsafe-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/release-failsafe-example.py?raw";
+import pySample from "@codes/python/examples/api/command/release-failsafe.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/release-failsafe-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/release-failsafe.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ReleaseFailsafe` は, フェイルセーフ (ホストとの通信途絶・PTP ロック喪失) で止まった出力を再開させるコマンド.
+フェイルセーフの条件と設定は [GatewayConfig](/tixel-sdk/api/basics/gateway-config/#フェイルセーフ) を参照.
+
+止まる前の出力がそのまま再開する.
+フェイルセーフで止まっていない Unit には何もしない.
+発火の条件が成り立ったままの Unit (PTP のロックを失ったまま等) は, `Error::DeviceError` (`ErrorKind::FailsafeConditionActive`) で拒否し, 止まったままにする.
+解除後に条件が再び成り立てば, 再びフェイルセーフに入る.
+
+[Clear](/tixel-sdk/api/command/clear/) ではフェイルセーフは解除されない.
+
+`ReleaseFailsafe` の応答は `TransportOption::open_timeout` まで待つ.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

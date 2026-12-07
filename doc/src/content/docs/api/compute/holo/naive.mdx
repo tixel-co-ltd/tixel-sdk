@@ -1,0 +1,46 @@
+---
+title: naive
+description: 単一ステップの逆伝搬による多焦点最適化
+sidebar:
+  order: 11
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/naive.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/naive.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/naive-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/naive-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/naive.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/naive-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/naive.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+Naive 法は, 目標音圧ベクトルに逆伝搬をかけるアルゴリズム.
+反復を行わず高速だが, 焦点間の干渉補正は行われないため, 弱い音場が生成される可能性がある.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数         | 型                     | 説明                                            |
+| ------------ | ---------------------- | ----------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | 線形代数バックエンド (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | デバイス配置                                    |
+| `foci`       | `&[AmplitudeTarget]`   | 焦点列 (位置と目標振幅)                         |
+| `wavelength` | `Length`               | 波長                                            |
+| `option`     | `&NaiveOption`         | 追加オプション (下記参照)                       |
+| `dst`        | `&mut [Vec<Emission>]` | 出力バッファ (位相と振幅)                       |
+
+## NaiveOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド    | 型                    | デフォルト        |
+| ------------- | --------------------- | ----------------- |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

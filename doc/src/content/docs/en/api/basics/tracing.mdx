@@ -1,0 +1,21 @@
+---
+title: Logging
+description: Print the library logs to stdout / stderr
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/tracing.rs?raw";
+import pySample from "@codes/python/examples/api/basics/tracing.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/tracing.cs?raw";
+
+The library emits its logs with the `tracing` crate.
+The library has no API to initialize logging, so initialize it with `tracing-subscriber` or similar.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+If the `RUST_LOG` environment variable is set, `EnvFilter::try_from_default_env()` uses it.

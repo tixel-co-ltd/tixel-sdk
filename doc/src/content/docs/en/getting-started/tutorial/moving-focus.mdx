@@ -1,0 +1,40 @@
+---
+title: Moving the Focus
+description: How to move the focus over time (software control / STM)
+sidebar:
+  order: 3
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import software from "@codes/rust/examples/tutorial/moving-focus-software.rs?raw";
+import stm from "@codes/rust/examples/tutorial/moving-focus-stm.rs?raw";
+import pySoftware from "@codes/python/examples/tutorial/moving-focus-software.py?raw";
+import pyStm from "@codes/python/examples/tutorial/moving-focus-stm.py?raw";
+import csSoftware from "@codes/csharp/examples/tutorial/moving-focus-software.cs?raw";
+import csStm from "@codes/csharp/examples/tutorial/moving-focus-stm.cs?raw";
+
+## Software Control
+
+In Tixel, a `Pattern` is overwritten every time it is sent.
+Therefore, running code like the following moves the focus about every second.
+
+<CodeTabs rust={excerpt(software, "loop")} python={excerpt(pySoftware, "loop")} csharp={excerpt(csSoftware, "loop")} />
+
+The code above controls the timing in software.
+Its accuracy depends on the OS and the execution environment, so if more accurate control is needed, using `FociStm` / `PatternStm` is recommended.
+
+## Hardware Control with FociStm
+
+The code that achieves the same behavior with [`FociStm`](/tixel-sdk/en/api/command/foci-stm/) is as follows.
+
+<CodeTabs rust={excerpt(stm, "stm")} python={excerpt(pyStm, "stm")} csharp={excerpt(csStm, "stm")} />
+
+`FociStm` / `PatternStm` loop inside the Units, so no software loop is needed; once sent, they loop infinitely by themselves.
+The timing is determined by counting the periods of the 40 kHz ultrasound, so it is accurate and can be specified in steps of down to 25 µs.
+
+The switching interval of `FociStm` / `PatternStm` is specified with [`SamplingConfig`](/tixel-sdk/en/api/basics/sampling-config/).
+`SamplingConfig` is an integer division of 40 kHz, so frequencies that do not divide 40 kHz cannot be specified (`SamplingConfig::from_freq` returns an error).
+
+`FociStm` sends only the coordinates of the foci, and the phase of each transducer is computed on the Unit.
+To switch between arbitrary patterns rather than foci, use [`PatternStm`](/tixel-sdk/en/api/command/pattern-stm/) instead of `FociStm`.

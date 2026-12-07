@@ -1,0 +1,22 @@
+[package]
+name = "tixel-python-pattern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs-pattern (focus, etc.)."
+
+[lib]
+name = "tixel_pattern"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-pattern.workspace = true
+tixel-rs-core.workspace = true
+tixel-python-capsule.workspace = true
+pyo3.workspace = true
+zerocopy.workspace = true
+
+[lints]
+workspace = true

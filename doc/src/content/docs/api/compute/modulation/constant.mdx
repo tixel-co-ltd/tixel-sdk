@@ -1,0 +1,32 @@
+---
+title: constant
+description: 一定振幅の (変調なしの) Modulation
+sidebar:
+  order: 20.5
+srcPath: crates/tixel-rs-modulation/src/constant.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/modulation/constant.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/modulation/constant-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/modulation/constant-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/modulation/constant.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/modulation/constant-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/modulation/constant.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`constant` は一定の振幅を出力する変調を生成する (変調なし).
+`dst` は値 `amplitude` の 2 サンプルになる.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数        | 型             | 説明         |
+| ----------- | -------------- | ------------ |
+| `amplitude` | `u8`           | 振幅係数     |
+| `dst`       | `&mut Vec<u8>` | 出力バッファ |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,60 @@
+---
+title: greedy
+description: Multi-focus optimization by combinatorial optimization
+sidebar:
+  order: 14
+srcPath: crates/tixel-rs-pattern-holo/src/combinatorial/greedy.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/greedy.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/greedy-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/greedy-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/greedy.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/greedy-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/greedy.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+greedy is a combinatorial optimization that greedily selects the phase of each transducer one at a time from a set of discrete candidates.
+The algorithm is based on the paper by Suzuki et al. ([Suzuki et al., 2021](https://doi.org/10.1109/TOH.2021.3076489)).
+
+greedy optimizes only the phases, not the intensities.
+You write the intensities into the `intensity` of each `Emission` in `dst`, and greedy chooses the phases for those intensities.
+The initial intensity of `geometry.pattern_buffer()` is 0, so fill in the intensities before the call.
+greedy first sets the phases of all transducers to 0 and then searches.
+A transducer whose intensity is 0 is left out of the search and keeps phase 0.
+
+You must give the order in which the transducers are visited in `order`.
+The indices run through the whole geometry (from `0` to `geometry.num_transducers() - 1` in device order), and you normally pass a sequence that contains every transducer once.
+Transducers not contained in `order` keep phase 0.
+Visiting the transducers in random order is recommended, so you normally pass a sequence shuffled with random numbers.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter    | Type                   | Description                                                   |
+| ------------ | ---------------------- | ------------------------------------------------------------- |
+| `geometry`   | `&Geometry`            | Device layout                                                 |
+| `foci`       | `&[AmplitudeTarget]`   | Sequence of focal points (position and target amplitude)      |
+| `wavelength` | `Length`               | Wavelength                                                    |
+| `order`      | `&[usize]`             | Order in which the transducers are visited (a sequence of indices) |
+| `option`     | `&GreedyOption`        | Additional options (see below)                                |
+| `dst`        | `&mut [Vec<Emission>]` | Input/output buffer (reads `intensity`, writes `phase`)       |
+
+## GreedyOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field                       | Type                                 | Default              |
+| --------------------------- | ------------------------------------ | -------------------- |
+| `phase_quantization_levels` | `NonZeroU8`                          | `16`                 |
+| `directivity`               | `Directivity`                        | `Sphere`             |
+| `objective_func`            | `fn(Complex<f32>, Amplitude) -> f32` | `abs_objective_func` |
+
+- `phase_quantization_levels` — the number of divisions of the phase candidates. The larger it is, the higher the phase resolution.
+- `objective_func` — the objective function that evaluates each candidate. The default `abs_objective_func` returns the absolute value of the difference between the magnitude of the synthesized sound pressure and the target amplitude.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

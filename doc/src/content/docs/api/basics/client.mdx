@@ -1,0 +1,119 @@
+---
+title: Client
+description: Unit との接続・送信を司る Client
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/client.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Install from "@components/Install.astro";
+import { excerpt } from "@lib/excerpt";
+import methods from "@codes/rust/examples/api/basics/client.rs?raw";
+import sample from "@codes/rust/examples/api/basics/send.rs?raw";
+import pyMethods from "@codes/python/examples/api/basics/client.py?raw";
+import pySample from "@codes/python/examples/api/basics/send.py?raw";
+import csMethods from "@codes/csharp/examples/api/basics/client.cs?raw";
+import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
+
+`Client` はコマンドの送信・状態の読み出しを行うオブジェクト.
+
+<Install rust="tixel-rs" />
+
+<CodeTabs rust={excerpt(methods, "open")} python={excerpt(pyMethods, "open")} csharp={excerpt(csMethods, "open")} />
+
+| 引数       | 型                 | 説明                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------ |
+| `geometry` | `&Geometry`        | Unit の物理配置                                              |
+| `option`   | `&TransportOption` | 接続の設定. [`TransportOption`](/tixel-sdk/api/basics/transport-option/) 参照 |
+
+`open` はネットワーク上の Unit を列挙して番号を割り当て, Unit の台数が `geometry` のデバイス数と一致することを確かめる.
+一致しなければ `UdpError::DeviceCountMismatch` になる.
+続けて Array Module を初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送る (`TransportOption::init_arrays_on_open` で無効にできる).
+そのため `open` の直後は出力が止まっている.
+
+## API
+
+<CodeTabs rust={excerpt(methods, "api")} python={excerpt(pyMethods, "api")} csharp={excerpt(csMethods, "api")} />
+
+| メソッド                  | async | 返り値                                 | 説明                                                       |
+| ------------------------- | :---: | -------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                                | 接続中のデバイス (Unit) 台数                               |
+| `geometry()`              | —     | `&Geometry`                            | 接続時の Unit の物理配置                                   |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | 各 Unit の Gateway ファームウェアバージョン                |
+| `send(cmd)`               | ✓     | `Result<(), Error>`                    | コマンドを送信し, 1 フレームずつ応答確認まで行う           |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                    | コマンドを応答を待たずに詰めて送り, 全フレームの応答を確認する ([streaming](#streaming) 参照) |
+| `controller()`            | —     | `&Arc<Controller>`                     | 内部の [`Controller`](#controller)                         |
+
+Array Module のファームウェアバージョンは `controller().read_array_firmware_version()` で読める ([ファームウェア更新](/tixel-sdk/guide/firmware-update/) 参照).
+
+複数のコマンドはタプル・`Vec`・配列・スライスにまとめて 1 回の `send` に渡せる.
+まとめたコマンドは先頭から順に送られる.
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+`send` は送る前にすべてのコマンドをフレームへ変換し, 入力を検証する.
+検証に失敗するとフレームは 1 つも送られず, `Error::InvalidPayload` が返る.
+
+デバイスを止める関数はない.
+`Client` を drop するとソケットを閉じるが, Unit へは何も送らない.
+Unit は閉じた後も直前の出力を続けるので, 出力を止めるのはユーザーの責任である.
+出力を止めるには `Geometry::pattern_buffer()` の初期値 (全振動子が無音) の [`Pattern`](/tixel-sdk/api/command/pattern/) を送る.
+ホストとの通信が途絶えたときに Unit 側で出力を止めたい場合は, [GatewayConfig](/tixel-sdk/api/basics/gateway-config/) の `failsafe_host_timeout` を設定する.
+
+## streaming
+
+`send` は 1 フレームずつ応答を待つ (stop-and-wait).
+`send_streaming` は応答を待たずに最大 `TransportOption::max_inflight` 個まで続けて送り, 最も古いフレームから応答を確かめる.
+Modulation や STM のように複数フレームになるコマンドを速く送るときに使う.
+
+<CodeTabs rust={excerpt(sample, "streaming")} python={excerpt(pySample, "streaming")} csharp={excerpt(csSample, "streaming")} />
+
+## each
+
+`each` はデバイスを引数にするクロージャを受け取り, デバイスごとに異なるコマンドを割り当てる.
+`None` を返したデバイスには何も送らない.
+
+<CodeTabs rust={excerpt(sample, "each")} python={excerpt(pySample, "each")} csharp={excerpt(csSample, "each")} />
+
+クロージャの返り値はすべて同じ型でなければならない.
+型の異なるコマンドを混在させたい場合は, `.boxed()` で `BoxedCommand` に揃える.
+
+<CodeTabs rust={excerpt(sample, "each_boxed")} python={excerpt(pySample, "each_boxed")} csharp={excerpt(csSample, "each_boxed")} />
+
+## Controller
+
+`Client` は `Arc<Controller>` を包んだものである.
+`Controller` は `Controller::open(&geometry, &option)` で直接開くこともでき, `send` が `&self` を取るので複数のタスクから共有できる.
+`Controller` には `send_streaming` は無い.
+
+`Client` に無い操作は `controller()` 経由で呼ぶ.
+Python / C# のバインディングに `controller()` は無く, 下表のメソッドは `Client` が直接持つ.
+
+<CodeTabs rust={excerpt(methods, "controller")} python={excerpt(pyMethods, "controller")} csharp={excerpt(csMethods, "controller")} />
+
+| メソッド                     | 説明                                                                 |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `store_phase_correction()`   | 位相補正を Array Module の Flash に保存する ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/) 参照) |
+| `restore_phase_correction()` | Flash に保存した位相補正を読み込む                                   |
+| `configure_foci_geometry()`  | 振動子の座標を Array Module へ配り直す ([FociStm](/tixel-sdk/api/command/foci-stm/) 参照) |
+| `set_config(config)` / `read_config()` | Gateway の実行時設定を書く・読む ([GatewayConfig](/tixel-sdk/api/basics/gateway-config/) 参照) |
+| `init_arrays()`              | Array Module を初期化する. `init_arrays_on_open = true` の `open` が内部で呼ぶ |
+| `reset_arrays()`             | Array Module をハードウェアリセットする. 続けて `init_arrays()` を呼ぶ必要がある |
+| `reboot()`                   | 全 Unit の Gateway を再起動する. `Controller` を消費するので, 続けて使うには `open` し直す |
+| `units()`                    | 各 Unit の番号と IPv6 リンクローカルアドレス                         |
+
+Unit 間の同期に関する API は [時刻同期](/tixel-sdk/guide/time-sync/), 診断用の API は [診断](/tixel-sdk/guide/diagnostics/) を参照.
+
+## エラー
+
+失敗はすべて `tixel_rs::Error` で返る.
+
+| 分類   | バリアント                                                      | 取るべき行動                         |
+| ------ | --------------------------------------------------------------- | ------------------------------------ |
+| 一時的 | `Timeout`                                                       | 再送してよい                         |
+| 決定的 | `DeviceError` / `UartError` / `InvalidPayload` / `InvalidResponse` / `Realign` | 入力か, ファームウェア・構成を直す |
+| 致命的 | `Network` (`UdpError`)                                          | `Client` を開き直す                  |
+
+`DeviceError` と `UartError` は, エラーを返したデバイスの番号 (`device`) と `ErrorKind` を持つ.
+`InvalidPayload` は送信前の入力検証の失敗で, 原因は `PayloadError` で区別できる.

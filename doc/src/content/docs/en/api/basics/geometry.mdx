@@ -1,0 +1,111 @@
+---
+title: Geometry
+description: Geometry, the physical layout of the Units
+sidebar:
+  order: 0
+srcPath: crates/tixel-rs-core/src/geometry/mod.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import sample from "@codes/rust/examples/api/basics/geometry.rs?raw";
+import pySample from "@codes/python/examples/api/basics/geometry.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/geometry.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Geometry` describes the physical layout (position and orientation) of the Tixel Units.
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`Tixel::new(origin, rotation)` builds one Unit from its origin (`Point3`) and orientation (`UnitQuaternion`).
+`Tixel::default()` is a Unit at the origin without rotation.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+
+`Tixel(origin, rotation)` builds one Unit from its origin and orientation (a unit quaternion `[w, x, y, z]`).
+`Tixel()` is a Unit at the origin without rotation.
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+
+`new TixelDevice(origin, rotation)` builds one Unit from its origin (`Vector3`) and orientation (`Quaternion`).
+`new TixelDevice()` is a Unit at the origin without rotation.
+</Fragment>
+</CodeTabs>
+
+When several Units are passed to `Geometry::new`, device indices (`idx`) are assigned in order from the first one.
+One device corresponds to one Unit (a Gateway and the Array Modules under it).
+Pass the Units in their daisy-chain order, from upstream (the host side) to downstream.
+
+## Tixel
+
+`Tixel` describes the transducer layout of one Unit.
+The transducers sit on a 20 × 14 grid with a 10.5 mm pitch.
+`origin` is the position of the bottom-left transducer of the grid; in local coordinates `+x` points right, `+y` points up and `+z` is the emission direction.
+Transducers within a device are numbered row-major (`idx = y * GRID_X + x`).
+
+| Constant          | Value   | Description                   |
+| ----------------- | ------- | ----------------------------- |
+| `NUM_TRANSDUCERS` | `280`   | Transducers per Unit          |
+| `GRID_X`          | `20`    | Grid columns                  |
+| `GRID_Y`          | `14`    | Grid rows                     |
+| `PITCH_MM`        | `10.5`  | Transducer pitch [mm]         |
+| `DEVICE_WIDTH`    | `210.0` | `GRID_X * PITCH_MM` [mm]      |
+| `DEVICE_HEIGHT`   | `147.0` | `GRID_Y * PITCH_MM` [mm]      |
+
+## API
+
+Provides information about the whole layout and access to each `Device`.
+
+<CodeTabs rust={excerpt(sample, "access")} python={excerpt(pySample, "access")} csharp={excerpt(csSample, "access")} />
+
+| Method                 | Returns                            | Description                           |
+| ---------------------- | ---------------------------------- | ------------------------------------- |
+| `num_devices()`        | `usize`                            | Number of devices                     |
+| `num_transducers()`    | `usize`                            | Total number of transducers           |
+| `center()`             | `Point3<f32>`                      | Center of the whole array             |
+| `pattern_buffer()`     | `Vec<Vec<Emission>>`               | Allocate a buffer for Pattern computation (initialized to `Emission::NULL`, i.e. silent) |
+| `phase_buffer()`       | `Vec<Vec<Phase>>`                  | Allocate a phase buffer (initialized to 0) |
+| `intensity_buffer()`   | `Vec<Vec<Intensity>>`              | Allocate an intensity buffer (initialized to the maximum) |
+| `output_mask_buffer()` | `Vec<Vec<u8>>`                     | Allocate an output mask buffer for `SetOutputMask` (initialized to `0xFF`) |
+| `is_empty()`           | `bool`                             | Whether there are no devices          |
+| `iter()` / `&geometry` | `Iterator<Item = &Device>`         | Iterate over each `Device`            |
+| `geometry[i]`          | `&Device`                          | Get the `i`-th `Device`               |
+
+All buffers are two-dimensional, `[device][transducer]`, with the transducers in the same order as `Device::positions()`.
+
+## Device
+
+Represents a single device (Unit).
+Obtained via `geometry[i]` or by iterating over `&geometry`.
+It gives the position of each transducer and the orientation of the device.
+The transducer normal is shared within a device and is returned by `axial_direction()`.
+
+<CodeTabs rust={excerpt(sample, "device")} python={excerpt(pySample, "device")} csharp={excerpt(csSample, "device")} />
+
+| Method               | Returns                 | Description                                   |
+| -------------------- | ----------------------- | --------------------------------------------- |
+| `idx()`              | `usize`                 | Device index in the `Geometry`                |
+| `num_transducers()`  | `usize`                 | Number of transducers                         |
+| `center()`           | `Point3<f32>`           | Center of the device                          |
+| `rotation()`         | `UnitQuaternion<f32>`   | Orientation (rotation) of the device          |
+| `x_direction()`      | `UnitVector3<f32>`      | Local x-axis direction                        |
+| `y_direction()`      | `UnitVector3<f32>`      | Local y-axis direction                        |
+| `axial_direction()`  | `UnitVector3<f32>`      | Axial direction (ultrasound emission direction) |
+| `positions()`        | `&[Point3<f32>]`        | Positions of all transducers                  |
+| `position(i)`        | `Point3<f32>`           | Position of the `i`-th transducer             |
+| `to_local(p)`        | `Point3<f32>`           | Convert a global point `p` to device-local coordinates (origin at the first transducer) |
+
+## Coordinate helpers
+
+There are helpers to build coordinates.
+Their arguments are `Length`, so units can be given as in `150 * mm` (see [Units](/tixel-sdk/en/api/basics/units/)).
+Coordinates are stored in mm.
+
+| Function            | Returns         | Description                                  |
+| ------------------- | --------------- | -------------------------------------------- |
+| `point(x, y, z)`    | `Point3<f32>`   | Absolute point                               |
+| `offset(x, y, z)`   | `Vector3<f32>`  | Relative displacement vector                 |

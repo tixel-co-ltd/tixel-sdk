@@ -1,0 +1,48 @@
+---
+title: ActivateModulationBank
+description: Modulation バンクの切り替え
+sidebar:
+  order: 17
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/mod-bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/mod-bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/mod-bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/mod-bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ActivateModulationBank` は, 再生対象の Modulation バンクを切り替える低レベルコマンド.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "change")} python={excerpt(pySample, "change")} csharp={excerpt(csSample, "change")} />
+
+| フィールド        | 型               | 説明             |
+| ----------------- | ---------------- | ---------------- |
+| `bank`            | `ModulationBank` | 切り替え先バンク |
+| `transition_mode` | `TransitionMode` | 切り替え時の挙動 |
+
+## 切り替えのタイミング
+
+Modulation の再生位置は, 切り替えた時刻ではなく通しの超音波周期の数から決まるので, すべての Array Module で揃う.
+切り替えのタイミングは, 遷移モードではなく切り替え先のバンクの設定で決まる.
+
+| 切り替え先のバンク | 切り替えのタイミング |
+| ------------------ | -------------------- |
+| 無限ループ         | 即時                 |
+| 有限ループ         | 切り替え先のサンプル番号が 0 になる時まで待つ. 待つ間は元のバンクを再生し続ける |
+
+`Immediate` と `SyncIdx` はこの規則に影響しない.
+
+`Ext` は切り替え先が無限ループのときだけ効く.
+切り替えた後, 再生中のバンクのサンプル番号が 0 に戻るたびにもう一方のバンクへ切り替える.
+交互に再生している間は各バンクの `loop_behavior` は無視される.
+交互の再生を止めるには, `Ext` 以外の遷移モードで切り替え直す.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

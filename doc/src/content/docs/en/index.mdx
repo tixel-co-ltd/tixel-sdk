@@ -1,0 +1,81 @@
+---
+title: Tixel SDK
+description: An SDK for controlling the Tixel distributed ultrasound phased array
+template: splash
+hero:
+  tagline: An SDK for controlling the Tixel distributed ultrasound phased array
+  actions:
+    - text: Get started
+      link: /tixel-sdk/en/getting-started/setup/
+      icon: right-arrow
+      variant: primary
+    - text: GitHub
+      link: https://github.com/tixel-co-ltd/tixel-sdk
+      icon: external
+      variant: minimal
+---
+
+import { LinkCard, CardGrid } from "@astrojs/starlight/components";
+import Math from "@components/Math.astro";
+
+## What is Tixel
+
+Tixel is a distributed ultrasound phased array for midair haptics.
+An ultrasound phased array is an array of ultrasound transducers (typically arranged in a grid) whose phases can be controlled individually.
+Controlling the phase of the ultrasound makes it possible to generate an arbitrary sound field in space.
+
+The energy of an acoustic wave focused tightly enough by a phased array produces acoustic radiation pressure.
+This pressure can be used to push the surface of a human body without contact.
+The position of the focal point can be steered freely by controlling the phased array electronically.
+Furthermore, by solving the inverse problem, one can create not only a single focal point but a more complex spatial distribution of sound pressure.
+
+The upper bound on the pressure a phased array can currently generate is roughly <Math tex="50\,\mathrm{mN/cm^2} \sim 5\,\mathrm{gf/cm^2}" />.
+The spatial resolution is limited to about the wavelength in use (for example, about <Math tex="8.5\,\mathrm{mm}" /> at <Math tex="40\,\mathrm{kHz}" />).
+Despite these constraints, phased arrays attract attention as a technology that can freely design the spatio-temporal distribution of force and thereby produce a wide variety of tactile sensations.
+
+This field of stimulating the sense of touch without contact is called **midair haptics**.
+The essential parts of the ultrasound midair haptic device, the **Airborne Ultrasound Tactile Display (AUTD)**, were proposed and established by the University of Tokyo between 2008[^iwamoto2008] and the early 2010s[^hoshi2010].
+Since then, universities and companies around the world have entered the field, and research and development have been active.
+
+## How Tixel is Built
+
+Tixel is built from Units.
+A Unit has 280 (20 × 14) 40 kHz ultrasound transducers arranged at a 10.5 mm pitch.
+A Unit consists of a Gateway that talks to the host over Ethernet and four Array Modules that drive the transducers.
+
+Several Units daisy-chained over Ethernet can be treated as one large array.
+The clocks of the Units are synchronized with PTP (IEEE 1588), so all Units emit ultrasound on the same time base.
+The host talks to the Units over UDP on IPv6 link-local addresses, and connected Units are discovered automatically.
+No special drivers or administrator privileges are required.
+
+## What is the Tixel SDK
+
+The Tixel SDK is a set of Rust client libraries and tools for controlling the **Tixel** distributed ultrasound phased array.
+It runs on Windows, macOS and Linux.
+
+<CardGrid>
+  <LinkCard
+    title="Getting Started"
+    href="/tixel-sdk/en/getting-started/setup/"
+    description="Hardware, firmware and software setup."
+  />
+  <LinkCard
+    title="Tutorial"
+    href="/tixel-sdk/en/getting-started/tutorial/single-unit/"
+    description="Basic usage with a single Unit and with multiple Units."
+  />
+  <LinkCard
+    title="API Reference"
+    href="/tixel-sdk/en/api/basics/geometry/"
+    description="Details of Geometry / Controller / Pattern / Modulation / STM and more."
+  />
+  <LinkCard
+    title="Guide"
+    href="/tixel-sdk/en/guide/concept/"
+    description="Architecture, design philosophy, and how each feature works and is used."
+  />
+</CardGrid>
+
+[^iwamoto2008]: [Takayuki Iwamoto, Mari Tatezono, and Hiroyuki Shinoda: Non-contact Method for Producing Tactile Sensation Using Airborne Ultrasound, Haptics: Perception, Devices and Scenarios: 6th International Conference, Eurohaptics 2008 Proceedings (Lecture Notes in Computer Science), pp.504-513, 2008.](https://doi.org/10.1007/978-3-540-69057-3_64)
+
+[^hoshi2010]: [Takayuki Hoshi, Masafumi Takahashi, Takayuki Iwamoto, and Hiroyuki Shinoda: Noncontact Tactile Display Based on Radiation Pressure of Airborne Ultrasound, IEEE Trans. on Haptics, Vol. 3, No. 3, pp.155-165, 2010.](https://doi.org/10.1109/TOH.2010.4)

@@ -1,0 +1,31 @@
+---
+title: Pulse Width Encoder
+description: Output pressure control by PWM and conversion from intensity to pulse width
+sidebar:
+  order: 3
+  label: Pulse Width and Output Pressure
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+
+Tixel controls the output sound pressure with PWM (Pulse Width Modulation).
+One ultrasound period is divided into 256 slots, and the pulse width <Math tex="W" /> is expressed in slots.
+Theoretically, the relation between the pulse width <Math tex="W" /> and the output pressure <Math tex="P" /> is
+
+<MathBlock tex="P \propto \sin\left(\frac{W}{256}\pi\right)." />
+
+The maximum pulse width is 128 slots (50% duty), which gives the maximum output pressure.
+
+By default, the `intensity` parameter is set so that the output pressure <Math tex="P" /> is theoretically proportional to it.
+Specifically, the `intensity` parameter <Math tex="I" /> (8 bit) is converted to the pulse width <Math tex="W" /> as follows.
+
+<MathBlock tex="W = \mathrm{round}\left(\frac{256}{\pi}\arcsin\left(\frac{I}{255}\right)\right) \quad\left(\therefore P \propto \sin\left(\arcsin\left(\frac{I}{255}\right)\right) = \frac{I}{255}\right)" />
+
+Because the pulse width is rounded to an integer, the result deviates from exact proportionality by at most about 0.6% of full scale.
+
+Note also that, due to individual differences between transducers and deviations from theory, the output is not necessarily linear.
+Even so, the output pressure can be assumed to increase monotonically with the `intensity` parameter.
+
+This conversion is done with a lookup table keyed by `intensity`, and the table can be changed.
+See [SetPulseWidthTable](/tixel-sdk/en/api/command/set-pulse-width-table/) for details.

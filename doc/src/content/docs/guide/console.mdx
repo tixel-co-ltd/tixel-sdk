@@ -1,0 +1,53 @@
+---
+title: コンソール
+description: tixel-console の入手方法と, 同梱されるツール
+sidebar:
+  order: 9
+---
+
+`tixel-console` は, シミュレータの起動とファームウェアの更新をまとめた GUI ツール.
+
+## 入手
+
+GitHub Releases (`console-v*`) から配布している.
+[リリースページ](https://github.com/tixel-co-ltd/tixel-sdk/releases) で最新の `console-v*` を開き, そこに記載のインストールコマンドを実行する.
+インストール先は `~/.tixel/bin` である.
+
+インストーラを使わない場合は, 同じリリースのアーカイブをダウンロードし, 展開して `tixel-console` を実行してもよい.
+
+インストーラで入れたコンソールは, 起動時に新しいリリースがあるかを確認し, About タブまたは画面上部の通知から自身を更新できる.
+
+### macOS
+
+macOS 版のバイナリは Apple の署名 (codesign / notarization) をしていないため, そのままでは Gatekeeper に阻まれ, 「開発元を確認できないため開けません」と表示される.
+インストール後に quarantine 属性を外すと実行できる.
+
+```console
+xattr -d com.apple.quarantine ~/.tixel/bin/tixel-console
+```
+
+アーカイブを展開して使う場合は, 展開したディレクトリ全体に対して実行する.
+
+```console
+xattr -dr com.apple.quarantine <展開先ディレクトリ>
+```
+
+## 同梱されるコマンド
+
+GUI を使わずに直接実行できるコマンドも同梱されている.
+
+| コマンド                 | 用途                                                       |
+| ------------------------ | ---------------------------------------------------------- |
+| `tixel-console`          | GUI 本体                                                   |
+| `tixel-simulator`        | [シミュレータ](/tixel-sdk/guide/simulator/)                |
+| `tixel-firmware-updater` | [ファームウェアの更新](/tixel-sdk/guide/firmware-update/) |
+
+## タブ
+
+起動すると上部にタブが並ぶ.
+
+| タブ      | 内容                                                                                         |
+| --------- | -------------------------------------------------------------------------------------------- |
+| Simulator | [シミュレータ](/tixel-sdk/guide/simulator/) の起動                                          |
+| Firmware  | [ファームウェアの更新](/tixel-sdk/guide/firmware-update/). 更新前に現在のバージョンを表示して確認を求める |
+| About     | コンソールのバージョンと更新                                                                 |

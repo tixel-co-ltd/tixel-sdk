@@ -1,0 +1,32 @@
+---
+title: 出力音圧の制御
+description: Intensity と Modulation で出力音圧を制御する
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/output-intensity.rs?raw";
+import pySample from "@codes/python/examples/tutorial/output-intensity.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/output-intensity.cs?raw";
+
+出力強度は, 各振動子の `Emission` が持つ 8 bit の `Intensity` で制御する.
+`tixel_rs_pattern::focus` などのパターン計算関数では, オプションで強度を指定できる.
+例えば, 以下のコードでは, この強度を最大値の約半分に設定している.
+
+<CodeTabs rust={excerpt(sample, "pattern_intensity")} python={excerpt(pySample, "pattern_intensity")} csharp={excerpt(csSample, "pattern_intensity")} />
+
+Tixel は出力音圧を PWM (パルス幅) で制御しており, デフォルトでは `Intensity` と出力音圧がおおよそ線形に比例するように変換される.
+振動子の個体差などにより厳密な線形性は保証されないが, `Intensity` に対して出力音圧は単調増加すると考えてよい.
+
+`Intensity` からパルス幅への変換テーブルは `SetPulseWidthTable` コマンドで変更できる.
+
+## Modulation による調整
+
+`Modulation` は `Intensity` を時間的に変調することで作用する.
+したがって, 実際の強度としては, `Pattern` 等で指定する `Intensity` に `Modulation` による変調データ (8 bit) をかけ合わせ 255 で割った値が使用される.
+
+例えば, 以下のコードでは変調データが 0 から 255 の間を 200 Hz の正弦波で変化するので, 実際の強度は 0 から上記の `Intensity` の間で変化する.
+
+<CodeTabs rust={excerpt(sample, "modulation")} python={excerpt(pySample, "modulation")} csharp={excerpt(csSample, "modulation")} />
