@@ -1,0 +1,62 @@
+---
+title: PatternStm
+description: ホスト計算した Pattern の列を高速に切り替える STM
+sidebar:
+  order: 3
+srcPath: crates/tixel-rs/src/commands/stm/pattern.rs
+slug: 0.0.x/api/command/pattern-stm
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`PatternStm` は, デバイス内のタイマにより任意の音場 (各振動子の位相・振幅) を切り替える STM 機能を提供します.
+[FociStm](/tixel-sdk/0.0.x/api/command/foci-stm/) と異なり, 任意の Pattern を扱えるが, 転送データ量が多いです (=レイテンシが大きい).
+
+## API
+
+<CodeTabs rust={"PatternStm::new(config, &phases, intensities, option);"} python={"PatternStm(config, phases, intensities, option)"} csharp={"new PatternStm(config, phases, intensities, option);"} />
+
+| 引数       | 型                         | 説明                                                 |
+| ---------- | -------------------------- | ---------------------------------------------------- |
+| `config`   | `SamplingConfig`           | サンプル毎のサンプリング設定                         |
+| `phases`      | `&[Vec<Vec<Phase>>]`     | 各サンプルの位相の列 (1 以上 1024 以下)              |
+| `intensities` | `StmIntensity`           | 振幅. `Intensity` (一様), `&[Vec<Intensity>]` (全サンプル共通), `&[Vec<Vec<Intensity>>]` (サンプルごと. `phases` と同じ本数) |
+| `option`   | `PatternStmOption`         | 転送形式・ループ・遷移などのオプション               |
+
+`config` は 1 サンプルあたりのサンプリング設定です.
+`phases` / `intensities` の各要素は `Geometry::phase_buffer()` / `Geometry::intensity_buffer()` と同じ形のバッファです.
+`intensities` をサンプルごとに渡す場合, `phases` と本数が異なるとエラーになります.
+Python / C# では `intensities` をサンプルごとに渡します.
+
+## PatternStmOption
+
+<CodeTabs rust={"PatternStmOption {\n    bank,\n    loop_behavior,\n    transition_mode,\n    encoding,\n}"} python={"PatternStmOption(\n    bank=bank,\n    loop_behavior=loop_behavior,\n    transition_mode=transition_mode,\n    encoding=encoding,\n)"} csharp={"new PatternStmOption\n{\n    Bank = bank,\n    LoopBehavior = loopBehavior,\n    TransitionMode = transitionMode,\n    Encoding = encoding,\n}"} />
+
+| フィールド        | 型                | デフォルト                  | 説明                         |
+| ----------------- | ----------------- | --------------------------- | ---------------------------- |
+| `bank`            | `PatternBank`     | `PatternBank::B0`           | 書き込み先・再生対象のバンク |
+| `loop_behavior`   | `LoopBehavior`    | `LoopBehavior::Infinite`    | ループ回数                   |
+| `transition_mode` | `TransitionMode`  | `TransitionMode::Immediate` | バンク切替時の遷移タイミング |
+| `encoding`        | `PatternEncoding` | `PatternEncoding::Full`     | 1 サンプルの転送形式 ([Pattern](/tixel-sdk/0.0.x/api/command/pattern/#patternencoding) 参照) |
+
+`loop_behavior` と `transition_mode` の挙動は [ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) を参照してください.
+
+## 転送形式
+
+| `encoding` | 1 サンプルあたりの送信                                              |
+| ---------- | ------------------------------------------------------------------- |
+| `Full`     | [WritePatternPhase](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-phase-intensity/) + [WritePatternIntensity](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-phase-intensity/) |
+| `Packed62` | [WritePatternPacked](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-packed/) × 1                  |
+
+サンプル数が多いときは, [`send_streaming`](/tixel-sdk/0.0.x/api/basics/client/#streaming) で送ると速いです.
+
+## 等価な低レベルコマンド
+
+`PatternStm` は [WritePatternPhase / WritePatternIntensity](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-phase-intensity/) (または [WritePatternPacked](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-packed/)) + [ConfigPattern](/tixel-sdk/0.0.x/api/command/lowlevel/config-pattern/) + [ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) へ展開されます.
+以下は `encoding = Full` のときの `PatternStm::new(config, &phases, intensities, option)` と等価な組み合わせです.
+
+<CodeTabs rust={"let mut commands = Vec::new();\nfor (index, phases) in phases.iter().enumerate() {\n    commands.push((\n        WritePatternPhase {\n            bank: option.bank,\n            index: index as u16,\n            phases,\n        },\n        WritePatternIntensity {\n            bank: option.bank,\n            index: index as u16,\n            intensities: intensities.into(),\n        },\n    ));\n}\n(\n    commands,\n    ConfigPattern {\n        bank: option.bank,\n        config,\n        size: phases.len(),\n        loop_behavior: option.loop_behavior,\n    },\n    ActivatePatternBank {\n        bank: option.bank,\n        transition_mode: option.transition_mode,\n    },\n);"} python={"commands = [\n    command\n    for index, (p, i) in enumerate(zip(phases, intensities))\n    for command in [\n        WritePatternPhase(bank=option.bank, index=index, phases=p),\n        WritePatternIntensity(bank=option.bank, index=index, intensities=i),\n    ]\n]\n[\n    commands,\n    ConfigPattern(\n        bank=option.bank,\n        config=config,\n        size=len(phases),\n        loop_behavior=option.loop_behavior,\n    ),\n    ActivatePatternBank(\n        bank=option.bank,\n        transition_mode=option.transition_mode,\n    ),\n]"} csharp={"var commands = new List<ICommand>();\nfor (var index = 0; index < phases.Length; index++)\n{\n    commands.Add(new WritePatternPhase(\n        bank: option.Bank,\n        index: (ushort)index,\n        phases: phases[index]\n    ));\n    commands.Add(new WritePatternIntensity(\n        bank: option.Bank,\n        index: (ushort)index,\n        intensities: intensities[index]\n    ));\n}\ncommands.Add(new ConfigPattern(\n    bank: option.Bank,\n    config: config,\n    size: (uint)phases.Length,\n    loopBehavior: option.LoopBehavior\n));\ncommands.Add(new ActivatePatternBank(\n    bank: option.Bank,\n    transitionMode: option.TransitionMode\n));"} />
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::{PatternStm, PatternStmOption};\nuse tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::{Hz, m, mm, s};\nuse tixel_rs::value::{Intensity, SamplingConfig};\nuse tixel_rs_pattern::{focus, wavelength};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\nlet wavelength = wavelength(340.0 * m / s);\nlet phases = (0..200)\n    .map(|i| {\n        let theta = 2.0 * std::f32::consts::PI * i as f32 / 200.0;\n        let target =\n            center + offset(30.0 * theta.cos() * mm, 30.0 * theta.sin() * mm, 0.0 * mm);\n        let mut buffer = geometry.phase_buffer();\n        focus(&geometry, target, wavelength, &mut buffer);\n        buffer\n    })\n    .collect::<Vec<_>>();\n\nclient\n    .send_streaming(PatternStm::new(\n        SamplingConfig::from_freq(1.0 * Hz * phases.len() as f32)?,\n        &phases,\n        Intensity::MAX,\n        PatternStmOption::default(),\n    ))\n    .await?;"} python={"import asyncio\nimport math\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import PatternStm, PatternStmOption\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, m, mm, s\nfrom tixel.value import SamplingConfig\nfrom tixel_pattern import focus, wavelength\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\n        wl = wavelength(340.0 * m / s)\n        phases = []\n        for i in range(200):\n            theta = 2.0 * math.pi * i / 200\n            target = center + offset(30.0 * math.cos(theta) * mm, 30.0 * math.sin(theta) * mm, 0.0 * mm)\n            buffer = geometry.phase_buffer()\n            focus(geometry, target, wl, buffer)\n            phases.append(buffer)\n        intensities = [geometry.intensity_buffer() for _ in phases]\n\n        await client.send_streaming(\n            PatternStm(\n                SamplingConfig(1.0 * Hz * len(phases)),\n                phases,\n                intensities,\n                PatternStmOption(),\n            )\n        )\n\n\nasyncio.run(main())"} csharp={"using System;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar center = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nvar phases = new PhaseBuffer[200];\nvar intensities = new IntensityBuffer[phases.Length];\nfor (var i = 0; i < phases.Length; i++)\n{\n    var theta = 2.0f * MathF.PI * i / phases.Length;\n    var target = center + Offset(30.0f * MathF.Cos(theta) * mm, 30.0f * MathF.Sin(theta) * mm, 0.0f * mm);\n    phases[i] = geometry.PhaseBuffer();\n    intensities[i] = geometry.IntensityBuffer();\n    Pattern.Focus(geometry, target, wavelength, phases[i]);\n}\n\nawait client.SendStreamingAsync(new PatternStm(\n    new SamplingConfig(1.0f * Hz * phases.Length),\n    phases,\n    intensities,\n    new PatternStmOption()\n));"} />

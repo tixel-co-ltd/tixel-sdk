@@ -1,0 +1,63 @@
+---
+title: Client
+description: Unit との接続・送信を司る Client
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/client.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Install from "@components/Install.astro";
+import { excerpt } from "@lib/excerpt";
+import methods from "@codes/rust/examples/api/basics/client.rs?raw";
+import sample from "@codes/rust/examples/api/basics/send.rs?raw";
+import pyMethods from "@codes/python/examples/api/basics/client.py?raw";
+import pySample from "@codes/python/examples/api/basics/send.py?raw";
+import csMethods from "@codes/csharp/examples/api/basics/client.cs?raw";
+import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
+
+`Client` はコマンドの送信・状態の読み出しを行うオブジェクトです.
+
+<Install rust="tixel-rs" />
+
+<CodeTabs rust={excerpt(methods, "open")} python={excerpt(pyMethods, "open")} csharp={excerpt(csMethods, "open")} />
+
+| 引数       | 型                 | 説明                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------ |
+| `geometry` | `&Geometry`        | Unit の物理配置                                              |
+| `option`   | `&TransportOption` | 接続の設定. [`TransportOption`](/tixel-sdk/api/basics/transport-option/) 参照 |
+
+## API
+
+<CodeTabs rust={excerpt(methods, "api")} python={excerpt(pyMethods, "api")} csharp={excerpt(csMethods, "api")} />
+
+| メソッド                  | async | 返り値                                 | 説明                                                       |
+| ------------------------- | :---: | -------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                                | 接続中のデバイス (Unit) 台数                               |
+| `geometry()`              | —     | `&Geometry`                            | 接続時の Unit の物理配置                                   |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | 各 Unit のファームウェアバージョン                         |
+| `send(cmd)`               | ✓     | `Result<(), Error>`                    | コマンドを送信する                                         |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                    | `send` より速くコマンドを送信する ([streaming](#streaming) 参照) |
+| `controller()`            | —     | `&Arc<Controller>`                     | 内部の `Controller`                                        |
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## streaming
+
+`send_streaming` は `send` より速くコマンドを送れます.
+Modulation や STM のように大きなコマンドを送るときに使います.
+
+<CodeTabs rust={excerpt(sample, "streaming")} python={excerpt(pySample, "streaming")} csharp={excerpt(csSample, "streaming")} />
+
+## each
+
+`each` はデバイスを引数にするクロージャを受け取り, デバイスごとに異なるコマンドを割り当てます.
+`None` を返したデバイスには何も送りません.
+
+<CodeTabs rust={excerpt(sample, "each")} python={excerpt(pySample, "each")} csharp={excerpt(csSample, "each")} />
+
+クロージャの返り値はすべて同じ型でなければなりません.
+型の異なるコマンドを混在させたい場合は, `.boxed()` で `BoxedCommand` に揃えます.
+
+<CodeTabs rust={excerpt(sample, "each_boxed")} python={excerpt(pySample, "each_boxed")} csharp={excerpt(csSample, "each_boxed")} />
+

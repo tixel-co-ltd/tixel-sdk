@@ -1,0 +1,87 @@
+---
+title: FociStm
+description: 焦点座標の列を高速に切り替える STM
+sidebar:
+  order: 4
+srcPath: crates/tixel-rs/src/commands/stm/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/foci-stm.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/foci-stm-example.rs?raw";
+import clearSample from "@codes/rust/examples/api/command/clear.rs?raw";
+import pyClearSample from "@codes/python/examples/api/command/clear.py?raw";
+import pyFullSample from "@codes/python/examples/api/command/foci-stm-example.py?raw";
+import pySample from "@codes/python/examples/api/command/foci-stm.py?raw";
+import csClearSample from "@codes/csharp/examples/api/command/clear.cs?raw";
+import csFullSample from "@codes/csharp/examples/api/command/foci-stm-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/foci-stm.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`FociStm` は, デバイス内のタイマにより単一, 及び, 多焦点音場を切り替える STM 機能を提供します.
+[`PatternStm`](/tixel-sdk/api/command/pattern-stm/) と異なり, 焦点しか扱えないが, 転送データ量が少なく, レイテンシが小さいです.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数      | 型                       | 説明                                       |
+| --------- | ------------------------ | ------------------------------------------ |
+| `config`  | `SamplingConfig`         | サンプル毎のサンプリング設定               |
+| `points`  | `&[ControlPoints]`       | 焦点サンプルの列 (1 以上 1024 以下)        |
+| `option`  | `FociStmOption`          | 音速・ループ・遷移などのオプション         |
+
+`config` は 1 サンプルあたりのサンプリング設定です.
+「全サンプルを 1 周する周波数」から決めたいときは, 周波数にサンプル数を掛けて `SamplingConfig` を作ります (例: 200 サンプルを 1 Hz で回すなら 200 Hz).
+
+## ControlPoint / ControlPoints
+
+1 サンプルは `ControlPoints` で表されます.
+`points` の長さが同時に出す焦点の数 (1 以上 8 以下) で, 全サンプルで揃っていなければなりません (揃っていないと送信時にエラーになる).
+
+- `ControlPoint { point, phase_offset }`: 焦点のグローバル座標 [mm] と位相オフセット. `phase_offset` は 2 個目以降の焦点にだけ効き, 先頭の焦点では無視されます.
+- `ControlPoints { points: Vec<ControlPoint>, intensity }`: 焦点の列と振幅. 振幅はサンプルごとに 1 つです.
+
+`ControlPoints` は `Point3` (振幅最大の単一焦点), `ControlPoint`, `[Point3; N]` から `From` で作れます.
+
+<CodeTabs rust={excerpt(sample, "circle")} python={excerpt(pySample, "circle")} csharp={excerpt(csSample, "circle")} />
+
+## FociStmOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド        | 型               | デフォルト                  | 説明                                   |
+| ----------------- | ---------------- | --------------------------- | -------------------------------------- |
+| `bank`            | `PatternBank`    | `PatternBank::B0`           | 書き込み先・再生対象のバンク           |
+| `sound_speed`     | `Velocity`       | `340 m/s`                   | 焦点計算に使う音速                     |
+| `loop_behavior`   | `LoopBehavior`   | `LoopBehavior::Infinite`    | ループ回数                             |
+| `transition_mode` | `TransitionMode` | `TransitionMode::Immediate` | バンク切替時の遷移タイミング           |
+
+`loop_behavior` と `transition_mode` の挙動は [ActivatePatternBank](/tixel-sdk/api/command/lowlevel/activate-pattern-bank/) を参照してください.
+
+## 座標の範囲
+
+焦点座標の分解能は 0.025 mm です.
+以下を満たさないと送信時にエラーになります.
+
+- 各座標が ±3276.775 mm 以内である
+- 全振動子と全焦点の間で, x / y / z 各軸の差が 3784 mm 以内である
+
+位相計算の精度は, 各軸の差の最大値に応じて下表のように変わります.
+
+| 各軸の差の最大値 | 位相計算に使う距離の分解能 |
+| ---------------- | -------------------------- |
+| 946 mm 以下      | 0.025 mm                   |
+| 1892 mm 以下     | 0.05 mm                    |
+| 3784 mm 以下     | 0.1 mm                     |
+
+## 等価な低レベルコマンド
+
+`FociStm` は [ConfigFociPattern](/tixel-sdk/api/command/lowlevel/config-foci-pattern/) + [WriteFociBuffer](/tixel-sdk/api/command/lowlevel/write-foci-buffer/) + [ConfigPattern](/tixel-sdk/api/command/lowlevel/config-pattern/) + [ActivatePatternBank](/tixel-sdk/api/command/lowlevel/activate-pattern-bank/) の 4 つと等価です.
+以下は, 焦点が 1 つで座標の差が 946 mm 以下のときの `FociStm::new(config, &points, option)` と等価な組み合わせです.
+
+<CodeTabs rust={excerpt(sample, "equivalent")} python={excerpt(pySample, "equivalent")} csharp={excerpt(csSample, "equivalent")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,67 @@
+[workspace]
+members = [
+    "crates/tixel-rs",
+    "crates/tixel-protocol",
+    "crates/tixel-rs-core",
+    "crates/tixel-rs-pattern",
+    "crates/tixel-rs-pattern-holo",
+    "crates/tixel-rs-modulation",
+    "crates/tixel-rs-firmware-emulator",
+    "tools/firmware-bundle",
+    "tools/firmware-updater",
+    "tools/udp-emulator",
+    "examples",
+    "xtask",
+]
+exclude = [
+    "bindings/python",
+    "bindings/ffi",
+    "bindings/tixel-binding-rt",
+    "extras/tixel-rs-pattern-holo-wgpu",
+    "extras/tixel-rs-emulator",
+    "recipes/nucleo-f439zi-embassy",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.1"
+authors = ["shun suzuki <suzuki@tixel.co.jp>"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+keywords = ["tixel"]
+
+[workspace.dependencies]
+tixel-rs = { version = "0.0.1", path = "./crates/tixel-rs" }
+tixel-protocol = { version = "0.0.1", path = "./crates/tixel-protocol" }
+tixel-rs-core = { version = "0.0.1", path = "./crates/tixel-rs-core" }
+tixel-rs-pattern = { version = "0.0.1", path = "./crates/tixel-rs-pattern" }
+tixel-rs-modulation = { version = "0.0.1", path = "./crates/tixel-rs-modulation" }
+tixel-rs-firmware-emulator = { version = "0.0.1", path = "./crates/tixel-rs-firmware-emulator" }
+tixel-firmware-bundle = { path = "./tools/firmware-bundle" }
+
+defmt = { version = "1.2.0", default-features = false }
+
+crc = { version = "3.4.0", default-features = false }
+zerocopy = { version = "0.8.66", default-features = false }
+bitfield-struct = { version = "0.13.0", default-features = false }
+bytes = { version = "1.12.2", default-features = false }
+serde = { version = "1.0.229", default-features = false }
+serde_json = { version = "1.0.157", default-features = false }
+thiserror = { version = "2.0.21", default-features = false }
+num-complex = { version = "0.4.6", default-features = false }
+clap = { version = "4.6.10", features = ["derive"] }
+anyhow = { version = "1.0.105" }
+
+nalgebra = { version = "0.35.0", default-features = false, features = [
+    "alloc",
+    "libm",
+] }
+
+num_enum = { version = "0.7.6", default-features = false }
+rstest = { version = "0.29.1", default-features = false }
+approx = { version = "0.5.1", default-features = false, features = ["std"] }
+
+tokio = { version = "1.54.1", default-features = false }
+tracing = { version = "0.1.44", default-features = false }
+

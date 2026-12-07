@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../bindings/csharp/src/Tixel/Tixel.csproj" />
+    <ProjectReference Include="../../../bindings/csharp/src/Tixel.Core/Tixel.Core.csproj" />
+    <ProjectReference Include="../../../bindings/csharp/src/Tixel.Pattern/Tixel.Pattern.csproj" />
+    <ProjectReference Include="../../../bindings/csharp/src/Tixel.Pattern.Holo/Tixel.Pattern.Holo.csproj" />
+    <ProjectReference Include="../../../bindings/csharp/src/Tixel.Modulation/Tixel.Modulation.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,78 @@
+---
+title: FociStm
+description: STM that switches a sequence of focal points at high speed
+sidebar:
+  order: 4
+srcPath: crates/tixel-rs/src/commands/stm/foci.rs
+slug: en/0.0.x/api/command/foci-stm
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`FociStm` provides an STM feature that switches single- and multi-focus sound fields with a timer inside the devices.
+Unlike [`PatternStm`](/tixel-sdk/en/0.0.x/api/command/pattern-stm/), it can only handle foci, but it transfers less data and has lower latency.
+
+## API
+
+<CodeTabs rust={"FociStm::new(config, &points, option);"} python={"FociStm(config, points, option)"} csharp={"new FociStm(config, points, option);"} />
+
+| Argument  | Type                     | Description                                |
+| --------- | ------------------------ | ------------------------------------------ |
+| `config`  | `SamplingConfig`         | Sampling setting per sample                |
+| `points`  | `&[ControlPoints]`       | Sequence of focal samples (1 to 1024)      |
+| `option`  | `FociStmOption`          | Options such as sound speed, loop and transition |
+
+`config` is the sampling setting per sample.
+To derive it from "the frequency of one full cycle over all samples", multiply that frequency by the number of samples (e.g. 200 samples cycled at 1 Hz means 200 Hz).
+
+## ControlPoint / ControlPoints
+
+One sample is a `ControlPoints`.
+The length of `points` is the number of simultaneous foci (1 to 8) and must be the same for all samples (otherwise sending fails).
+
+* `ControlPoint { point, phase_offset }`: global focal coordinates \[mm] and a phase offset. `phase_offset` only applies to the second and later foci; it is ignored for the first one.
+* `ControlPoints { points: Vec<ControlPoint>, intensity }`: the foci and the intensity. There is one intensity per sample.
+
+`ControlPoints` can be built with `From` from a `Point3` (single focus at maximum intensity), a `ControlPoint`, or a `[Point3; N]`.
+
+<CodeTabs rust={"let points: Vec<ControlPoints> = (0..num_points)\n    .map(|i| {\n        let theta = 2.0 * PI * i as f32 / num_points as f32;\n        ControlPoints::from(\n            center + offset(radius * theta.cos(), radius * theta.sin(), 0.0 * mm),\n        )\n    })\n    .collect();"} python={"points = [\n    ControlPoints(\n        center\n        + offset(\n            radius * math.cos(2.0 * math.pi * i / num_points) * mm,\n            radius * math.sin(2.0 * math.pi * i / num_points) * mm,\n            0.0 * mm,\n        )\n    )\n    for i in range(num_points)\n]"} csharp={"var points = Enumerable.Range(0, numPoints)\n    .Select(i => 2.0f * MathF.PI * i / numPoints)\n    .Select(theta => (ControlPoints)(center + Offset(radius * MathF.Cos(theta), radius * MathF.Sin(theta), 0.0f * mm)))\n    .ToArray();"} />
+
+## FociStmOption
+
+<CodeTabs rust={"FociStmOption {\n    bank,\n    sound_speed,\n    loop_behavior,\n    transition_mode,\n}"} python={"FociStmOption(\n    bank=bank,\n    sound_speed=sound_speed,\n    loop_behavior=loop_behavior,\n    transition_mode=transition_mode,\n)"} csharp={"new FociStmOption\n{\n    Bank = bank,\n    SoundSpeed = soundSpeed,\n    LoopBehavior = loopBehavior,\n    TransitionMode = transitionMode,\n}"} />
+
+| Field             | Type             | Default                     | Description                            |
+| ----------------- | ---------------- | --------------------------- | -------------------------------------- |
+| `bank`            | `PatternBank`    | `PatternBank::B0`           | Bank to write and play                 |
+| `sound_speed`     | `Velocity`       | `340 m/s`                   | Sound speed used for the focus computation |
+| `loop_behavior`   | `LoopBehavior`   | `LoopBehavior::Infinite`    | Number of loops                        |
+| `transition_mode` | `TransitionMode` | `TransitionMode::Immediate` | Timing of the bank switch              |
+
+For the behavior of `loop_behavior` and `transition_mode`, see [ActivatePatternBank](/tixel-sdk/en/0.0.x/api/command/lowlevel/activate-pattern-bank/).
+
+## Coordinate range
+
+Focal coordinates have a resolution of 0.025 mm.
+Sending fails with an error unless the following hold.
+
+* Each coordinate is within ±3276.775 mm
+* Between every transducer and every focus, the difference along each of x / y / z is within 3784 mm
+
+The precision of the phase computation depends on the largest per-axis difference, as shown below.
+
+| Largest per-axis difference | Distance resolution of the phase computation |
+| --------------------------- | -------------------------------------------- |
+| up to 946 mm                | 0.025 mm                                     |
+| up to 1892 mm               | 0.05 mm                                      |
+| up to 3784 mm               | 0.1 mm                                       |
+
+## Equivalent low-level commands
+
+`FociStm` is equivalent to the four commands [ConfigFociPattern](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-foci-pattern/) + [WriteFociBuffer](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-foci-buffer/) + [ConfigPattern](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-pattern/) + [ActivatePatternBank](/tixel-sdk/en/0.0.x/api/command/lowlevel/activate-pattern-bank/).
+The following combination is equivalent to `FociStm::new(config, &points, option)` with a single focus and coordinate differences of at most 946 mm.
+
+<CodeTabs rust={"(\n    ConfigFociPattern {\n        num_foci,\n        coord_shift,\n        sound_speed: option.sound_speed,\n    },\n    WriteFociBuffer {\n        bank: option.bank,\n        start_index: 0,\n        points: &points,\n    },\n    ConfigPattern {\n        bank: option.bank,\n        config,\n        size: points.len(),\n        loop_behavior: option.loop_behavior,\n    },\n    ActivatePatternBank {\n        bank: option.bank,\n        transition_mode: option.transition_mode,\n    },\n);"} python={"[\n    ConfigFociPattern(\n        num_foci=num_foci,\n        coord_shift=coord_shift,\n        sound_speed=option.sound_speed,\n    ),\n    WriteFociBuffer(\n        bank=option.bank,\n        start_index=0,\n        points=points,\n    ),\n    ConfigPattern(\n        bank=option.bank,\n        config=config,\n        size=len(points),\n        loop_behavior=option.loop_behavior,\n    ),\n    ActivatePatternBank(\n        bank=option.bank,\n        transition_mode=option.transition_mode,\n    ),\n]"} csharp={"_ = new ICommand[]\n{\n    new ConfigFociPattern(\n        numFoci: numFoci,\n        coordShift: coordShift,\n        soundSpeed: option.SoundSpeed\n    ),\n    new WriteFociBuffer(\n        bank: option.Bank,\n        startIndex: 0,\n        points: points\n    ),\n    new ConfigPattern(\n        bank: option.Bank,\n        config: config,\n        size: (uint)points.Length,\n        loopBehavior: option.LoopBehavior\n    ),\n    new ActivatePatternBank(\n        bank: option.Bank,\n        transitionMode: option.TransitionMode\n    ),\n};"} />
+
+## Example
+
+<CodeTabs rust={"use std::f32::consts::PI;\n\nuse tixel_rs::Client;\nuse tixel_rs::commands::{FociStm, FociStmOption};\nuse tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::{Hz, mm};\nuse tixel_rs::value::{ControlPoints, SamplingConfig};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\nlet points: Vec<ControlPoints> = (0..200)\n    .map(|i| {\n        let theta = 2.0 * PI * i as f32 / 200.0;\n        ControlPoints::from(\n            center + offset(30.0 * mm * theta.cos(), 30.0 * mm * theta.sin(), 0.0 * mm),\n        )\n    })\n    .collect();\n\nclient\n    .send(FociStm::new(\n        SamplingConfig::from_freq(1.0 * Hz * points.len() as f32)?,\n        &points,\n        FociStmOption::default(),\n    ))\n    .await?;"} python={"import asyncio\nimport math\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import FociStm, FociStmOption\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, mm\nfrom tixel.value import ControlPoints, SamplingConfig\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\n        points = [\n            ControlPoints(\n                center\n                + offset(\n                    30.0 * math.cos(2.0 * math.pi * i / 200) * mm,\n                    30.0 * math.sin(2.0 * math.pi * i / 200) * mm,\n                    0.0 * mm,\n                )\n            )\n            for i in range(200)\n        ]\n\n        await client.send(\n            FociStm(\n                SamplingConfig(1.0 * Hz * len(points)),\n                points,\n                FociStmOption(),\n            )\n        )\n\n\nasyncio.run(main())"} csharp={"using System;\nusing System.Linq;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar center = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar points = Enumerable.Range(0, 200)\n    .Select(i => 2.0f * MathF.PI * i / 200.0f)\n    .Select(theta => (ControlPoints)(center + Offset(30.0f * MathF.Cos(theta) * mm, 30.0f * MathF.Sin(theta) * mm, 0.0f * mm)))\n    .ToArray();\n\nawait client.SendAsync(new FociStm(\n    new SamplingConfig(1.0f * Hz * points.Length),\n    points,\n    new FociStmOption()\n));"} />

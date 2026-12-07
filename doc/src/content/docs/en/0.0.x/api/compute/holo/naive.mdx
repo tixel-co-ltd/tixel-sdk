@@ -1,0 +1,41 @@
+---
+title: naive
+description: Multi-focus optimization by single-step back-propagation
+sidebar:
+  order: 11
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/naive.rs
+slug: en/0.0.x/api/compute/holo/naive
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+The Naive method is an algorithm that applies back-propagation to the target sound pressure vector.
+It does not iterate and is fast, but it does not correct for interference between focal points, so a weak sound field may be generated.
+
+## API
+
+<CodeTabs rust={"naive(\n    &NalgebraBackend,\n    &geometry,\n    &foci,\n    wavelength,\n    &option,\n    &mut phases,\n    &mut intensities,\n)?;"} python={"naive(geometry, foci, wl, option, phases, intensities)"} csharp={"Holo.Naive(geometry, foci, wavelength, option, phases, intensities);"} />
+
+| Parameter    | Type                   | Description                                       |
+| ------------ | ---------------------- | ------------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | Linear algebra backend (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | Device layout                                     |
+| `foci`       | `&[AmplitudeTarget]`   | Sequence of focal points (position and target amplitude) |
+| `wavelength` | `Length`               | Wavelength                                        |
+| `option`     | `&NaiveOption`         | Additional options (see below)                    |
+| `phases`      | `&mut [Vec<Phase>]`     | Output buffer for the phases                      |
+| `intensities` | `&mut [Vec<Intensity>]` | Output buffer for the intensities                 |
+
+## NaiveOption
+
+<CodeTabs rust={"NaiveOption {\n    constraint,\n    directivity,\n    mask,\n}"} python={"NaiveOption(\n    constraint=constraint,\n    directivity=directivity,\n    mask=mask,\n)"} csharp={"new NaiveOption\n{\n    Constraint = constraint,\n    Directivity = directivity,\n    Mask = mask,\n}"} />
+
+| Field         | Type                  | Default           |
+| ------------- | --------------------- | ----------------- |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::geometry::{Geometry, Tixel, TransducerMask, offset};\nuse tixel_rs::units::{m, mm, s};\nuse tixel_rs::value::Intensity;\nuse tixel_rs_pattern::wavelength;\nuse tixel_rs_pattern_holo::{\n    AmplitudeTarget, Directivity, IntensityConstraint, NaiveOption, NalgebraBackend, Pa, naive,\n};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\n\nlet mut phases = geometry.phase_buffer();\nlet mut intensities = geometry.intensity_buffer();\n\nnaive(\n    &NalgebraBackend,\n    &geometry,\n    &[\n        AmplitudeTarget {\n            point: geometry.center() + offset(-30.0 * mm, 0.0 * mm, 150.0 * mm),\n            amplitude: 2.5e3 * Pa,\n        },\n        AmplitudeTarget {\n            point: geometry.center() + offset(30.0 * mm, 0.0 * mm, 150.0 * mm),\n            amplitude: 2.5e3 * Pa,\n        },\n    ],\n    wavelength(340.0 * m / s),\n    &NaiveOption {\n        constraint: IntensityConstraint::Clamp(Intensity::MIN, Intensity::MAX),\n        directivity: Directivity::Sphere,\n        mask: TransducerMask::AllEnabled,\n    },\n    &mut phases,\n    &mut intensities,\n)?;"} python={"from tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import m, mm, s\nfrom tixel.value import Intensity\nfrom tixel_pattern import TransducerMask, wavelength\nfrom tixel_pattern_holo import AmplitudeTarget, Directivity, IntensityConstraint, NaiveOption, Pa, naive\n\ngeometry = Geometry([Tixel()])\n\nphases = geometry.phase_buffer()\nintensities = geometry.intensity_buffer()\n\nnaive(\n    geometry,\n    [\n        AmplitudeTarget(geometry.center() + offset(-30.0 * mm, 0.0 * mm, 150.0 * mm), 2.5e3 * Pa),\n        AmplitudeTarget(geometry.center() + offset(30.0 * mm, 0.0 * mm, 150.0 * mm), 2.5e3 * Pa),\n    ],\n    wavelength(340.0 * m / s),\n    NaiveOption(\n        constraint=IntensityConstraint.Clamp(Intensity.MIN, Intensity.MAX),\n        directivity=Directivity.Sphere,\n        mask=TransducerMask.AllEnabled,\n    ),\n    phases,\n    intensities,\n)"} csharp={"using Tixel;\nusing Tixel.Holo;\nusing static Tixel.Units;\nusing static Tixel.Holo.HoloUnits;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\n\nHolo.Naive(\n    geometry,\n    new[]\n    {\n        new AmplitudeTarget(geometry.Center + Offset(-30.0f * mm, 0.0f * mm, 150.0f * mm), 2.5e3f * Pa),\n        new AmplitudeTarget(geometry.Center + Offset(30.0f * mm, 0.0f * mm, 150.0f * mm), 2.5e3f * Pa),\n    },\n    Pattern.Wavelength(340.0f * m / s),\n    new NaiveOption\n    {\n        Constraint = IntensityConstraint.Clamp(Intensity.Min, Intensity.Max),\n        Directivity = Directivity.Sphere,\n        Mask = TransducerMask.AllEnabled,\n    },\n    phases,\n    intensities\n);"} />

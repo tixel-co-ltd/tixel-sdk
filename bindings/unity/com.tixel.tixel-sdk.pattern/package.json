@@ -1,0 +1,20 @@
+{
+  "name": "com.tixel.tixel-sdk.pattern",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tixel-co-ltd/tixel-sdk.git",
+    "directory": "bindings/unity/com.tixel.tixel-sdk.pattern"
+  },
+  "version": "0.0.1",
+  "displayName": "Tixel Pattern",
+  "description": "Tixel phase and intensity patterns: Focus, Plane, Bessel (Unity binding).",
+  "unity": "6000.0",
+  "license": "MIT",
+  "author": {
+    "name": "shun suzuki",
+    "url": "https://github.com/tixel-co-ltd"
+  },
+  "dependencies": {
+    "com.tixel.tixel-sdk.core": "0.0.1"
+  }
+}

@@ -1,0 +1,73 @@
+---
+title: fourier
+description: 複数の正弦波を合成した振幅変調を生成する Modulation
+sidebar:
+  order: 23
+srcPath: crates/tixel-rs-modulation/src/fourier.rs
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/modulation/fourier.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/modulation/fourier-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/modulation/fourier-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/modulation/fourier.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/modulation/fourier-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/modulation/fourier.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`fourier` は複数の正弦波成分を合成した振幅変調を生成します.
+各成分を [sine](/tixel-sdk/api/compute/modulation/sine/) と同じ方法で計算し, 足し合わせて 1 つの波形にします.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数         | 型                 | 説明                                                                                     |
+| ------------ | ------------------ | ---------------------------------------------------------------------------------------- |
+| `components` | `&[SineComponent]` | 合成する正弦波成分の配列                                                                 |
+| `option`     | `&FourierOption`   | 追加オプション (下記参照)                                                                |
+| `config`     | `SamplingConfig`   | サンプリング設定 ([Modulation](/tixel-sdk/api/compute/modulation/#samplingconfig) 参照) |
+| `dst`        | `&mut Vec<u8>`     | 出力バッファ                                                                             |
+
+各 `SineComponent` は周波数 `freq` と `SineOption` の組です.
+全成分を同じ `config` で計算し, 各成分の `freq` には [sine の制約](/tixel-sdk/api/compute/modulation/sine/#制約)がそのまま掛かります.
+合成波形の長さは各成分の長さの最小公倍数です.
+
+各サンプルは全成分の和にスケール <Math tex="s" /> (`scale_factor`) を掛け, オフセット <Math tex="b" /> (`offset`) を加えた値を切り捨てたものです.
+<Math tex="m^{(k)}_i" /> は切り捨て前の各成分の値で, 成分ごとの `offset` を含みます.
+
+<MathBlock tex="m_i = \left\lfloor s \sum_{k} m^{(k)}_i + b \right\rfloor" />
+
+| エラー                  | 条件                                       |
+| ----------------------- | ------------------------------------------ |
+| `FourierComponentsEmpty` | `components` が空                          |
+| `FourierPeriodTooLong`   | 合成波形の長さが 4096 サンプルを超える     |
+| `ValueOutOfRange`        | `clamp` が `false` で合成値が [0, 255] の範囲外 |
+
+## SineComponent
+
+| フィールド | 型           | 説明                    |
+| ---------- | ------------ | ----------------------- |
+| `freq`     | `Freq`       | 成分の周波数            |
+| `option`   | `SineOption` | 成分ごとの正弦波 Option |
+
+`SineOption` の `clamp` は無視されます.
+範囲外の値を丸めるには `FourierOption` の `clamp` を指定します.
+
+<CodeTabs rust={excerpt(sample, "components")} python={excerpt(pySample, "components")} csharp={excerpt(csSample, "components")} />
+
+## FourierOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド     | 型            | デフォルト | 説明                                                     |
+| -------------- | ------------- | ---------- | -------------------------------------------------------- |
+| `scale_factor` | `Option<f32>` | `None`     | 合成値に掛けるスケール. `None` の場合は成分数の逆数      |
+| `clamp`        | `bool`        | `false`    | 範囲外の値を [0, 255] に clamp するか                    |
+| `offset`       | `u8`          | `0`        | 合成後に加える直流オフセット                             |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

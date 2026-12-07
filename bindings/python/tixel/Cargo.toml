@@ -1,0 +1,22 @@
+[package]
+name = "tixel-python"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs (client, datagram builder)."
+
+[lib]
+name = "_tixel"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs.workspace = true
+tixel-binding-rt.workspace = true
+tixel-python-capsule = { workspace = true, features = ["frame"] }
+pyo3.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,31 @@
+---
+title: Switching Banks
+description: Double buffering by writing to a Pattern bank and switching to it
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/bank.rs?raw";
+import pySample from "@codes/python/examples/tutorial/bank.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/bank.cs?raw";
+
+Overwriting a `Pattern` or `FociStm` / `PatternStm` that is playing can output a mix of old and new data while the write is in progress.
+
+To avoid this, `Pattern` has two banks.
+By writing to the bank that is not playing and switching playback to it after the write completes, the data can be replaced without disturbing the output.
+
+## Writing to a Specific Bank
+
+The bank to write to and play is specified with `bank` of `FociStmOption` / `PatternStmOption`, or with `Pattern::with_bank`.
+When the bank is omitted, `PatternBank::B0` is used.
+
+In the example below, a circular trajectory with a radius of 20 mm is first written to `B0` and played, and the next trajectory with a radius of 40 mm is written to `B1`, which is not playing.
+The output of `B0` is not disturbed while `B1` is being written, and playback switches to `B1` once the write completes.
+
+<CodeTabs rust={excerpt(sample, "switch")} python={excerpt(pySample, "switch")} csharp={excerpt(csSample, "switch")} />
+
+`Modulation` has banks as well, and the bank to write to (`ModulationBank`) can be specified with `Modulation::with_bank`.
+
+To control when the switch happens and how many times the new bank is played, see [Loop and Transition](/tixel-sdk/en/getting-started/tutorial/loop/).

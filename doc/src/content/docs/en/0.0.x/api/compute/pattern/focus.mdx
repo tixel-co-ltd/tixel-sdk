@@ -1,0 +1,30 @@
+---
+title: focus
+description: Pattern that generates a single focal point
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs-pattern/src/focus.rs
+slug: en/0.0.x/api/compute/pattern/focus
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import PatternField from "@components/PatternField.astro";
+
+`focus` generates a single focal point.
+
+<PatternField />
+
+## API
+
+<CodeTabs rust={"focus(&geometry, target, wavelength, &mut phases);"} python={"focus(geometry, target, wl, phases)"} csharp={"Pattern.Focus(geometry, target, wavelength, phases);"} />
+
+| Parameter    | Type                   | Description                    |
+| ------------ | ---------------------- | ------------------------------ |
+| `geometry`   | `&Geometry`            | Device layout                  |
+| `target`     | `Point3<f32>`          | Focal point coordinates \[mm]   |
+| `wavelength` | `Length`               | Wavelength                     |
+| `dst`        | `&mut [Vec<Phase>]`    | Output buffer                  |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::units::{m, mm, s};\nuse tixel_rs_pattern::{focus, wavelength};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\n\nlet mut phases = geometry.phase_buffer();\n\nfocus(\n    &geometry,\n    geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm),\n    wavelength(340.0 * m / s),\n    &mut phases,\n);"} python={"from tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import m, mm, s\nfrom tixel_pattern import focus, wavelength\n\ngeometry = Geometry([Tixel()])\n\nphases = geometry.phase_buffer()\n\nfocus(\n    geometry,\n    geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm),\n    wavelength(340.0 * m / s),\n    phases,\n)"} csharp={"using Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var phases = geometry.PhaseBuffer();\n\nPattern.Focus(\n    geometry,\n    geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm),\n    Pattern.Wavelength(340.0f * m / s),\n    phases\n);"} />

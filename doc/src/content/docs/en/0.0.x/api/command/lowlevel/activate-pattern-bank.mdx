@@ -1,0 +1,39 @@
+---
+title: ActivatePatternBank
+description: Switching the Pattern bank
+sidebar:
+  order: 14
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+slug: en/0.0.x/api/command/lowlevel/activate-pattern-bank
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`ActivatePatternBank` is a low-level command that switches the Pattern bank being played.
+
+## API
+
+<CodeTabs rust={"ActivatePatternBank {\n    bank,\n    transition_mode,\n};"} python={"ActivatePatternBank(\n    bank=bank,\n    transition_mode=transition_mode,\n)"} csharp={"new ActivatePatternBank(\n    bank: bank,\n    transitionMode: transitionMode\n);"} />
+
+| Field             | Type             | Description              |
+| ----------------- | ---------------- | ------------------------ |
+| `bank`            | `PatternBank`    | Bank to switch to        |
+| `transition_mode` | `TransitionMode` | Behavior of the switch   |
+
+## TransitionMode
+
+| Value       | When the switch happens |
+| ----------- | ----------------------- |
+| `Immediate` | Immediately. The new bank starts from its first sample |
+| `SyncIdx`   | When the sample index of the bank being played next returns to 0. Immediately if that bank has finished its finite loops and stopped |
+| `Ext`       | Extended mode. If the new bank loops infinitely, switch immediately, and from then on switch to the other bank every time the sample index of the bank being played returns to 0. If the new bank loops finitely, same as `SyncIdx` |
+
+`SyncIdx` switches happen at the same time on all transducers.
+
+While `Ext` alternates between the two banks, the `loop_behavior` of each bank is ignored and both are treated as infinite loops.
+To stop alternating, switch again with a transition mode other than `Ext`.
+By rewriting one bank while the other is playing, a long sequence can be played seamlessly.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::{\n    ActivatePatternBank, ConfigPattern, WritePatternIntensity, WritePatternPhase,\n};\nuse tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::{Hz, m, mm, s};\nuse tixel_rs::value::{Intensity, LoopBehavior, PatternBank, SamplingConfig, TransitionMode};\nuse tixel_rs_pattern::{focus, wavelength};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet wavelength = wavelength(340.0 * m / s);\nlet phases = [-30.0f32, 30.0]\n    .iter()\n    .map(|&x| {\n        let mut buffer = geometry.phase_buffer();\n        focus(\n            &geometry,\n            geometry.center() + offset(x * mm, 0.0 * mm, 150.0 * mm),\n            wavelength,\n            &mut buffer,\n        );\n        buffer\n    })\n    .collect::<Vec<_>>();\n\nlet bank = PatternBank::B1;\n\nfor (index, phases) in phases.iter().enumerate() {\n    let index = index as u16;\n    client\n        .send((\n            WritePatternPhase {\n                bank,\n                index,\n                phases,\n            },\n            WritePatternIntensity {\n                bank,\n                index,\n                intensities: Intensity::MAX.into(),\n            },\n        ))\n        .await?;\n}\nclient\n    .send(ConfigPattern {\n        bank,\n        config: SamplingConfig::from_freq(10.0 * Hz)?,\n        size: phases.len(),\n        loop_behavior: LoopBehavior::Infinite,\n    })\n    .await?;\nclient\n    .send(ActivatePatternBank {\n        bank,\n        transition_mode: TransitionMode::Immediate,\n    })\n    .await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import ActivatePatternBank, ConfigPattern, WritePatternIntensity, WritePatternPhase\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, m, mm, s\nfrom tixel.value import LoopBehavior, PatternBank, SamplingConfig, TransitionMode\nfrom tixel_pattern import focus, wavelength\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        wl = wavelength(340.0 * m / s)\n        phases = []\n        for x in [-30.0, 30.0]:\n            buffer = geometry.phase_buffer()\n            focus(\n                geometry,\n                geometry.center() + offset(x * mm, 0.0 * mm, 150.0 * mm),\n                wl,\n                buffer,\n            )\n            phases.append(buffer)\n        intensities = geometry.intensity_buffer()\n\n        bank = PatternBank.B1\n\n        for index, p in enumerate(phases):\n            await client.send(\n                [\n                    WritePatternPhase(bank=bank, index=index, phases=p),\n                    WritePatternIntensity(bank=bank, index=index, intensities=intensities),\n                ]\n            )\n        await client.send(\n            ConfigPattern(\n                bank=bank,\n                config=SamplingConfig(10.0 * Hz),\n                size=len(phases),\n                loop_behavior=LoopBehavior.Infinite,\n            )\n        )\n        await client.send(\n            ActivatePatternBank(\n                bank=bank,\n                transition_mode=TransitionMode.Immediate,\n            )\n        )\n\n\nasyncio.run(main())"} csharp={"using System.Collections.Generic;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nvar phases = new List<PhaseBuffer>();\nforeach (var x in new[] { -30.0f, 30.0f })\n{\n    var buffer = geometry.PhaseBuffer();\n    Pattern.Focus(\n        geometry,\n        geometry.Center + Offset(x * mm, 0.0f * mm, 150.0f * mm),\n        wavelength,\n        buffer\n    );\n    phases.Add(buffer);\n}\nusing var intensities = geometry.IntensityBuffer();\n\nvar bank = PatternBank.B1;\n\nfor (var index = 0; index < phases.Count; index++)\n{\n    await client.SendAsync(new ICommand[]\n    {\n        new WritePatternPhase(bank: bank, index: (ushort)index, phases: phases[index]),\n        new WritePatternIntensity(bank: bank, index: (ushort)index, intensities: intensities),\n    });\n}\nawait client.SendAsync(new ConfigPattern(\n    bank: bank,\n    config: new SamplingConfig(10.0f * Hz),\n    size: (uint)phases.Count,\n    loopBehavior: LoopBehavior.Infinite\n));\nawait client.SendAsync(new ActivatePatternBank(\n    bank: bank,\n    transitionMode: TransitionMode.Immediate\n));"} />

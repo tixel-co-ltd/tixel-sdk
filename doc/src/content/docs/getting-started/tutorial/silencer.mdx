@@ -1,0 +1,52 @@
+---
+title: 静音化
+description: Silencer で位相・強度の急変を補間し, 可聴ノイズを抑える
+sidebar:
+  order: 4
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/silencer.rs?raw";
+import pySample from "@codes/python/examples/tutorial/silencer.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/silencer.cs?raw";
+
+焦点を高速に動かしたり, 強度を急に変えたりすると可聴音ノイズが発生します.
+Tixel にはこれを抑制する [Silencer](/tixel-sdk/guide/silencer/) という機能があります.
+Silencer は位相・振幅の変化を補間して, 可聴音ノイズを抑えます.
+
+Silencer を設定するには `SetSilencer` を使用します.
+なお, Silencer はデフォルトで有効になっています.
+無効化するには `SetSilencer::disable()` を送信します.
+
+Silencer の効果を実感するには以下のコードを実行してみてください.
+
+:::caution
+以下のコードを実行すると大きな騒音が発生するので, 実行する際は注意してください.
+:::
+
+<CodeTabs rust={excerpt(sample, "disable")} python={excerpt(pySample, "disable")} csharp={excerpt(csSample, "disable")} />
+
+デフォルトの Silencer は, 振幅を 0.25 ms, 位相を 1 ms かけて補間します.
+この設定では, `FociStm` / `PatternStm` のサンプリング周期は 1 ms 以上, `Modulation` のサンプリング周期は 0.25 ms 以上でなければならず, これより短いとエラーになります.
+
+例えば以下のコードは, サンプリング周期が 1/50 Hz/40 = 0.5 ms なのでエラーになります.
+
+<CodeTabs rust={excerpt(sample, "err")} python={excerpt(pySample, "err")} csharp={excerpt(csSample, "err")} />
+
+このエラーを回避する方法は以下の通りです.
+
+1. サンプリングレートを下げます.
+    - 点数を 20 とすれば, サンプリング周期が 1/50 Hz/20 = 1 ms となるので, エラーは発生しません.
+2. Silencer の補間時間を短くします.
+    - デフォルトの補間時間 (振幅 0.25 ms, 位相 1 ms) は[変更できます](/tixel-sdk/api/command/silencer/).
+      例えば 0.5 ms に設定すればエラーにならなくなります.
+    - ただし, 短くするとその分ノイズが大きくなるので注意してください.
+      なお, 補間時間を 25 µs に設定するのは Silencer の無効化と等価です.
+
+<CodeTabs rust={excerpt(sample, "workaround")} python={excerpt(pySample, "workaround")} csharp={excerpt(csSample, "workaround")} />
+
+3. [`FixedUpdateRate`](/tixel-sdk/api/command/silencer/) を使用します.
+    - ただし, 指定した位相や振幅に到達する前に次のデータへ移ることがあります.
+4. `FixedCompletionTime` の `strict_mode` を `false` に設定します.
+    - エラーを無視するだけなので, 推奨しません.

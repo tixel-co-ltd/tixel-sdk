@@ -1,0 +1,74 @@
+---
+title: Pattern
+description: 計算した位相・振幅パターンを Unit へ送るコマンド
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/commands/pattern.rs
+slug: 0.0.x/api/command/pattern
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+
+`Pattern` は, 各振動子の位相と振幅をデバイスへ送るコマンドです.
+位相と振幅は別々のバッファで渡します.
+
+## API
+
+<CodeTabs>
+  <Fragment slot="rust">
+    <Code code={"Pattern::new(&phases, Intensity::MAX);\n\nPattern::new(&phases, &intensities);\n\nPattern::with_bank(bank, &phases, &intensities);\n\nPattern {\n    bank,\n    phases: &phases,\n    intensities: PatternIntensity::PerDevice(&intensities),\n    transition_mode,\n    encoding,\n};"} lang="rust" />
+
+    `Pattern::new` は書き込み先バンクを `PatternBank::B0` とします.
+    別バンクへ書く場合は `Pattern::with_bank(bank, phases, intensities)` を使います.
+  </Fragment>
+
+  <Fragment slot="python">
+    <Code code={"Pattern(phases, intensities)\n\nPattern(phases, intensities, bank=bank)\n\nPattern(\n    phases,\n    intensities,\n    bank=bank,\n    transition_mode=transition_mode,\n    encoding=encoding,\n)"} lang="python" />
+
+    `Pattern(phases, intensities)` は書き込み先バンクを `PatternBank.B0` とします.
+    別バンクへ書く場合は `bank=` を指定します.
+  </Fragment>
+
+  <Fragment slot="csharp">
+    <Code code={"new Pattern(phases, intensities);\n\nnew Pattern(bank, phases, intensities);\n\nnew Pattern(\n    bank,\n    phases,\n    intensities,\n    transitionMode: transitionMode,\n    encoding: encoding\n);"} lang="csharp" />
+
+    `new Pattern(phases, intensities)` は書き込み先バンクを `PatternBank.B0` とします.
+    別バンクへ書く場合は `new Pattern(bank, phases, intensities)` を使います.
+  </Fragment>
+</CodeTabs>
+
+| フィールド        | 型                    | デフォルト                  | 説明                             |
+| ----------------- | --------------------- | --------------------------- | -------------------------------- |
+| `bank`            | `PatternBank`         | `PatternBank::B0`           | 書き込み先・再生対象のバンク     |
+| `phases`          | `&[Vec<Phase>]`       | —                           | デバイスごとの位相               |
+| `intensities`     | `PatternIntensity`    | —                           | 振幅. `Intensity` (全振動子に一様) または `&[Vec<Intensity>]` (デバイスごと) |
+| `transition_mode` | `TransitionMode`      | `TransitionMode::Immediate` | バンク切替時の遷移挙動 ([ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) 参照) |
+| `encoding`        | `PatternEncoding`     | `PatternEncoding::Full`     | 転送形式 (下記参照)              |
+
+`phases` / `intensities` は `Geometry::phase_buffer()` / `Geometry::intensity_buffer()` で確保したバッファへ書き込みます.
+`phases` / `intensities` の形 (デバイス数・振動子数) が `Geometry` と合わないと送信時にエラーになります.
+全振動子を同じ振幅にするときは, バッファの代わりに `Intensity` を渡せます (例: `Pattern::new(&phases, Intensity::MAX)`).
+Python / C# では振幅バッファを渡します.
+出力を止めるには, 全振動子の振幅を `Intensity::MIN` にして送ります (Rust では `Pattern::new(&phases, Intensity::MIN)`).
+
+pattern の計算には幾つかの[ヘルパ関数](/tixel-sdk/0.0.x/api/compute/pattern/)が用意されています.
+
+## PatternEncoding
+
+| バリアント | 1 振動子あたり             | 説明 |
+| ---------- | -------------------------- | ---- |
+| `Full`     | 位相 8 bit + 振幅 8 bit    | 全分解能で送る (デフォルト) |
+| `Packed62` | 位相 6 bit + 振幅 2 bit    | 1 byte に詰めて送る. 位相は 64 段, 振幅は 4 段に最近傍で丸められる |
+
+## 等価な低レベルコマンド
+
+`encoding = Full` の `Pattern` は, バンクへの書き込み・設定・切替を 1 回で行う [WritePatternFused](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-fused/) と等価です.
+
+<CodeTabs rust={"WritePatternFused {\n    bank,\n    transition_mode,\n    phases: &phases,\n    intensities: PatternIntensity::PerDevice(&intensities),\n};"} python={"WritePatternFused(\n    bank=bank,\n    transition_mode=transition_mode,\n    phases=phases,\n    intensities=intensities,\n)"} csharp={"new WritePatternFused(\n    bank: bank,\n    transitionMode: transitionMode,\n    phases: phases,\n    intensities: intensities\n);"} />
+
+`encoding = Packed62` の `Pattern` は, [WritePatternPacked](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-packed/) でサンプル 0 を書き, バンクをサンプル数 1 の静止状態に設定してから [ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) で切り替えます.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::Pattern;\nuse tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::{m, mm, s};\nuse tixel_rs::value::Intensity;\nuse tixel_rs_pattern::{focus, wavelength};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet mut phases = geometry.phase_buffer();\nfocus(\n    &geometry,\n    geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm),\n    wavelength(340.0 * m / s),\n    &mut phases,\n);\n\nclient.send(Pattern::new(&phases, Intensity::MAX)).await?;\n\nclient\n    .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))\n    .await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import Pattern\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import m, mm, s\nfrom tixel.value import Intensity\nfrom tixel_pattern import IntensityBuffer, focus, wavelength\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        phases = geometry.phase_buffer()\n        intensities = geometry.intensity_buffer()\n        focus(\n            geometry,\n            geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm),\n            wavelength(340.0 * m / s),\n            phases,\n        )\n\n        await client.send(Pattern(phases, intensities))\n\n        silent = IntensityBuffer.from_array([[Intensity.MIN] * Tixel.NUM_TRANSDUCERS] * geometry.num_devices())\n        await client.send(Pattern(geometry.phase_buffer(), silent))\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing System.Linq;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\nPattern.Focus(\n    geometry,\n    geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm),\n    Pattern.Wavelength(340.0f * m / s),\n    phases\n);\n\nawait client.SendAsync(new Pattern(phases, intensities));\n\nusing var empty = geometry.PhaseBuffer();\nusing var silent = geometry.IntensityBuffer();\nsilent.CopyFrom(Enumerable.Repeat(Intensity.Min.Value, geometry.NumTransducers).ToArray());\nawait client.SendAsync(new Pattern(empty, silent));"} />

@@ -1,0 +1,4 @@
+- name: Install cargo-about
+  uses: taiki-e/install-action@v2.90.11
+  with:
+    tool: cargo-about

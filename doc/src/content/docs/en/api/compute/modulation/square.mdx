@@ -1,0 +1,52 @@
+---
+title: square
+description: Modulation that generates a square-wave amplitude modulation
+sidebar:
+  order: 22
+srcPath: crates/tixel-rs-modulation/src/square.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import ModulationPlot from "@components/ModulationPlot.astro";
+import sample from "@codes/rust/examples/api/compute/modulation/square.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/modulation/square-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/modulation/square-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/modulation/square.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/modulation/square-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/modulation/square.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`square` generates a square-wave amplitude modulation.
+It switches between the two values `high` and `low` at the specified frequency `freq`.
+
+<ModulationPlot kind="square" />
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter | Type             | Description                                                                                       |
+| --------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `freq`    | `Freq`           | modulation frequency                                                                              |
+| `option`  | `&SquareOption`  | additional options (see below)                                                                    |
+| `config`  | `SamplingConfig` | sampling configuration (see [Modulation](/tixel-sdk/en/api/compute/modulation/#samplingconfig)) |
+| `dst`     | `&mut Vec<u8>`   | output buffer                                                                                     |
+
+`freq` is specified in the same way, and subject to the same [constraints](/tixel-sdk/en/api/compute/modulation/sine/#constraints), as [sine](/tixel-sdk/en/api/compute/modulation/sine/).
+
+## SquareOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field  | Type  | Default   | Description                               |
+| ------ | ----- | --------- | ----------------------------------------- |
+| `low`  | `u8`  | `u8::MIN` | amplitude of the low level                |
+| `high` | `u8`  | `u8::MAX` | amplitude of the high level               |
+| `duty` | `f32` | `0.5`     | fraction of the period occupied by `high` |
+
+Within one period, the `duty` fraction (the number of samples is rounded down) is `high` and the remainder is `low`.
+If `duty` is outside [0, 1], `ModulationError::DutyOutOfRange` is returned.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

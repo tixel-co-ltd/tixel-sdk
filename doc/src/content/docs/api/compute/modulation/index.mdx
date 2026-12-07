@@ -1,0 +1,49 @@
+---
+title: Modulation
+description: 出力の振幅を時間方向に変調する振幅変調 (AM)
+sidebar:
+  order: 20
+---
+
+import Math from "@components/Math.astro";
+import Install from "@components/Install.astro";
+
+Modulation は, 各振動子の出力振幅を時間方向に変調する振幅変調 (AM) 機能です.
+全振動子に共通の係数列を一定周期でサンプリングしながら適用し, Pattern が作る音場の強度を時間的に変化させます.
+
+<Install rust="tixel-rs-modulation" />
+
+各サンプルは 8 bit の振幅係数 <Math tex="0 \le m \le 255" /> で, 振動子の出力振幅に乗算され, その後 255 で割られます (切り捨て).
+<Math tex="m = 255" /> で変調なし, <Math tex="m = 0" /> で無音になります.
+
+## 出力バッファ
+
+各関数は `&mut Vec<u8>` に書き込みます.
+書き込む前にバッファの既存の内容は消去されます.
+`modulation_buffer()` は, 1 バンクに書けるサンプル数の上限 (4096) 分の容量を確保した空の `Vec<u8>` を返します.
+
+## SamplingConfig
+
+バッファの各サンプルは, [Modulation](/tixel-sdk/api/command/modulation/) コマンド (`Modulation::new(config, &buffer)`) に渡す `SamplingConfig` の周期で順に適用されます.
+`sine` / `square` / `fourier` は同じ `SamplingConfig` を受け取り, そのサンプリング周波数 <Math tex="f_s" /> で波形を計算します.
+<Math tex="f_s" /> は 40 kHz の整数分周で, 例えば `SamplingConfig::FREQ_4K` は 4 kHz です ([SamplingConfig](/tixel-sdk/api/basics/sampling-config/) 参照).
+計算に使った `SamplingConfig` と同じものをコマンドに渡してください.
+
+## 関数一覧
+
+- [constant](/tixel-sdk/api/compute/modulation/constant/) — 一定振幅 (変調なし)
+- [sine](/tixel-sdk/api/compute/modulation/sine/) — 正弦波
+- [square](/tixel-sdk/api/compute/modulation/square/) — 矩形波
+- [fourier](/tixel-sdk/api/compute/modulation/fourier/) — 複数正弦波の合成
+- [radiation_pressure](/tixel-sdk/api/compute/modulation/radiation/) — 放射圧補正
+
+失敗はすべて `ModulationError` で返ります.
+
+## 平滑化
+
+テーブルのサンプル間の段差は Silencer が補間します ([Silencer](/tixel-sdk/guide/silencer/#強度の補間) 参照).
+Silencer が効かない条件で使う場合や, さらに滑らかにしたい場合は, 送る前に以下でテーブルを加工します.
+引き伸ばした後のサンプリング周期が強度の補間完了時間より短いと strict mode のエラーになるので, その場合は `strict_mode: false` にするか Silencer を無効にします.
+
+- `low_pass(&mut buffer, from, to, cutoff)` — `from` のサンプリング周波数で作ったテーブルを, 各サンプルを繰り返して `to` へ引き伸ばし, カットオフ `cutoff` の低域通過フィルタ (Kaiser 窓 sinc, β = 8) を巡回で掛けます. `to` の分周比は `from` の分周比を割り切ってください (`ModulationError::LowPassNotUpsampling`). 結果が 4096 サンプルを超えるとエラー (`ModulationError::UpsampledTooLong`) になります. `cutoff` は `to` のナイキスト周波数未満かつテーブル 1 周期の周波数以上にしてください (`ModulationError::CutoffOutOfRange`). 送るときは `to` を `SamplingConfig` に使う
+- `quiet(&mut buffer, from)` — `to` = 20 kHz (`QUIET_SAMPLING`), `cutoff` = 148.6 Hz (`QUIET_CUTOFF`, −3 dB 点 約 115 Hz) で `low_pass` を呼び, 使った `SamplingConfig` を返します. AUTD3 の静音化フィルタ相当

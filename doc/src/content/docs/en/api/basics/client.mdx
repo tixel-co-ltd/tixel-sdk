@@ -1,0 +1,63 @@
+---
+title: Client
+description: The Client that manages connection and transmission to the Units
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/client.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Install from "@components/Install.astro";
+import { excerpt } from "@lib/excerpt";
+import methods from "@codes/rust/examples/api/basics/client.rs?raw";
+import sample from "@codes/rust/examples/api/basics/send.rs?raw";
+import pyMethods from "@codes/python/examples/api/basics/client.py?raw";
+import pySample from "@codes/python/examples/api/basics/send.py?raw";
+import csMethods from "@codes/csharp/examples/api/basics/client.cs?raw";
+import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
+
+`Client` is the object that sends commands and reads state.
+
+<Install rust="tixel-rs" />
+
+<CodeTabs rust={excerpt(methods, "open")} python={excerpt(pyMethods, "open")} csharp={excerpt(csMethods, "open")} />
+
+| Parameter  | Type               | Description                                                                  |
+| ---------- | ------------------ | ---------------------------------------------------------------------------- |
+| `geometry` | `&Geometry`        | Physical layout of the Units                                                 |
+| `option`   | `&TransportOption` | Connection settings. See [`TransportOption`](/tixel-sdk/en/api/basics/transport-option/) |
+
+## API
+
+<CodeTabs rust={excerpt(methods, "api")} python={excerpt(pyMethods, "api")} csharp={excerpt(csMethods, "api")} />
+
+| Method                    | async | Returns                               | Description                                                |
+| ------------------------- | :---: | ------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                               | Number of connected devices (Units)                        |
+| `geometry()`              | —     | `&Geometry`                           | Physical layout of the Units given at open time            |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | Firmware version of each Unit                              |
+| `send(cmd)`               | ✓     | `Result<(), Error>`                   | Send a command                                             |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                   | Send a command faster than `send` (see [streaming](#streaming)) |
+| `controller()`            | —     | `&Arc<Controller>`                    | The underlying `Controller`                                |
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## streaming
+
+`send_streaming` sends commands faster than `send`.
+Use it to send large commands such as Modulation or STM.
+
+<CodeTabs rust={excerpt(sample, "streaming")} python={excerpt(pySample, "streaming")} csharp={excerpt(csSample, "streaming")} />
+
+## each
+
+`each` takes a closure that receives a device and assigns a different command to each device.
+Nothing is sent to a device for which the closure returns `None`.
+
+<CodeTabs rust={excerpt(sample, "each")} python={excerpt(pySample, "each")} csharp={excerpt(csSample, "each")} />
+
+All return values of the closure must have the same type.
+To mix commands of different types, convert them to `BoxedCommand` with `.boxed()`.
+
+<CodeTabs rust={excerpt(sample, "each_boxed")} python={excerpt(pySample, "each_boxed")} csharp={excerpt(csSample, "each_boxed")} />
+

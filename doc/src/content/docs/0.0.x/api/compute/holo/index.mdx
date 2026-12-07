@@ -1,0 +1,89 @@
+---
+title: Holo
+description: 複数の焦点を同時に生成する多焦点ホログラム最適化
+sidebar:
+  order: 10
+slug: 0.0.x/api/compute/holo
+---
+
+import Install from "@components/Install.astro";
+
+Holo は複数の焦点 (制御点) を同時に生成するための Pattern 計算群です.
+各振動子の位相・振幅を最適化し, 指定した複数点で目標音圧が得られるようにします.
+
+<Install rust="tixel-rs-pattern-holo" />
+
+提供するアルゴリズムは以下の通りです.
+
+* [Naive](/tixel-sdk/0.0.x/api/compute/holo/naive/) — 単一ステップの逆伝搬
+* [GS](/tixel-sdk/0.0.x/api/compute/holo/gs/) — Gerchberg-Saxton 法
+* [GS-PAT](/tixel-sdk/0.0.x/api/compute/holo/gspat/) — GS-PAT 法
+* [Greedy](/tixel-sdk/0.0.x/api/compute/holo/greedy/) — 位相を貪欲に決定する組合せ最適化
+
+## 共通要素
+
+### 出力バッファ
+
+各関数は [Pattern](/tixel-sdk/0.0.x/api/compute/pattern/#出力バッファ) と同じく, `geometry.phase_buffer()` / `geometry.intensity_buffer()` で確保したバッファに書き込みます.
+`naive` / `gs` / `gspat` は位相バッファと振幅バッファの両方に書きます.
+`greedy` は振幅バッファを入力として読み, 位相バッファだけに書きます.
+
+### AmplitudeTarget
+
+焦点を表す構造体です.
+位置 `point` と目標振幅 `amplitude` を持ちます.
+
+### 振幅単位 `Pa` / `kPa` / `dB`
+
+目標振幅 `Amplitude` は, `f32` に振幅単位を掛けて構築します (例: `2.5e3 * Pa`).
+`dB` は 20 µPa を基準とする音圧レベルです.
+
+### IntensityConstraint
+
+最適化で得た振幅を, 振動子の強度へ変換する方法を指定します.
+
+|                               |                                                  |
+| ----------------------------- | ------------------------------------------------ |
+| `Multiply(f32)`               | 最大値で正規化した後に係数を掛けてクランプする   |
+| `Clamp(Intensity, Intensity)` | 振幅を指定範囲にクランプする                     |
+
+各 Option の `constraint` フィールドで指定します.
+デフォルトは `naive` / `gs` / `gspat` とも `Clamp(Intensity::MIN, Intensity::MAX)`.
+`greedy` は `constraint` を持たず, 振幅は入力として与えます.
+
+### Directivity
+
+振動子の指向性モデルです.
+現在は無指向性の `Sphere` だけを提供します (デフォルト).
+各 Option の `directivity` フィールドで指定します.
+
+### TransducerMask
+
+最適化に含める振動子を選択します.
+`naive` / `gs` / `gspat` の各 Option の `mask` フィールドで指定します (デフォルトは `AllEnabled`).
+無効にした振動子には位相 0, 振幅 0 が書かれます.
+`greedy` は `mask` を持たず, 振幅 0 の振動子が探索から外れます.
+
+* `TransducerMask::AllEnabled` — 全振動子を使います (デフォルト).
+* `TransducerMask::Masked(&[Vec<bool>])` — 各振動子ごとに有効/無効を指定します. 形状は出力バッファと同じで, 一致しない場合はエラーになります.
+
+### LinAlgBackend (NalgebraBackend)
+
+`naive` / `gs` / `gspat` は線形代数演算を `LinAlgBackend` トレイトに委譲します.
+標準実装として CPU で計算する `NalgebraBackend` を用います.
+バックエンドは各関数の第 1 引数で渡します.
+
+`greedy` はバックエンドを取りません.
+
+### HoloError
+
+失敗は `HoloError` で返ります.
+
+| バリアント                   | 条件                                                         |
+| ---------------------------- | ------------------------------------------------------------ |
+| `NoFoci`                     | `foci` が空                                                  |
+| `DstDeviceCountMismatch`     | 出力バッファのデバイス数が Geometry と一致しない             |
+| `DstTransducerCountMismatch` | 出力バッファのあるデバイスの振動子数が Geometry と一致しない |
+| `FocusOnTransducer`          | 焦点が (有効な) 振動子の位置と完全に一致する                 |
+| `OrderIndexOutOfRange`       | `greedy` の `order` に振動子数以上の番号が含まれる           |
+| `Mask`                       | `TransducerMask::Masked` の形状が Geometry と一致しない      |

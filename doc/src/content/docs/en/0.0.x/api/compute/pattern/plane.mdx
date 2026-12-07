@@ -1,0 +1,30 @@
+---
+title: plane
+description: Pattern that generates a plane wave
+sidebar:
+  order: 3
+srcPath: crates/tixel-rs-pattern/src/plane.rs
+slug: en/0.0.x/api/compute/pattern/plane
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import PatternField from "@components/PatternField.astro";
+
+`plane` generates a plane wave propagating in the specified direction.
+
+<PatternField kind="plane" />
+
+## API
+
+<CodeTabs rust={"plane(&geometry, direction, wavelength, &mut phases);"} python={"plane(geometry, direction, wl, phases)"} csharp={"Pattern.Plane(geometry, direction, wavelength, phases);"} />
+
+| Parameter    | Type                   | Description                                           |
+| ------------ | ---------------------- | ----------------------------------------------------- |
+| `geometry`   | `&Geometry`            | Device layout                                         |
+| `direction`  | `UnitVector3<f32>`     | Propagation direction of the plane wave (unit vector) |
+| `wavelength` | `Length`               | Wavelength                                            |
+| `dst`        | `&mut [Vec<Phase>]`    | Output buffer                                         |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::geometry::{Geometry, Tixel, Vector3};\nuse tixel_rs::units::{m, s};\nuse tixel_rs_pattern::{plane, wavelength};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\n\nlet mut phases = geometry.phase_buffer();\n\nplane(\n    &geometry,\n    Vector3::z_axis(),\n    wavelength(340.0 * m / s),\n    &mut phases,\n);"} python={"from tixel.geometry import Geometry, Tixel\nfrom tixel.units import m, s\nfrom tixel_pattern import plane, wavelength\n\ngeometry = Geometry([Tixel()])\n\nphases = geometry.phase_buffer()\n\nplane(\n    geometry,\n    [0.0, 0.0, 1.0],\n    wavelength(340.0 * m / s),\n    phases,\n)"} csharp={"using System.Numerics;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var phases = geometry.PhaseBuffer();\n\nPattern.Plane(\n    geometry,\n    Vector3.UnitZ,\n    Pattern.Wavelength(340.0f * m / s),\n    phases\n);"} />

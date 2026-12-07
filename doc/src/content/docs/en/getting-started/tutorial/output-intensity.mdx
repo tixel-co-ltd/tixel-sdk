@@ -1,0 +1,27 @@
+---
+title: Controlling the Output Pressure
+description: Control the output sound pressure with Intensity and Modulation
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/output-intensity.rs?raw";
+import pySample from "@codes/python/examples/tutorial/output-intensity.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/output-intensity.cs?raw";
+
+The output intensity is controlled by the 8-bit `Intensity` of each transducer.
+`Intensity` is passed to `Pattern` in an intensity buffer, separate from the phases.
+For example, the following code sets the intensity to about half of the maximum.
+
+<CodeTabs rust={excerpt(sample, "pattern_intensity")} python={excerpt(pySample, "pattern_intensity")} csharp={excerpt(csSample, "pattern_intensity")} />
+
+By default, the output sound pressure is roughly proportional to `Intensity`.
+Strict proportionality is not guaranteed, but the output sound pressure increases monotonically with `Intensity`.
+
+The relation between `Intensity` and the output sound pressure can be changed with [`SetPulseWidthTable`](/tixel-sdk/en/api/command/set-pulse-width-table/).
+
+## Adjusting with Modulation
+
+The actual intensity is the `Intensity` specified by `Pattern` etc. multiplied by the value (8 bit) of `Modulation` and divided by 255.

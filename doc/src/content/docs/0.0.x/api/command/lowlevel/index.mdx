@@ -1,0 +1,27 @@
+---
+title: 低レベル
+description: バンク/バッファを直接操作する低レベルコマンド
+sidebar:
+  order: 11
+slug: 0.0.x/api/command/lowlevel
+---
+
+`Pattern` / `Modulation` などの複合コマンドは, 以下の低レベルコマンドの組み合わせと等価です.
+複合コマンドは送信時にこれらの低レベルコマンドへ展開されます.
+
+| 種別         | Pattern 系                                                                 | Modulation 系                                                                    |
+| ------------ | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| バッファ書込 | [WritePatternPhase / WritePatternIntensity](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-phase-intensity/) / [WritePatternPacked](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-packed/) | [WriteModulationBuffer](/tixel-sdk/0.0.x/api/command/lowlevel/write-modulation-buffer/) |
+| バンク設定   | [ConfigPattern](/tixel-sdk/0.0.x/api/command/lowlevel/config-pattern/)           | [ConfigModulation](/tixel-sdk/0.0.x/api/command/lowlevel/config-modulation/)           |
+| バンク切替   | [ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) | [ActivateModulationBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-modulation-bank/) |
+
+1 サンプルの Pattern をバンクへ書き, 設定し, 切り替えるまでを 1 回で行う [WritePatternFused](/tixel-sdk/0.0.x/api/command/lowlevel/write-pattern-fused/) もあります.
+
+Foci STM 用の焦点列を書く [WriteFociBuffer](/tixel-sdk/0.0.x/api/command/lowlevel/write-foci-buffer/) と, その解釈を設定する [ConfigFociPattern](/tixel-sdk/0.0.x/api/command/lowlevel/config-foci-pattern/) もあります.
+
+## バンク
+
+Pattern と Modulation はそれぞれ 2 つのバンク (`B0` / `B1`) を持ちます.
+書き込むバンクは利用者が選び, SDK がバンクを自動で切り替えることはありません.
+再生中のバンクへ書き込むこともでき, その場合は書き込みの途中から新しい値が出力されます.
+途切れなく差し替えるときは, 再生中でない側のバンクへ書いてから切り替えます.

@@ -1,0 +1,55 @@
+---
+title: 複数 Unit
+description: 複数の Tixel Unit をデイジーチェーンして 1 つのアレイとして扱う
+sidebar:
+  order: 2
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/multiple-unit.rs?raw";
+import pySample from "@codes/python/examples/tutorial/multiple-unit.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/multiple-unit.cs?raw";
+
+複数の Unit をデイジーチェーン接続すると, 1 つの大きなアレイとして扱えます.
+
+複数台を使用する場合は `Geometry::new` の引数に, **接続した Unit の順で** `Tixel` を指定します.
+接続順は PC に近い Unit から 0, 1, 2, ... です ([ハードウェア](/tixel-sdk/getting-started/setup/hardware/)を参照).
+以下では 2 台を接続する場合の手順を示します.
+
+## 並進のみ
+
+例えば 1 台目を左, 2 台目を右に並べて接続し, グローバル座標を 1 台目のローカル座標と同じようにとるとすると, コードは以下の通りになります.
+
+<CodeTabs rust={excerpt(sample, "translation")} python={excerpt(pySample, "translation")} csharp={excerpt(csSample, "translation")} />
+
+ここで第 1 引数はグローバル座標における Unit の位置を, 第 2 引数は Unit の回転を表します.
+Unit の位置は 0 番目の振動子の位置です.
+なお `Tixel::DEVICE_WIDTH` は Unit の横幅 (210 mm) です.
+
+### グローバル座標の設定
+
+SDK で使用するグローバル座標の原点や向きは, ユーザーが自由に設定できます.
+例えばグローバル座標を 2 台目のローカル座標と同じようにとると, 1 台目を -x 方向へずらした次のコードになります.
+
+<CodeTabs rust={excerpt(sample, "global")} python={excerpt(pySample, "global")} csharp={excerpt(csSample, "global")} />
+
+## 並進と回転
+
+Unit の回転は `Tixel::new` の第 2 引数 (`UnitQuaternion`) で指定します.
+例えば 2 台目を +z 方向に置き, y 軸まわりに 90° 回転させると次のようになります.
+
+<CodeTabs rust={excerpt(sample, "rotation")} python={excerpt(pySample, "rotation")} csharp={excerpt(csSample, "rotation")} />
+
+## Unit 間の同期
+
+Unit 間の出力は自動で同期されます.
+ただし, 一部の Unit だけ電源を入れ直した場合などは, Unit 間で変調などの再生位置がずれたままになります.
+この場合は `Controller::realign` で揃え直します.
+
+<CodeTabs rust={excerpt(sample, "realign")} python={excerpt(pySample, "realign")} csharp={excerpt(csSample, "realign")} />
+
+電源投入直後は, Unit 間の同期が確立するまで `realign` できません (`RealignError::NotLocked`).
+また, `realign` の間は出力が途切れます.
+
+時刻同期の詳細は [時刻同期](/tixel-sdk/guide/time-sync/) を参照してください.

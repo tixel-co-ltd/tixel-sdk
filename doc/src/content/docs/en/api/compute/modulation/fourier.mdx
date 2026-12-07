@@ -1,0 +1,73 @@
+---
+title: fourier
+description: Modulation that generates an amplitude modulation synthesized from multiple sine waves
+sidebar:
+  order: 23
+srcPath: crates/tixel-rs-modulation/src/fourier.rs
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/modulation/fourier.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/modulation/fourier-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/modulation/fourier-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/modulation/fourier.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/modulation/fourier-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/modulation/fourier.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`fourier` generates an amplitude modulation synthesized from multiple sine-wave components.
+Each component is computed in the same way as [sine](/tixel-sdk/en/api/compute/modulation/sine/), and they are summed into a single waveform.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter    | Type               | Description                                                                                       |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `components` | `&[SineComponent]` | array of sine-wave components to synthesize                                                       |
+| `option`     | `&FourierOption`   | additional options (see below)                                                                    |
+| `config`     | `SamplingConfig`   | sampling configuration (see [Modulation](/tixel-sdk/en/api/compute/modulation/#samplingconfig)) |
+| `dst`        | `&mut Vec<u8>`     | output buffer                                                                                     |
+
+Each `SineComponent` is a pair of a frequency `freq` and a `SineOption`.
+All components are computed with the same `config`, and the `freq` of each component is subject to the [constraints of sine](/tixel-sdk/en/api/compute/modulation/sine/#constraints).
+The length of the synthesized waveform is the least common multiple of the lengths of the components.
+
+Each sample is the sum of all components multiplied by a scale <Math tex="s" /> (`scale_factor`), plus an offset <Math tex="b" /> (`offset`), rounded down.
+<Math tex="m^{(k)}_i" /> is the value of each component before rounding, including the per-component `offset`.
+
+<MathBlock tex="m_i = \left\lfloor s \sum_{k} m^{(k)}_i + b \right\rfloor" />
+
+| Error                    | Condition                                                        |
+| ------------------------ | ---------------------------------------------------------------- |
+| `FourierComponentsEmpty` | `components` is empty                                            |
+| `FourierPeriodTooLong`   | the synthesized waveform is longer than 4096 samples             |
+| `ValueOutOfRange`        | `clamp` is `false` and a synthesized value is outside [0, 255]   |
+
+## SineComponent
+
+| Field    | Type         | Description                 |
+| -------- | ------------ | --------------------------- |
+| `freq`   | `Freq`       | frequency of the component  |
+| `option` | `SineOption` | per-component sine Option   |
+
+The `clamp` of `SineOption` is ignored.
+To clamp out-of-range values, set `clamp` of `FourierOption`.
+
+<CodeTabs rust={excerpt(sample, "components")} python={excerpt(pySample, "components")} csharp={excerpt(csSample, "components")} />
+
+## FourierOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field          | Type          | Default | Description                                                                                   |
+| -------------- | ------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `scale_factor` | `Option<f32>` | `None`  | scale applied to the synthesized value. If `None`, the reciprocal of the number of components |
+| `clamp`        | `bool`        | `false` | whether to clamp out-of-range values to [0, 255]                                              |
+| `offset`       | `u8`          | `0`     | DC offset added after synthesis                                                               |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

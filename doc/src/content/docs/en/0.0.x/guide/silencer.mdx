@@ -1,0 +1,74 @@
+---
+title: Silencer
+description: How the Silencer interpolates abrupt phase and intensity changes to
+  suppress audible noise
+sidebar:
+  order: 2
+slug: en/0.0.x/guide/silencer
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import SilencerPlot from "@components/SilencerPlot.astro";
+
+When the focus is moved quickly or the intensity is changed abruptly, audible noise is produced.
+The Silencer suppresses this noise by linearly interpolating changes in phase and intensity.
+See the paper by Suzuki et al.\[^suzuki2020] for the principle.
+
+The Silencer is configured with [`SetSilencer`](/tixel-sdk/en/0.0.x/api/command/silencer/).
+
+## Phase interpolation
+
+The Silencer linearly interpolates the change of the phase <Math tex="P" />.
+
+Let <Math tex="T" /> be the value of one phase period.
+That is, <Math tex="P=0" /> corresponds to <Math tex="0\,\mathrm{rad}" /> and <Math tex="P=T" /> to <Math tex="2\pi\,\mathrm{rad}" /> (the phase of Tixel has 8 bits, so <Math tex="T=256" />).
+For the current phase <Math tex="P" /> and the target <Math tex="P_r" />, the Silencer updates <Math tex="P" /> as follows.
+
+<MathBlock tex="P \leftarrow \begin{cases} P + \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{if } |P_r - P| \le T/2 \\ P - \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{(otherwise)} \end{cases}" />
+
+Here <Math tex="\Delta" /> is the update amount per step, and the update is performed every ultrasound period (25 µs).
+The figure below shows the phase change when the target changes at <Math tex="t_s" /> (<Math tex="T=12" /> for readability).
+The smaller <Math tex="\Delta" />, the smoother the change and the stronger the noise suppression.
+
+<SilencerPlot mode="phase" period={12} p0={2} target={6} delta={1} />
+
+When the distance to the target exceeds <Math tex="T/2" />, the opposite direction is shorter, so the Silencer interpolates that way.
+For example, with <Math tex="T=12" />, going from <Math tex="P=2" /> to <Math tex="P_r=10" />, <Math tex="P=-2" /> is closer than <Math tex="P=10" />.
+
+## Intensity interpolation
+
+The intensity <Math tex="D" /> is interpolated in the same way.
+For the current <Math tex="D" /> and the target <Math tex="D_r" />, it is updated as follows.
+
+<MathBlock tex="D \leftarrow D + \mathrm{sign}(D_r - D) \min (|D_r - D|, \Delta)" />
+
+<SilencerPlot mode="intensity" p0={40} target={200} delta={16} />
+
+The intensity target is the Pattern intensity after the output mask and the Modulation have been applied (see [Concept](/tixel-sdk/en/0.0.x/guide/concept/#drive-signal-generation)).
+Intensity changes caused by the modulation are interpolated as well.
+Likewise, the phase target is the phase after the phase correction has been added.
+
+## Modes
+
+There are two interpolation modes.
+
+* `FixedCompletionTime`: specifies the completion time so that phase / intensity changes complete in a fixed time.
+  * The completion time must be an integer multiple of the ultrasound period (25 µs).
+  * Each time the target changes, <Math tex="\Delta" /> is recomputed from the distance between the current value and the target.
+* `FixedUpdateRate`: specifies <Math tex="\Delta" /> above directly, so the speed of phase / intensity change is the same for all transducers.
+
+The default is `FixedCompletionTime` with completion times of 250 µs for intensity and 1 ms for phase.
+Disabling the Silencer (`SetSilencer::disable()`) is equivalent to completing phase / intensity changes in a single step of one ultrasound period (25 µs).
+
+With `FixedCompletionTime`, by default (strict mode), a completion time longer than the sampling period is an error.
+For how to deal with it, see [Tutorial/Silencer](/tixel-sdk/en/0.0.x/getting-started/tutorial/silencer/).
+
+## Exceptions
+
+Regardless of the Silencer settings, no interpolation is performed in the following cases.
+
+* When the sampling frequency of the Pattern (STM) exceeds 4 kHz (the division of `SamplingConfig` is less than 10).
+  Neither phase nor intensity is interpolated, and the targets are output as they are. Intensity changes caused by the Modulation are not interpolated either.
+
+\[^suzuki2020]: Suzuki, Shun, et al. "Reducing amplitude fluctuation by gradual phase shift in midair ultrasound haptics." IEEE transactions on haptics 13.1 (2020): 87-93.

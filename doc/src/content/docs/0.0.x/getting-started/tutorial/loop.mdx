@@ -1,0 +1,43 @@
+---
+title: ループと遷移
+description: 有限ループ回数と, バンク切り替えタイミングの制御
+sidebar:
+  order: 7
+slug: 0.0.x/getting-started/tutorial/loop
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`FociStm` / `PatternStm` は, デフォルトでは同じパターン列を無限に繰り返し再生します.
+
+<CodeTabs rust={"controller\n    .send(FociStm::new(config, &foci, FociStmOption::default()))\n    .await?;"} python={"await client.send(FociStm(config, foci, FociStmOption()))"} csharp={"await client.SendAsync(new FociStm(config, foci, new FociStmOption()));"} />
+
+## 有限ループ
+
+再生回数は `FociStmOption` / `PatternStmOption` の `loop_behavior` で指定します.
+`LoopBehavior::Infinite` (デフォルト) は無限ループ, `LoopBehavior::Finite(n)` は `n` 回 (最大 65535 回) 再生して停止します.
+`LoopBehavior::ONCE` は `Finite(1)` と同じです.
+なお, 停止時は最後のパターンが出力され続けます.
+
+下記の例では, 再生中の `B0` とは別の `B1` へ 3 回だけ再生する円軌道を書き込み, `B0` の再生が一周したところで `B1` へ切り替えます.
+
+<CodeTabs rust={"controller\n    .send(FociStm::new(\n        config,\n        &foci,\n        FociStmOption {\n            bank: PatternBank::B1,\n            loop_behavior: LoopBehavior::Finite(NonZeroU16::new(3).unwrap()),\n            transition_mode: TransitionMode::SyncIdx,\n            ..Default::default()\n        },\n    ))\n    .await?;"} python={"await client.send(\n    FociStm(\n        config,\n        foci,\n        FociStmOption(\n            bank=PatternBank.B1,\n            loop_behavior=LoopBehavior.Finite(3),\n            transition_mode=TransitionMode.SyncIdx,\n        ),\n    )\n)"} csharp={"await client.SendAsync(new FociStm(\n    config,\n    foci,\n    new FociStmOption\n    {\n        Bank = PatternBank.B1,\n        LoopBehavior = LoopBehavior.Finite(3),\n        TransitionMode = TransitionMode.SyncIdx,\n    }\n));"} />
+
+## 遷移タイミング
+
+再生対象のバンクへ切り替えるタイミングは `transition_mode` で指定します.
+
+* `Immediate` (デフォルト): 書き込み後, 直ちにバンクを切り替えます.
+* `SyncIdx`: 再生中のバンクの再生インデックスが 0 に戻ったタイミングで切り替えます.
+  再生中のバンクが有限ループを終えて停止している場合は, 直ちに切り替えます.
+* `Ext`: 拡張モード.
+  切り替え先が無限ループのとき, 直ちに切り替えた後, 以後はバンク内の再生が一周するたびにもう一方のバンクへ自動で切り替わります.
+  この間は各バンクの `loop_behavior` は無視されます.
+  `Ext` 以外の遷移モードで再び切り替えると止まります.
+  切り替え先が有限ループのときは `SyncIdx` と同じになります.
+
+## Modulation のループと遷移
+
+`Modulation` も `loop_behavior` と `transition_mode` を持ちます.
+ただし `Modulation` の切り替えのタイミングの規則は `Pattern` とは異なります.
+詳細は [Modulation](/tixel-sdk/0.0.x/api/command/modulation/) を参照してください.

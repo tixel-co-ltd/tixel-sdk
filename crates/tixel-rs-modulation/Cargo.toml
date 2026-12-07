@@ -1,0 +1,19 @@
+[package]
+name = "tixel-rs-modulation"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+description = "Amplitude-modulation waveform utilities for tixel-rs (sine, smoothing, etc.)."
+readme = "README.md"
+
+[dependencies]
+tixel-rs-core = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
+
+[lints]

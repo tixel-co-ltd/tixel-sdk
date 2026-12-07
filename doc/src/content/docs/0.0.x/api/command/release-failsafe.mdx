@@ -1,0 +1,30 @@
+---
+title: ReleaseFailsafe
+description: フェイルセーフで止まった出力を再開させる ReleaseFailsafe
+sidebar:
+  order: 10.6
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+slug: 0.0.x/api/command/release-failsafe
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`ReleaseFailsafe` は, フェイルセーフ (ホストとの通信途絶・時刻同期の喪失) で止まった出力を再開させるコマンドです.
+フェイルセーフの条件と設定は [フェイルセーフ](/tixel-sdk/0.0.x/guide/failsafe/) を参照してください.
+
+止まる前の出力がそのまま再開します.
+フェイルセーフで止まっていない Unit には何もしません.
+発動の条件が成り立ったままの Unit (時刻同期を失ったまま等) は再開できず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
+解除後に条件が再び成り立てば, 再びフェイルセーフに入ります.
+
+[Clear](/tixel-sdk/0.0.x/api/command/clear/) ではフェイルセーフは解除されません.
+
+`ReleaseFailsafe` は Unit がチェーン全体を止めて解除するので, 応答までに時間がかかります.
+
+## API
+
+<CodeTabs rust={"ReleaseFailsafe;"} python={"ReleaseFailsafe()"} csharp={"new ReleaseFailsafe();"} />
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::ReleaseFailsafe;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nclient.send(ReleaseFailsafe).await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import ReleaseFailsafe\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        await client.send(ReleaseFailsafe())\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nawait client.SendAsync(new ReleaseFailsafe());"} />

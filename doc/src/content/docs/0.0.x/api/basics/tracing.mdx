@@ -1,0 +1,15 @@
+---
+title: ログ出力
+description: ライブラリのログを標準出力・標準エラーへ出す
+sidebar:
+  order: 6
+slug: 0.0.x/api/basics/tracing
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+ライブラリのログは `tracing` crate を用いて出力されます.
+
+## API
+
+<CodeTabs rust={"tracing_subscriber::fmt()\n    .with_env_filter(\n        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(\"info\")),\n    )\n    .init();"} python={"guard = init_tracing(\"info\")"} csharp={"using var guard = Tracing.Init(new TracingOption { DefaultFilter = \"info\" });"} />

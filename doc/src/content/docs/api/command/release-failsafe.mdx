@@ -1,0 +1,36 @@
+---
+title: ReleaseFailsafe
+description: フェイルセーフで止まった出力を再開させる ReleaseFailsafe
+sidebar:
+  order: 10.6
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/release-failsafe.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/release-failsafe-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/release-failsafe-example.py?raw";
+import pySample from "@codes/python/examples/api/command/release-failsafe.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/release-failsafe-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/release-failsafe.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ReleaseFailsafe` は, フェイルセーフ (ホストとの通信途絶・時刻同期の喪失) で止まった出力を再開させるコマンドです.
+フェイルセーフの条件と設定は [フェイルセーフ](/tixel-sdk/guide/failsafe/) を参照してください.
+
+止まる前の出力がそのまま再開します.
+フェイルセーフで止まっていない Unit には何もしません.
+発動の条件が成り立ったままの Unit (時刻同期を失ったまま等) は再開できず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
+解除後に条件が再び成り立てば, 再びフェイルセーフに入ります.
+
+[Clear](/tixel-sdk/api/command/clear/) ではフェイルセーフは解除されません.
+
+`ReleaseFailsafe` は Unit がチェーン全体を止めて解除するので, 応答までに時間がかかります.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

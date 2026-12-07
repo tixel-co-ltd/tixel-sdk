@@ -1,0 +1,46 @@
+---
+title: SamplingConfig
+description: Modulation / STM のサンプリング周波数を表す SamplingConfig
+sidebar:
+  order: 4
+srcPath: crates/tixel-protocol/src/value/sampling_config.rs
+slug: 0.0.x/api/basics/sampling-config
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+
+`SamplingConfig` は Modulation や STM のサンプリング周波数を表します.
+サンプリング周波数は超音波周波数 (40 kHz) を整数で分周した値でなければなりません.
+
+<CodeTabs rust={"SamplingConfig::new(NonZeroU16::new(10).unwrap());\nSamplingConfig::from_freq(4. * kHz)?;\nSamplingConfig::from_period(Duration::from_micros(250))?;\nSamplingConfig::FREQ_4K;"} python={"SamplingConfig(10)\nSamplingConfig(4.0 * kHz)\nSamplingConfig(Duration.from_micros(250))\nSamplingConfig.FREQ_4K"} csharp={"new SamplingConfig(10);\nnew SamplingConfig(4.0f * kHz);\nnew SamplingConfig(TimeSpan.FromMicroseconds(250));\n_ = SamplingConfig.Freq4k;"} />
+
+上記はいずれも 4 kHz (分周比 10) を表し, 互いに等価です.
+
+## 内部表現
+
+`SamplingConfig` は分周比 (`NonZeroU16`) を保持します.
+
+分周比 <Math tex="N" /> とサンプリング周波数 <Math tex="f_s" />, サンプリング周期 <Math tex="T_s" /> の関係は次の通りです.
+
+<MathBlock tex="f_s = \frac{40\,\mathrm{kHz}}{N}, \quad T_s = 25\,\mathrm{\mu s} \times N" />
+
+<CodeTabs rust={"let config = SamplingConfig::FREQ_4K;\nlet divide = config.divide();\nlet freq = config.freq();\nlet period = config.period();"} python={"config = SamplingConfig.FREQ_4K\ndivide = config.divide()\nfreq = config.freq()\nperiod = config.period()"} csharp={"var config = SamplingConfig.Freq4k;\nvar divide = config.Divide();\nvar freq = config.Freq();\nvar period = config.Period();"} />
+
+| メソッド   | 返り値       | 説明               |
+| ---------- | ------------ | ------------------ |
+| `divide()` | `NonZeroU16` | 分周比             |
+| `freq()`   | `Freq`       | サンプリング周波数 |
+| `period()` | `Duration`   | サンプリング周期   |
+
+Pattern 系 (`PatternStm` / `FociStm`) の分周比が 10 未満 (4 kHz を超える) のとき, その出力には Silencer が効きません ([Silencer](/tixel-sdk/0.0.x/guide/silencer/) 参照).
+
+## プリセット
+
+よく使う定数はあらかじめ用意されています.
+
+| 定数       | サンプリング周波数 | 分周比 |
+| ---------- | ------------------ | ------ |
+| `FREQ_40K` | 40 kHz             | 1      |
+| `FREQ_4K`  | 4 kHz              | 10     |

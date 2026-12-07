@@ -1,0 +1,49 @@
+---
+title: 静音化
+description: Silencer で位相・強度の急変を補間し, 可聴ノイズを抑える
+sidebar:
+  order: 4
+slug: 0.0.x/getting-started/tutorial/silencer
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+焦点を高速に動かしたり, 強度を急に変えたりすると可聴音ノイズが発生します.
+Tixel にはこれを抑制する [Silencer](/tixel-sdk/0.0.x/guide/silencer/) という機能があります.
+Silencer は位相・振幅の変化を補間して, 可聴音ノイズを抑えます.
+
+Silencer を設定するには `SetSilencer` を使用します.
+なお, Silencer はデフォルトで有効になっています.
+無効化するには `SetSilencer::disable()` を送信します.
+
+Silencer の効果を実感するには以下のコードを実行してみてください.
+
+:::caution
+以下のコードを実行すると大きな騒音が発生するので, 実行する際は注意してください.
+:::
+
+<CodeTabs rust={"let circle = |n: usize| -> Vec<ControlPoints> {\n    (0..n)\n        .map(|i| {\n            let theta = TAU * i as f32 / n as f32;\n            ControlPoints::from(\n                center\n                    + offset(\n                        radius * theta.cos() * mm,\n                        radius * theta.sin() * mm,\n                        0.0 * mm,\n                    ),\n            )\n        })\n        .collect()\n};\n\nlet foci = circle(20);\ncontroller\n    .send((\n        SetSilencer::disable(),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"def circle(n: int) -> list[ControlPoints]:\n    return [\n        ControlPoints(\n            center\n            + offset(\n                radius * math.cos(math.tau * i / n) * mm,\n                radius * math.sin(math.tau * i / n) * mm,\n                0.0 * mm,\n            )\n        )\n        for i in range(n)\n    ]\n\nfoci = circle(20)\nawait client.send(\n    [\n        SetSilencer.disable(),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"ControlPoints[] Circle(float radius, int n) => Enumerable.Range(0, n)\n    .Select(i => 2.0f * MathF.PI * i / n)\n    .Select(theta => (ControlPoints)(center + Offset(radius * MathF.Cos(theta) * mm, radius * MathF.Sin(theta) * mm, 0.0f * mm)))\n    .ToArray();\n\nvar foci = Circle(radius, 20);\nawait client.SendAsync(new ICommand[]\n{\n    SetSilencer.Disable(),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+デフォルトの Silencer は, 振幅を 0.25 ms, 位相を 1 ms かけて補間します.
+この設定では, `FociStm` / `PatternStm` のサンプリング周期は 1 ms 以上, `Modulation` のサンプリング周期は 0.25 ms 以上でなければならず, これより短いとエラーになります.
+
+例えば以下のコードは, サンプリング周期が 1/50 Hz/40 = 0.5 ms なのでエラーになります.
+
+<CodeTabs rust={"let foci = circle(40);\ncontroller\n    .send((\n        SetSilencer::default(),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"foci = circle(40)\nawait client.send(\n    [\n        SetSilencer(),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"foci = Circle(radius, 40);\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+このエラーを回避する方法は以下の通りです.
+
+1. サンプリングレートを下げます.
+   * 点数を 20 とすれば, サンプリング周期が 1/50 Hz/20 = 1 ms となるので, エラーは発生しません.
+2. Silencer の補間時間を短くします.
+   * デフォルトの補間時間 (振幅 0.25 ms, 位相 1 ms) は[変更できます](/tixel-sdk/0.0.x/api/command/silencer/).
+     例えば 0.5 ms に設定すればエラーにならなくなります.
+   * ただし, 短くするとその分ノイズが大きくなるので注意してください.
+     なお, 補間時間を 25 µs に設定するのは Silencer の無効化と等価です.
+
+<CodeTabs rust={"let foci = circle(40);\ncontroller\n    .send((\n        SetSilencer::new(FixedCompletionTime {\n            intensity: Duration::from_micros(500),\n            phase: Duration::from_micros(500),\n            strict_mode: true,\n        }),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"foci = circle(40)\nawait client.send(\n    [\n        SetSilencer(\n            FixedCompletionTime(\n                intensity=Duration.from_micros(500),\n                phase=Duration.from_micros(500),\n                strict_mode=True,\n            )\n        ),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"foci = Circle(radius, 40);\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(new FixedCompletionTime\n    {\n        Intensity = TimeSpan.FromMicroseconds(500),\n        Phase = TimeSpan.FromMicroseconds(500),\n        StrictMode = true,\n    }),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+3. [`FixedUpdateRate`](/tixel-sdk/0.0.x/api/command/silencer/) を使用します.
+   * ただし, 指定した位相や振幅に到達する前に次のデータへ移ることがあります.
+4. `FixedCompletionTime` の `strict_mode` を `false` に設定します.
+   * エラーを無視するだけなので, 推奨しません.

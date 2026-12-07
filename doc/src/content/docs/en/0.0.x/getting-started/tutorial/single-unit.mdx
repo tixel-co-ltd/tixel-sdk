@@ -1,0 +1,42 @@
+---
+title: Single Unit
+description: Generate a focus with one Tixel Unit
+sidebar:
+  order: 1
+slug: en/0.0.x/getting-started/tutorial/single-unit
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+This page describes how to drive a single Tixel Unit.
+
+## Preparation
+
+Complete the [Setup](/tixel-sdk/en/0.0.x/getting-started/setup/) first.
+In particular, the Units cannot be discovered without the firewall settings in [Host Network Setup](/tixel-sdk/en/0.0.x/getting-started/setup/network/).
+
+## Sample
+
+The following example generates a focus 150 mm directly above the center of the array with one Unit and applies a 200 Hz sine-wave AM.
+
+First, create a project and add `tixel-rs` as a dependency.
+Also add `tixel-rs-pattern` and `tixel-rs-modulation` for the focus calculation and the AM modulation.
+Since `tixel-rs` runs on the `tokio` runtime, add `tokio` as well.
+
+```sh
+cargo new --bin tixel-sample && cd tixel-sample
+cargo add tixel-rs tixel-rs-pattern tixel-rs-modulation
+cargo add tokio --features full
+```
+
+Next, edit `src/main.rs` as follows.
+
+<CodeTabs rust={"use tixel_rs::commands::{Modulation, Pattern, SetSilencer};\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::units::{Hz, m, mm, s};\nuse tixel_rs::value::{Intensity, SamplingConfig};\nuse tixel_rs::{Controller, TransportOption, offset};\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let geometry = Geometry::new(vec![Tixel::default()]);\n\n    let controller = Controller::open(&geometry, &TransportOption::default()).await?;\n\n    let target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\n    let wavelength = tixel_rs_pattern::wavelength(340.0 * m / s);\n    let mut phases = geometry.phase_buffer();\n    tixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);\n\n    let config = SamplingConfig::FREQ_4K;\n    let mut modulation = tixel_rs_modulation::modulation_buffer();\n    tixel_rs_modulation::sine(\n        200 * Hz,\n        &tixel_rs_modulation::SineOption::default(),\n        config,\n        &mut modulation,\n    )?;\n\n    controller\n        .send((\n            SetSilencer::default(),\n            Pattern::new(&phases, Intensity::MAX),\n            Modulation::new(config, &modulation),\n        ))\n        .await?;\n\n    tokio::signal::ctrl_c().await?;\n\n    controller\n        .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))\n        .await?;\n\n    Ok(())\n}"} python={"import asyncio\n\nimport tixel_modulation as modulation\nimport tixel_pattern as pattern\nfrom tixel import Client, TransportOption\nfrom tixel.commands import Modulation, Pattern, SetSilencer\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, m, mm, s\nfrom tixel.value import Intensity, SamplingConfig\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n\n    with await Client.open(geometry, TransportOption()) as client:\n        target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\n        wavelength = pattern.wavelength(340.0 * m / s)\n        phases = geometry.phase_buffer()\n        intensities = geometry.intensity_buffer()\n        pattern.focus(geometry, target, wavelength, phases)\n\n        config = SamplingConfig.FREQ_4K\n        mod = modulation.modulation_buffer()\n        modulation.sine(\n            200 * Hz,\n            modulation.SineOption(),\n            config,\n            mod,\n        )\n\n        await client.send(\n            [\n                SetSilencer(),\n                Pattern(phases, intensities),\n                Modulation(config, mod),\n            ]\n        )\n\n        try:\n            await asyncio.Event().wait()\n        finally:\n            silent = pattern.IntensityBuffer.from_array([[Intensity.MIN] * Tixel.NUM_TRANSDUCERS] * geometry.num_devices())\n            await client.send(Pattern(geometry.phase_buffer(), silent))\n\n\nasyncio.run(main())"} csharp={"using System.Threading;\nusing System;\nusing System.Linq;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var client = await Client.OpenAsync(geometry, new TransportOption());\n\nvar target = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\nPattern.Focus(geometry, target, wavelength, phases);\n\nvar config = SamplingConfig.Freq4k;\nusing var mod = Modulation.ModulationBuffer();\nModulation.Sine(200 * Hz, new SineOption(), config, mod);\n\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(),\n    new Pattern(phases, intensities),\n    new Modulation(config, mod),\n});\n\ntry\n{\n    await Task.Delay(Timeout.Infinite);\n}\nfinally\n{\n    using var empty = geometry.PhaseBuffer();\n    using var silent = geometry.IntensityBuffer();\n    silent.CopyFrom(Enumerable.Repeat(Intensity.Min.Value, geometry.NumTransducers).ToArray());\n    await client.SendAsync(new Pattern(empty, silent));\n}"} />
+
+Then run it.
+
+```sh
+cargo run --release
+```
+
+Press Ctrl+C to stop the output and exit.

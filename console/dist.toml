@@ -1,0 +1,19 @@
+[package]
+name = "console"
+version = "0.0.1"
+description = "GUI console that launches the Tixel tools (simulator / firmware updater)"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+license = "MIT"
+binaries = ["tixel-console", "tixel-simulator", "tixel-firmware-updater"]
+out-dir = "target/distrib"
+build-command = [
+    "cargo",
+    "run",
+    "--quiet",
+    "--manifest-path",
+    "../xtask/Cargo.toml",
+    "--",
+    "console",
+    "stage",
+    "--license",
+]

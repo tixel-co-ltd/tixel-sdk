@@ -1,0 +1,37 @@
+[package]
+name = "tixel-rs-emulator-examples"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "examples for tixel-rs-emulator."
+publish = false
+
+[[bin]]
+name = "record_emission"
+path = "src/bin/record_emission.rs"
+
+[[bin]]
+name = "output_ultrasound"
+path = "src/bin/output_ultrasound.rs"
+
+[[bin]]
+name = "rms"
+path = "src/bin/rms.rs"
+
+[[bin]]
+name = "sound_field"
+path = "src/bin/sound_field.rs"
+
+[dependencies]
+tixel-rs.workspace = true
+tixel-rs-emulator.workspace = true
+tixel-rs-pattern.workspace = true
+tixel-rs-modulation.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+anyhow.workspace = true
+textplots.workspace = true
+
+[lints]
+workspace = true

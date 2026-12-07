@@ -1,0 +1,36 @@
+---
+title: WritePatternPhase / WritePatternIntensity
+description: Writing the phase and intensity to the Pattern buffer
+sidebar:
+  order: 12
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WritePatternPhase` and `WritePatternIntensity` are low-level commands that write the phase and the intensity, respectively, of a Pattern to one sample (`index`) of the given bank.
+To write a whole sample, send both.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "write")} python={excerpt(pySample, "write")} csharp={excerpt(csSample, "write")} />
+
+| Field         | Type                | Description                                           |
+| ------------- | ------------------- | ----------------------------------------------------- |
+| `bank`        | `PatternBank`       | Destination bank                                      |
+| `index`       | `u16`               | Destination sample index in the bank (less than 1024) |
+| `phases`      | `&[Vec<Phase>]`     | Phase per device (`WritePatternPhase` only)           |
+| `intensities` | `PatternIntensity` | Intensity. `Intensity` (uniform) or `&[Vec<Intensity>]` (per device) (`WritePatternIntensity` only) |
+
+## Example
+
+The following plays two samples as an STM with `WritePatternPhase` / `WritePatternIntensity` → `ConfigPattern` → `ActivatePatternBank` (equivalent to the high-level [PatternStm](/tixel-sdk/en/api/command/pattern-stm/)).
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

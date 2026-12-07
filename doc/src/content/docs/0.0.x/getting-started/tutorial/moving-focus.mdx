@@ -1,0 +1,34 @@
+---
+title: 焦点の移動
+description: 焦点を時間的に動かす方法 (ソフトウェア制御 / STM)
+sidebar:
+  order: 3
+slug: 0.0.x/getting-started/tutorial/moving-focus
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+## ソフトウェア制御
+
+Tixel において, `Pattern` (位相/振幅) は送信するたびに上書きされます.
+したがって, 次のようなコードを実行すると, 約 1 秒ごとに焦点の位置が移動します.
+
+<CodeTabs rust={"let mut phases = geometry.phase_buffer();\nloop {\n    for sign in [1.0_f32, -1.0] {\n        let target = center + offset((sign * 20.0) * mm, 0.0 * mm, 0.0 * mm);\n        tixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);\n        controller\n            .send(Pattern::new(&phases, Intensity::MAX))\n            .await?;\n        tokio::time::sleep(Duration::from_secs(1)).await;\n    }\n}"} python={"phases = geometry.phase_buffer()\nintensities = geometry.intensity_buffer()\nwhile True:\n    for sign in [1.0, -1.0]:\n        target = center + offset((sign * 20.0) * mm, 0.0 * mm, 0.0 * mm)\n        pattern.focus(\n            geometry,\n            target,\n            wavelength,\n            phases,\n        )\n        await client.send(Pattern(phases, intensities))\n        await asyncio.sleep(1.0)"} csharp={"using var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\nwhile (true)\n{\n    foreach (var sign in new[] { 1.0f, -1.0f })\n    {\n        var target = center + Offset(sign * 20.0f * mm, 0.0f * mm, 0.0f * mm);\n        Pattern.Focus(geometry, target, wavelength, phases);\n        await client.SendAsync(new Pattern(phases, intensities));\n        await Task.Delay(TimeSpan.FromSeconds(1));\n    }\n}"} />
+
+この方法のタイミング精度は OS や実行環境に依存します.
+より精度の高い制御が必要な場合は, `FociStm` / `PatternStm` を使います.
+
+## FociStm によるハードウェア制御
+
+[`FociStm`](/tixel-sdk/0.0.x/api/command/foci-stm/) を使用して上記と同等の動作を実現するコードは以下の通りです.
+
+<CodeTabs rust={"let points = [\n    ControlPoints::from(center + offset(20.0 * mm, 0.0 * mm, 0.0 * mm)),\n    ControlPoints::from(center + offset(-20.0 * mm, 0.0 * mm, 0.0 * mm)),\n];\nlet config = SamplingConfig::from_freq(1.0 * Hz)?;\ncontroller\n    .send(FociStm::new(config, &points, FociStmOption::default()))\n    .await?;"} python={"points = [\n    ControlPoints(center + offset(20.0 * mm, 0.0 * mm, 0.0 * mm)),\n    ControlPoints(center + offset(-20.0 * mm, 0.0 * mm, 0.0 * mm)),\n]\nconfig = SamplingConfig(1.0 * Hz)\nawait client.send(FociStm(config, points, FociStmOption()))"} csharp={"var points = new[]\n{\n    (ControlPoints)(center + Offset(20.0f * mm, 0.0f * mm, 0.0f * mm)),\n    (ControlPoints)(center + Offset(-20.0f * mm, 0.0f * mm, 0.0f * mm)),\n};\nvar config = new SamplingConfig(1.0f * Hz);\nawait client.SendAsync(new FociStm(config, points, new FociStmOption()));"} />
+
+`FociStm` / `PatternStm` は送信後, 自動で無限ループします.
+切り替えのタイミングは, 最短 25 µs 単位で正確に指定できます.
+
+`FociStm` / `PatternStm` の切り替え間隔は [`SamplingConfig`](/tixel-sdk/0.0.x/api/basics/sampling-config/) で指定します.
+40 kHz を整数で割った周波数しか指定できません.
+
+`FociStm` は焦点しか扱えません.
+任意のパターンを切り替えたい場合は, `FociStm` の代わりに [`PatternStm`](/tixel-sdk/0.0.x/api/command/pattern-stm/) を使います.

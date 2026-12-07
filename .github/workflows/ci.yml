@@ -1,0 +1,408 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: detect-changes
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      holo-wgpu: ${{ steps.filter.outputs.holo-wgpu }}
+      emulator: ${{ steps.filter.outputs.emulator }}
+      simulator: ${{ steps.filter.outputs.simulator }}
+      console: ${{ steps.filter.outputs.console }}
+      license: ${{ steps.filter.outputs.license }}
+      doc: ${{ steps.filter.outputs.doc }}
+      py: ${{ steps.filter.outputs.py }}
+      ffi: ${{ steps.filter.outputs.ffi }}
+      cs: ${{ steps.filter.outputs.cs }}
+      unity: ${{ steps.filter.outputs.unity }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v4.0.3
+        id: filter
+        with:
+          token: ''
+          base: ${{ github.event_name == 'push' && github.ref_name || github.base_ref }}
+          filters: |
+            shared: &shared
+              - '.github/actions/setup-rust/**'
+              - '.github/workflows/ci.yml'
+            rust:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'tools/**'
+              - 'examples/**'
+              - 'recipes/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+            py:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'bindings/tixel-binding-rt/**'
+              - 'bindings/ffi/Cargo.toml'
+              - 'bindings/python/**'
+              - 'extras/tixel-rs-emulator/**'
+              - 'Cargo.toml'
+              - '.github/workflows/ci-py.yml'
+            ffi:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'bindings/tixel-binding-rt/**'
+              - 'bindings/ffi/**'
+              - 'bindings/csharp/src/**'
+              - 'Cargo.toml'
+              - '.github/workflows/ci-ffi.yml'
+            cs:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'tools/udp-emulator/**'
+              - 'bindings/tixel-binding-rt/**'
+              - 'bindings/ffi/**'
+              - 'bindings/csharp/**'
+              - 'bindings/unity/*/Samples~/**'
+              - 'Cargo.toml'
+              - '.github/workflows/ci-cs.yml'
+            unity:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'bindings/tixel-binding-rt/**'
+              - 'bindings/ffi/**'
+              - 'bindings/csharp/src/**'
+              - 'bindings/unity/**'
+              - 'Cargo.toml'
+              - '.github/workflows/ci-unity.yml'
+            holo-wgpu:
+              - *shared
+              - 'xtask/**'
+              - 'extras/tixel-rs-pattern-holo-wgpu/**'
+              - 'crates/tixel-rs-pattern-holo/**'
+              - 'crates/tixel-rs-pattern/**'
+              - 'crates/tixel-rs-core/**'
+              - 'crates/tixel-protocol/**'
+            emulator:
+              - *shared
+              - 'xtask/**'
+              - 'extras/tixel-rs-emulator/**'
+              - 'crates/**'
+            simulator:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'simulator/**'
+            console:
+              - *shared
+              - 'xtask/**'
+              - 'crates/tixel-protocol/**'
+              - 'console/**'
+              - 'dist-workspace.toml'
+              - '.github/workflows/console-release*.yml'
+              - '.github/workflows/parts/**'
+            license:
+              - *shared
+              - 'xtask/Cargo.toml'
+              - 'xtask/src/main.rs'
+              - 'xtask/src/util.rs'
+              - 'xtask/src/license.rs'
+              - 'deny.toml'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'crates/**/Cargo.toml'
+              - 'tools/**/Cargo.toml'
+              - 'examples/Cargo.toml'
+              - 'bindings/tixel-binding-rt/Cargo.toml'
+              - 'bindings/ffi/**/Cargo.toml'
+              - 'bindings/ffi/Cargo.lock'
+              - 'bindings/python/**/Cargo.toml'
+              - 'bindings/python/Cargo.lock'
+              - 'extras/**/Cargo.toml'
+              - 'extras/**/Cargo.lock'
+              - 'LICENSE'
+              - 'crates/**/LICENSE'
+              - 'extras/**/LICENSE'
+            doc:
+              - *shared
+              - 'xtask/Cargo.toml'
+              - 'xtask/src/main.rs'
+              - 'xtask/src/util.rs'
+              - 'xtask/src/doc.rs'
+              - 'xtask/src/py.rs'
+              - 'crates/**'
+              - 'bindings/tixel-binding-rt/**'
+              - 'bindings/python/**'
+              - 'bindings/ffi/**'
+              - 'bindings/csharp/**'
+              - 'extras/tixel-rs-emulator/**'
+              - 'doc/**'
+
+  rust:
+    name: rust (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+          targets: thumbv7em-none-eabihf
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo xtask rust format
+      - run: cargo xtask rust lint
+      - run: cargo xtask rust test
+
+  holo-wgpu:
+    name: holo-wgpu
+    needs: changes
+    if: ${{ needs.changes.outputs.holo-wgpu == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+          workspaces: |
+            extras/tixel-rs-pattern-holo-wgpu
+            xtask
+      - run: cargo xtask holo-wgpu format
+      - run: cargo xtask holo-wgpu lint
+      - name: Test (GPU-dependent cases skip without an adapter)
+        run: cargo xtask holo-wgpu test
+
+  emulator:
+    name: emulator
+    needs: changes
+    if: ${{ needs.changes.outputs.emulator == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+          workspaces: |
+            extras/tixel-rs-emulator
+            xtask
+      - run: cargo xtask emulator format
+      - run: cargo xtask emulator lint
+      - run: cargo xtask emulator test
+
+  simulator:
+    name: simulator
+    needs: changes
+    if: ${{ needs.changes.outputs.simulator == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+      - run: cargo xtask simulator format
+      - run: cargo xtask simulator lint
+      - run: cargo xtask simulator test
+
+  console:
+    name: console
+    needs: changes
+    if: ${{ needs.changes.outputs.console == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+      - run: cargo xtask console format
+      - run: cargo xtask console lint
+      - run: cargo xtask console test
+      - name: Install dist
+        run: |
+          version=$(grep '^cargo-dist-version' dist-workspace.toml | cut -d'"' -f2)
+          curl --proto '=https' --tlsv1.2 -LsSf \
+            "https://github.com/axodotdev/cargo-dist/releases/download/v${version}/cargo-dist-installer.sh" | sh
+      - name: Check dist config
+        run: |
+          norm() { sed -E 's#(uses: *"?[^"@]+)@[^"[:space:]]*#\1@PIN#' "$1"; }
+          norm .github/workflows/console-release.yml > "$RUNNER_TEMP/committed.yml"
+          sed -i '/^allow-dirty = /d' dist-workspace.toml
+          dist generate
+          norm .github/workflows/console-release.yml > "$RUNNER_TEMP/generated.yml"
+          git checkout -- .github/workflows/console-release.yml dist-workspace.toml
+          diff -u "$RUNNER_TEMP/committed.yml" "$RUNNER_TEMP/generated.yml"
+          dist plan
+
+  py:
+    name: py
+    needs: changes
+    if: ${{ needs.changes.outputs.py == 'true' }}
+    uses: ./.github/workflows/ci-py.yml
+
+  ffi:
+    name: ffi
+    needs: changes
+    if: ${{ needs.changes.outputs.ffi == 'true' }}
+    uses: ./.github/workflows/ci-ffi.yml
+
+  cs:
+    name: cs
+    needs: changes
+    if: ${{ needs.changes.outputs.cs == 'true' }}
+    uses: ./.github/workflows/ci-cs.yml
+
+  unity:
+    name: unity
+    needs: changes
+    if: ${{ needs.changes.outputs.unity == 'true' }}
+    uses: ./.github/workflows/ci-unity.yml
+
+  license:
+    name: license
+    needs: changes
+    if: ${{ needs.changes.outputs.license == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: cargo-deny
+      - run: cargo xtask license check
+
+  doc:
+    name: doc
+    needs: changes
+    if: ${{ needs.changes.outputs.doc == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: doc/package-lock.json
+      - run: cargo xtask doc check
+      - run: cargo xtask doc build
+
+  actions-lock:
+    name: actions-lock
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: gh extension install github/gh-actions-lock
+      - run: gh actions-lock --verify --no-interactive
+
+  semver:
+    name: semver
+    if: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+      - uses: taiki-e/install-action@v2.90.11
+        with:
+          tool: cargo-semver-checks
+      - run: cargo xtask rust semver
+
+  guard:
+    name: guard-main-source
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-slim
+    steps:
+      - name: Check source branch
+        id: chk
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE_REF" != "main" ]; then
+            echo "PR does not target main; nothing to enforce."
+            echo "lineage=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$HEAD_REF" in
+            release/*)
+              echo "Source '$HEAD_REF' allowed; will verify develop lineage."
+              echo "lineage=check" >> "$GITHUB_OUTPUT" ;;
+            hotfix/*)
+              echo "Source '$HEAD_REF' allowed (hotfix; no develop lineage required)."
+              echo "lineage=skip" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::PRs into main must come from release/* or hotfix/* (got '$HEAD_REF')."
+              exit 1 ;;
+          esac
+      - name: Checkout release head
+        if: ${{ steps.chk.outputs.lineage == 'check' }}
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Verify release is derived from develop
+        if: ${{ steps.chk.outputs.lineage == 'check' }}
+        run: |
+          git fetch --no-tags origin +refs/heads/develop:refs/remotes/origin/develop
+          if git merge-base --is-ancestor origin/develop HEAD; then
+            echo "release branch contains develop's tip; lineage OK."
+          else
+            echo "::error::release/* must be cut from develop and contain its tip before merging into main. Merge develop into the release branch."
+            exit 1
+          fi
+
+  ci-passed:
+    name: ci-passed
+    if: ${{ always() }}
+    needs: [changes, rust, holo-wgpu, emulator, simulator, console, py, ffi, cs, unity, license, doc, actions-lock, semver, guard]
+    runs-on: ubuntu-slim
+    steps:
+      - name: Verify detect-changes succeeded
+        env:
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::detect-changes did not succeed (result: $CHANGES); scope filtering is untrustworthy."
+            exit 1
+          fi
+      - name: Verify no required job failed or was cancelled
+        env:
+          RESULTS: >-
+            ${{ needs.rust.result }} ${{ needs.holo-wgpu.result }} ${{ needs.emulator.result }} ${{ needs.simulator.result }} ${{ needs.console.result }} ${{ needs.license.result }}
+            ${{ needs.py.result }} ${{ needs.ffi.result }} ${{ needs.cs.result }} ${{ needs.unity.result }} ${{ needs.doc.result }}
+            ${{ needs.actions-lock.result }} ${{ needs.semver.result }}
+            ${{ needs.guard.result }}
+        run: |
+          for r in $RESULTS; do
+            case "$r" in
+              failure|cancelled)
+                echo "::error::A required job failed or was cancelled (result: $r)."
+                exit 1 ;;
+            esac
+          done
+          echo "All required jobs passed or were skipped."

@@ -1,0 +1,31 @@
+---
+title: バンクの切り替え
+description: Pattern バンクへの書き込みと切り替えによるダブルバッファリング
+sidebar:
+  order: 6
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/bank.rs?raw";
+import pySample from "@codes/python/examples/tutorial/bank.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/bank.cs?raw";
+
+再生中の `Pattern` や `FociStm` / `PatternStm` を上書きすると, 書き込みの途中で新旧のデータが混ざった出力が出ることがあります.
+
+これを避けるために, `Pattern` は 2 つのバンクを持ちます.
+再生中でない別のバンクへ書き込み, 書き込み完了後に再生対象をそのバンクへ切り替えれば, 出力を乱さずにデータを差し替えられます.
+
+## バンクを指定して書き込む
+
+書き込み先・再生対象のバンクは, `FociStmOption` / `PatternStmOption` の `bank`, あるいは `Pattern::with_bank` で指定します.
+バンクを省略した場合は `PatternBank::B0` を使います.
+
+下記の例では, まず `B0` へ半径 20 mm の円軌道を書き込んで再生し, 次の半径 40 mm の円軌道は再生中でない `B1` へ書き込みます.
+`B1` への書き込み中も `B0` の出力は乱れず, 書き込み完了後に `B1` へ切り替わります.
+
+<CodeTabs rust={excerpt(sample, "switch")} python={excerpt(pySample, "switch")} csharp={excerpt(csSample, "switch")} />
+
+`Modulation` も同様にバンクを持っており, `Modulation::with_bank` で書き込み先のバンク (`ModulationBank`) を指定できます.
+
+切り替えのタイミングや, 切り替え先の再生回数を指定する方法は [ループと遷移](/tixel-sdk/getting-started/tutorial/loop/) を参照してください.

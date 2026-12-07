@@ -1,0 +1,55 @@
+---
+title: コンセプト
+description: Tixel SDK の全体像
+sidebar:
+  order: 1
+---
+
+import Mermaid from "@components/Mermaid.astro";
+
+このページでは Tixel SDK の全体像と中心的な概念を説明します.
+各 API の詳細は [API リファレンス](/tixel-sdk/api/basics/geometry/) を参照してください.
+
+Tixel は多数の超音波振動子の位相と振幅を制御し, 空間中に任意の音場を生成する装置です.
+本 SDK はこの位相・振幅の計算と, 装置への送信を担います.
+
+## 駆動信号の生成
+
+各振動子へ送る駆動信号は, 以下のデータフローで生成されます.
+
+<Mermaid
+  title="駆動信号生成のデータフロー"
+  code={`flowchart LR
+  PS["Pattern / STM"]
+  MASK["Output mask"]
+  CORR["Phase correction"]
+  MOD["Modulation"]
+  MUL(["×"])
+  SIL["Silencer"]
+  PWE["Pulse width table"]
+  PWM["PWM"]
+  PS -- Intensity --> MASK
+  MASK --> MUL
+  MOD --> MUL
+  MUL --> SIL
+  SIL -- Intensity --> PWE
+  PS -- Phase --> CORR
+  CORR --> SIL
+  PWE --> PWM
+  SIL -- Phase --> PWM`}
+/>
+
+- Pattern の振幅には出力マスク ([SetOutputMask](/tixel-sdk/api/command/output-mask/)) が掛かり, 位相には位相補正 ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/)) が加わります.
+- 振幅には Modulation の値が掛かります.
+- 位相と振幅の急な変化は [Silencer](/tixel-sdk/guide/silencer/) が補間します.
+- 振幅は [パルス幅テーブル](/tixel-sdk/guide/pulse-width/) でパルス幅に変換され, PWM 信号として出力されます.
+
+## 全体像
+
+Tixel SDK は次の層から構成されます.
+
+- **Geometry**: Unit の物理配置 (位置・姿勢) を表現します.
+- **Pattern**: 各振動子の位相と振幅を並べたバッファ (位相バッファと振幅バッファ).
+- **Modulation**: 出力振幅を時間方向に変調します (AM).
+- **STM**: Pattern をデバイス上のタイマで切り替える機能.
+- **Client**: 上記の Pattern や Modulation などのデータをデバイスへ送信します.

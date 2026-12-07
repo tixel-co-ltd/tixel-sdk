@@ -1,0 +1,69 @@
+---
+title: SetSilencer
+description: SetSilencer, which interpolates abrupt phase/intensity changes to suppress noise
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs/src/commands/operation/silencer.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/command/silencer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/silencer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/silencer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/silencer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/silencer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/silencer.cs?raw";
+
+`SetSilencer` is a command that configures the `Silencer`, which linearly interpolates abrupt changes of phase and intensity to suppress output noise.
+For how the Silencer works, see [Silencer](/tixel-sdk/en/guide/silencer/).
+
+There are two interpolation modes: `FixedCompletionTime`, which specifies the time to complete the interpolation, and `FixedUpdateRate`, which specifies the update amount per interpolation step.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+`SetSilencer::default()` is equivalent to passing the default `FixedCompletionTime`.
+`SetSilencer::disable()` disables interpolation by the `Silencer` (equivalent to completing the interpolation in one step, i.e. 25 µs).
+
+## FixedCompletionTime
+
+Specifies the time to reach the target value.
+The completion time must be an integer multiple of 25 µs, from 25 µs up to 65535 × 25 µs.
+Anything else is an error.
+
+| Field         | Type       | Default    | Description                                              |
+| ------------- | ---------- | ---------- | -------------------------------------------------------- |
+| `intensity`   | `Duration` | `250 µs`   | Time for the intensity to reach its target               |
+| `phase`       | `Duration` | `1000 µs`  | Time for the phase to reach its target                   |
+| `strict_mode` | `bool`     | `true`     | Whether to reject completion times that do not fit within the sampling period of the Pattern / STM |
+
+### strict mode
+
+With `strict_mode = true`, the following combinations are errors.
+
+| Constrained by                      | Condition                                  |
+| ----------------------------------- | ------------------------------------------ |
+| Pattern / STM sampling period       | at least both `phase` and `intensity`      |
+| Modulation sampling period          | at least `intensity`                       |
+
+A command that results in an error changes nothing.
+When making the Silencer stricter, send the Pattern / STM with the longer sampling period first and `SetSilencer` after it (the reverse order is an error).
+
+## FixedUpdateRate
+
+Fixes the update amount per interpolation step (every 25 µs).
+The update amount is in units where one LSB of `Phase` / `Intensity` is 256.
+Values of `0xFF00` or more mean that the target is reached in one step (no interpolation).
+
+| Field       | Type         | Description                          |
+| ----------- | ------------ | ------------------------------------ |
+| `intensity` | `NonZeroU16` | Intensity update amount per step     |
+| `phase`     | `NonZeroU16` | Phase update amount per step         |
+
+`FixedUpdateRate` has no strict mode.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

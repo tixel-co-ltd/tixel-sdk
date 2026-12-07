@@ -1,0 +1,24 @@
+---
+title: 出力音圧の制御
+description: Intensity と Modulation で出力音圧を制御する
+sidebar:
+  order: 5
+slug: 0.0.x/getting-started/tutorial/output-intensity
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+出力強度は, 各振動子の 8 bit の `Intensity` で制御します.
+`Intensity` は, 位相とは別の振幅バッファで `Pattern` に渡します.
+例えば, 以下のコードでは, この強度を最大値の約半分に設定しています.
+
+<CodeTabs rust={"let mut phases = geometry.phase_buffer();\ntixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);\nlet intensities = vec![vec![Intensity(0x80); Tixel::NUM_TRANSDUCERS]; geometry.num_devices()];\ncontroller.send(Pattern::new(&phases, &intensities)).await?;"} python={"phases = geometry.phase_buffer()\npattern.focus(geometry, target, wavelength, phases)\nintensities = pattern.IntensityBuffer.from_array(\n    [[Intensity(0x80)] * Tixel.NUM_TRANSDUCERS] * geometry.num_devices()\n)\nawait client.send(Pattern(phases, intensities))"} csharp={"using var phases = geometry.PhaseBuffer();\nPattern.Focus(geometry, target, wavelength, phases);\nusing var intensities = geometry.IntensityBuffer();\nintensities.CopyFrom(Enumerable.Repeat(new Intensity(0x80).Value, geometry.NumTransducers).ToArray());\nawait client.SendAsync(new Pattern(phases, intensities));"} />
+
+デフォルトでは, 出力音圧は `Intensity` におおよそ比例します.
+厳密な比例は保証されないが, 出力音圧は `Intensity` に対して単調増加します.
+
+`Intensity` と出力音圧の関係は [`SetPulseWidthTable`](/tixel-sdk/0.0.x/api/command/set-pulse-width-table/) で変更できます.
+
+## Modulation による調整
+
+実際の強度は, `Pattern` 等で指定した `Intensity` に `Modulation` の値 (8 bit) を掛けて 255 で割った値になります.

@@ -1,0 +1,33 @@
+---
+title: Clear
+description: デバイス状態をクリアするコマンド
+sidebar:
+  order: 10
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/clear.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/clear-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/clear-example.py?raw";
+import pySample from "@codes/python/examples/api/command/clear.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/clear-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/clear.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`Clear` は, Unit の各種設定を電源投入直後の状態へ戻すコマンドです.
+Silencer / Pattern / Modulation / 出力マスク / パルス幅テーブルなどの設定がすべて初期化され, 出力は止まります.
+`Client::open` も内部で `Clear` を送ります.
+
+位相補正 ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/)) は `Clear` の対象外で, 値が残ります.
+フェイルセーフも解除しません ([ReleaseFailsafe](/tixel-sdk/api/command/release-failsafe/) 参照).
+
+`Clear` の後もそのまま `FociStm` を送れます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

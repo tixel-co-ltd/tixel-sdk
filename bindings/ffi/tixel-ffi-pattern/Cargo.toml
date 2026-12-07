@@ -1,0 +1,21 @@
+[package]
+name = "tixel-ffi-pattern"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "C ABI bindings for tixel-rs-pattern (focus, plane, bessel, Laguerre-Gaussian, Hermite-Gaussian, wavelength)."
+
+[lib]
+name = "tixel_pattern"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-pattern.workspace = true
+tixel-rs-core.workspace = true
+tixel-ffi-abi.workspace = true
+zerocopy.workspace = true
+
+[lints]
+workspace = true

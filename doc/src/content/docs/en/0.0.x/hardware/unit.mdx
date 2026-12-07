@@ -1,0 +1,48 @@
+---
+title: Tixel Unit
+description: Structure, transducer arrangement and coordinate system of a Tixel Unit
+sidebar:
+  order: 1
+slug: en/0.0.x/hardware/unit
+---
+
+A Tixel Unit is a phased array with 280 ultrasound transducers.
+The SDK treats one Unit as one device.
+
+## Connection and power
+
+A Unit has two Ethernet ports, connected upstream (to the PC or the previous Unit) and downstream (to the next Unit).
+Multiple Units are daisy-chained over Ethernet.
+The Units are numbered 0, 1, 2, ... starting from the one closest to the PC.
+For the connection procedure, see [Setup/Hardware](/tixel-sdk/en/0.0.x/getting-started/setup/hardware/).
+
+The input power is a single 18 V DC supply.
+
+## Transducer arrangement
+
+The transducers are arranged in a grid of 20 columns × 14 rows with a pitch of 10.5 mm in both directions.
+
+| Item              | Value                    | `Tixel` constant  |
+| ----------------- | ------------------------ | ----------------- |
+| Transducers       | 280                      | `NUM_TRANSDUCERS` |
+| Columns           | 20                       | `GRID_X`          |
+| Rows              | 14                       | `GRID_Y`          |
+| Pitch             | 10.5 mm                  | `PITCH_MM`        |
+| Unit width        | 210 mm (20 × 10.5 mm)    | `DEVICE_WIDTH`    |
+| Unit height       | 147 mm (14 × 10.5 mm)    | `DEVICE_HEIGHT`   |
+
+## Coordinate system
+
+The local coordinate system of a Unit is defined as follows, looking at the emitting face from the front.
+
+* Origin: the center of the bottom-left transducer
+* `+x`: right (long axis)
+* `+y`: up (short axis)
+* `+z`: the direction of ultrasound emission
+
+When the position and orientation of a Unit are given in [`Geometry`](/tixel-sdk/en/0.0.x/api/basics/geometry/), this local coordinate system is mapped to the global coordinate system.
+Coordinates are in mm.
+
+Transducers in a Unit are numbered from the bottom left to the right, then row by row upward (row-major).
+The transducer in column `x` (0 - 19) and row `y` (0 - 13) has number `y * 20 + x`.
+Pattern buffers and `Device::positions()` are in this order.

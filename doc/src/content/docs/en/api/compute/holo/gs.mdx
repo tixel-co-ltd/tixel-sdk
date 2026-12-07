@@ -1,0 +1,52 @@
+---
+title: gs
+description: Multi-focus optimization by the Gerchberg-Saxton method
+sidebar:
+  order: 12
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/gs.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/gs.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/gs-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/gs-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/gs.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/gs-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/gs.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+gs (Gerchberg-Saxton method) is an algorithm that iterates forward-propagation and back-propagation while alternately imposing amplitude constraints on the transducer side and the focal-point side.
+It suppresses interference between focal points better than naive, but the amount of computation increases with the number of iterations.
+The algorithm is based on the paper by Marzo et al. ([Marzo & Drinkwater, 2019](https://doi.org/10.1073/pnas.1813047115)).
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter    | Type                   | Description                                       |
+| ------------ | ---------------------- | ------------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | Linear algebra backend (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | Device layout                                     |
+| `foci`       | `&[AmplitudeTarget]`   | Sequence of focal points (position and target amplitude) |
+| `wavelength` | `Length`               | Wavelength                                        |
+| `option`     | `&GsOption`            | Additional options (see below)                    |
+| `phases`      | `&mut [Vec<Phase>]`     | Output buffer for the phases                      |
+| `intensities` | `&mut [Vec<Intensity>]` | Output buffer for the intensities                 |
+
+## GsOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field         | Type                  | Default           |
+| ------------- | --------------------- | ----------------- |
+| `repeat`      | `NonZeroUsize`        | `100`             |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+`repeat` is the number of iterations.
+The larger it is, the higher the quality, but the more computation time increases.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,44 @@
+---
+title: Pattern
+description: 各振動子の位相・振幅を計算して音場を作る Pattern
+sidebar:
+  order: 1
+---
+
+import Math from "@components/Math.astro";
+import Install from "@components/Install.astro";
+
+単一焦点, 平面波, ベッセルビーム, ラゲール・ガウシアンビーム, エルミート・ガウシアンビームなど, 代表的な音場計算ユーティリティです.
+
+<Install rust="tixel-rs-pattern" />
+
+## 関数一覧
+
+- [focus](/tixel-sdk/api/compute/pattern/focus/) — 単一焦点
+- [plane](/tixel-sdk/api/compute/pattern/plane/) — 平面波
+- [bessel](/tixel-sdk/api/compute/pattern/bessel/) — ベッセルビーム
+- [laguerre_gaussian_phase / laguerre_gaussian_intensity](/tixel-sdk/api/compute/pattern/laguerre-gaussian/) — ラゲール・ガウシアンビームの位相・振幅
+- [hermite_gaussian_phase / hermite_gaussian_intensity](/tixel-sdk/api/compute/pattern/hermite-gaussian/) — エルミート・ガウシアンビームの位相・振幅
+
+## 出力バッファ
+
+各関数は `geometry.phase_buffer()` で確保した `&mut [Vec<Phase>]`, または `geometry.intensity_buffer()` で確保した `&mut [Vec<Intensity>]` に書き込みます.
+外側はデバイスごと, 内側は振動子ごとの値です.
+書き込んだバッファは [Pattern](/tixel-sdk/api/command/pattern/) コマンドでそのまま送信できます.
+外側の長さがデバイス数と一致しない場合は panic します.
+
+`focus` / `plane` / `bessel` / `laguerre_gaussian_phase` / `hermite_gaussian_phase` は位相バッファに書きます.
+`laguerre_gaussian_intensity` / `hermite_gaussian_intensity` は振幅バッファに書きます.
+振幅を一様にするときは, [Pattern](/tixel-sdk/api/command/pattern/) / [PatternStm](/tixel-sdk/api/command/pattern-stm/) にバッファの代わりに `Intensity::MAX` などを渡せます.
+Python / C# では `geometry.intensity_buffer()` (初期値最大) をそのまま使えます.
+
+`focus` / `plane` / `bessel` には, 振動子 1 素子分の `Phase` を返す `*_transducer` 版もあります (例: `focus_transducer`).
+`laguerre_gaussian_phase` / `hermite_gaussian_phase` には, 1 素子分の `Phase` を返す `*_phase_transducer` 版があります.
+`laguerre_gaussian_intensity` / `hermite_gaussian_intensity` には振動子単位の版はありません.
+
+## 波長
+
+位相計算には波長 <Math tex="\lambda = c / f" /> が必要になります.
+音速 <Math tex="c" /> から `tixel_rs_pattern::wavelength(sound_speed)` で波長を求められます.
+<Math tex="f" /> は超音波の周波数 40 kHz です.
+音速 340 m/s (室温約15℃の空気中での音速) では <Math tex="\lambda = 8.5\,\mathrm{mm}" />.

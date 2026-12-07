@@ -1,0 +1,21 @@
+[package]
+name = "tixel-python-pattern-holo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs-pattern-holo (naive, gs, gspat, greedy)."
+
+[lib]
+name = "tixel_pattern_holo"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-pattern-holo.workspace = true
+tixel-rs-core.workspace = true
+tixel-python-capsule.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

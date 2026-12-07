@@ -1,0 +1,36 @@
+---
+title: WriteModulationBuffer
+description: Modulation バッファへの書き込み
+sidebar:
+  order: 15
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/mod-bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/mod-bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/mod-bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/mod-bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WriteModulationBuffer` は, 指定したバンク・オフセットへ AM 波形 (`&[u8]`) を書き込む低レベルコマンドです.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "write")} python={excerpt(pySample, "write")} csharp={excerpt(csSample, "write")} />
+
+| フィールド | 型               | 説明                             |
+| ---------- | ---------------- | -------------------------------- |
+| `bank`     | `ModulationBank` | 書き込み先バンク                 |
+| `offset`   | `usize`          | バンク内の書き込み開始オフセット |
+| `data`     | `&[u8]`          | AM 波形サンプル列                |
+
+`data` が空, または `offset + data.len()` が 4096 を超えると送信時にエラーになります.
+
+## Example
+
+`WriteModulationBuffer` → `ConfigModulation` → `ActivateModulationBank` で AM 波形を再生する例です (高レベルの [Modulation](/tixel-sdk/api/command/modulation/) と等価).
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,8 @@
+---
+import Default from "@astrojs/starlight/components/ThemeSelect.astro";
+import versionsConfig from "virtual:starlight-versions-config";
+import VersionSelect from "./VersionSelect.astro";
+---
+
+{versionsConfig.versions.length > 0 && <VersionSelect />}
+<Default><slot /></Default>

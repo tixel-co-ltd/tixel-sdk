@@ -1,0 +1,44 @@
+---
+title: Pattern
+description: Pattern computes the phase and amplitude of each transducer to form a sound field
+sidebar:
+  order: 1
+---
+
+import Math from "@components/Math.astro";
+import Install from "@components/Install.astro";
+
+Representative sound field computation utilities such as a single focal point, a plane wave, a Bessel beam, a Laguerre-Gaussian beam, and a Hermite-Gaussian beam.
+
+<Install rust="tixel-rs-pattern" />
+
+## Function List
+
+- [focus](/tixel-sdk/en/api/compute/pattern/focus/) — single focal point
+- [plane](/tixel-sdk/en/api/compute/pattern/plane/) — plane wave
+- [bessel](/tixel-sdk/en/api/compute/pattern/bessel/) — Bessel beam
+- [laguerre_gaussian_phase / laguerre_gaussian_intensity](/tixel-sdk/en/api/compute/pattern/laguerre-gaussian/) — phase and intensity of a Laguerre-Gaussian beam
+- [hermite_gaussian_phase / hermite_gaussian_intensity](/tixel-sdk/en/api/compute/pattern/hermite-gaussian/) — phase and intensity of a Hermite-Gaussian beam
+
+## Output Buffer
+
+Every function writes into a `&mut [Vec<Phase>]` allocated with `geometry.phase_buffer()`, or a `&mut [Vec<Intensity>]` allocated with `geometry.intensity_buffer()`.
+The outer level is per device, and the inner level holds one value per transducer.
+The filled buffer can be sent as-is with the [Pattern](/tixel-sdk/en/api/command/pattern/) command.
+The functions panic if the outer length does not match the number of devices.
+
+`focus` / `plane` / `bessel` / `laguerre_gaussian_phase` / `hermite_gaussian_phase` write into a phase buffer.
+`laguerre_gaussian_intensity` / `hermite_gaussian_intensity` write into an intensity buffer.
+For a uniform intensity, pass `Intensity::MAX` or the like to [Pattern](/tixel-sdk/en/api/command/pattern/) / [PatternStm](/tixel-sdk/en/api/command/pattern-stm/) instead of a buffer.
+In Python / C#, use `geometry.intensity_buffer()` (initialized to the maximum) as is.
+
+`focus` / `plane` / `bessel` also have a `*_transducer` variant that returns the `Phase` of a single transducer element (for example, `focus_transducer`).
+`laguerre_gaussian_phase` / `hermite_gaussian_phase` have a `*_phase_transducer` variant that returns the `Phase` of a single element.
+`laguerre_gaussian_intensity` / `hermite_gaussian_intensity` have no per-transducer variant.
+
+## Wavelength
+
+The phase computation requires the wavelength <Math tex="\lambda = c / f" />.
+The wavelength can be obtained from the sound speed <Math tex="c" /> via `tixel_rs_pattern::wavelength(sound_speed)`.
+<Math tex="f" /> is the ultrasound frequency, 40 kHz.
+At a sound speed of 340 m/s (the speed of sound in air at a room temperature of about 15°C), <Math tex="\lambda = 8.5\,\mathrm{mm}" />.

@@ -1,0 +1,64 @@
+---
+title: TransportOption
+description: UDP/IPv6 リンクローカルで Tixel と通信するための設定
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/udp/option.rs
+slug: 0.0.x/api/basics/transport-option
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`TransportOption` は [`Client`](/tixel-sdk/0.0.x/api/basics/client/) を開くときの接続設定です.
+Tixel とは IPv6 リンクローカルの UDP で通信します.
+ホスト側の前提条件 (ファイアウォールなど) は [ホストのネットワーク設定](/tixel-sdk/0.0.x/getting-started/setup/network/) を参照してください.
+
+## API
+
+<CodeTabs rust={"TransportOption {\n    iface,\n    realign_attempts,\n    max_inflight,\n    init_arrays_on_open,\n    heartbeat_interval,\n};"} python={"TransportOption(\n    iface=iface,\n    realign_attempts=realign_attempts,\n    max_inflight=max_inflight,\n    init_arrays_on_open=init_arrays_on_open,\n)"} csharp={"_ = new TransportOption\n{\n    Iface = iface,\n    RealignAttempts = realignAttempts,\n    MaxInflight = maxInflight,\n    InitArraysOnOpen = initArraysOnOpen,\n};"} />
+
+| フィールド            | 型          | 既定値   | 説明                                                                                          |
+| --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
+| `iface`               | `Interface` | `Auto`   | 接続先                                                                                        |
+| `realign_attempts`    | `usize`     | 3        | `realign` の再試行回数の上限                                                                  |
+| `max_inflight`        | `usize`     | 4        | `send_streaming` で応答を待たずに送れる数の上限                                               |
+| `init_arrays_on_open` | `bool`      | `true`   | `open` 時に Unit を初期化し, [`Clear`](/tixel-sdk/0.0.x/api/command/clear/) を送るか                 |
+| `heartbeat_interval`  | `Option<Duration>` | `None` | `Client` が生存確認を送る間隔. `None` で送らない ([フェイルセーフ](/tixel-sdk/0.0.x/guide/failsafe/) 参照. Rust のみ) |
+
+基本的に `iface` 以外を変更することは推奨しません.
+
+`init_arrays_on_open = true` (既定) のとき, `open` の直後は出力が止まっています.
+`false` にすると, `open` は Unit の状態を変えません.
+初期化に失敗して `open` できない場合に使います.
+
+## 待ち時間
+
+`TransportOption` にタイムアウトの設定はありません.
+`open` や `send` は, 全 Unit の応答がそろうまで待ち続けます.
+締切が必要な場合は, 呼び出し側で待つ処理を打ち切ってください.
+Rust では `tokio::time::timeout`, Python では `asyncio.wait_for`, C# では `CancellationToken` を使います.
+打ち切った後も, 同じ `Client` をそのまま使い続けられます.
+
+## Interface
+
+<CodeTabs rust={"Interface::Auto;\nInterface::Name(\"eth0\".to_string());\nInterface::Loopback(34997);"} python={"Interface.Auto\nInterface.Name(\"eth0\")\nInterface.Loopback(34997)"} csharp={"_ = Interface.Auto;\n_ = Interface.Name(\"eth0\");\n_ = Interface.Loopback(34997);"} />
+
+| 値              | 接続先                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `Auto`          | Unit が応答したネットワークインタフェース                                                              |
+| `Name(..)`      | 名前で指定したネットワークインタフェースにつながっている実機                                            |
+| `Loopback(port)` | ループバック上の指定ポートで待ち受けている [Simulator](/tixel-sdk/0.0.x/guide/simulator/)                     |
+
+`Auto` は IPv6 リンクローカルアドレスを持つすべてのインタフェースに問い合わせ, Unit が応答したインタフェースを使います.
+どのインタフェースからも応答が無ければ `UdpError::NoUnitFound`, 複数のインタフェースから応答があれば `UdpError::AmbiguousInterface` になります.
+後者の場合は `Name` でインタフェースを指定します.
+
+`Name` で指定したインタフェースが存在しなければ `UdpError::InterfaceNotFound`, IPv6 リンクローカルアドレスを持たなければ `UdpError::NoLinkLocalAddress` になります.
+
+`Interface` は文字列からも作れます.
+`"loopback"` は既定ポート (34997) の `Loopback`, `"loopback:<port>"` は指定ポートの `Loopback`, それ以外はインタフェース名になります.
+`Option` から作ると `None` は `Auto` になるので, コマンドライン引数をそのまま渡せます.
+
+C# には文字列からの変換が無いので, `Interface.Name` / `Interface.Loopback` を使います.
+
+<CodeTabs rust={"Interface::from(\"eth0\");\nInterface::from(\"loopback\");\nInterface::from(\"loopback:40000\");\nInterface::from(std::env::args().nth(1).as_deref());"} python={"TransportOption(iface=\"eth0\")\nTransportOption(iface=\"loopback\")\nTransportOption(iface=\"loopback:40000\")\nTransportOption(iface=sys.argv[1] if len(sys.argv) > 1 else Interface.Auto)"} />

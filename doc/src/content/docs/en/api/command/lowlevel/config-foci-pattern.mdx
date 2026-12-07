@@ -1,0 +1,44 @@
+---
+title: ConfigFociPattern
+description: Configuring how foci are interpreted
+sidebar:
+  order: 19
+srcPath: crates/tixel-rs/src/commands/operation/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/foci-buffer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/foci-buffer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/foci-buffer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/foci-buffer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ConfigFociPattern` is a low-level command that sets the parameters used by subsequent [WriteFociBuffer](/tixel-sdk/en/api/command/lowlevel/write-foci-buffer/) commands to compute phases from foci.
+The settings are not per bank; they are shared by both banks.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| Field         | Type       | Description                                                  |
+| ------------- | ---------- | ------------------------------------------------------------ |
+| `num_foci`    | `u8`       | Number of foci per sample (1 to 8). Match the length of `points` in `ControlPoints` |
+| `coord_shift` | `u8`       | Distance resolution of the phase computation (0 to 2, see below) |
+| `sound_speed` | `Velocity` | Sound speed used for the focus computation                   |
+
+Choose a `coord_shift` that can hold the largest difference along x / y / z between the transducers and the foci.
+A larger value covers a wider range at lower precision.
+
+| `coord_shift` | Distance resolution | Max per-axis difference |
+| ------------- | ------------------- | ----------------------- |
+| 0             | 0.025 mm            | 946 mm                  |
+| 1             | 0.05 mm             | 1892 mm                 |
+| 2             | 0.1 mm              | 3784 mm                 |
+
+The high-level [FociStm](/tixel-sdk/en/api/command/foci-stm/) chooses `coord_shift` from the geometry automatically.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

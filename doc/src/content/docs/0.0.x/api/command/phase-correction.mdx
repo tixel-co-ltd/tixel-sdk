@@ -1,0 +1,46 @@
+---
+title: SetPhaseCorrection
+description: 振動子ごとの位相補正 SetPhaseCorrection
+sidebar:
+  order: 8
+srcPath: crates/tixel-rs/src/commands/operation/phase_correction.rs
+slug: 0.0.x/api/command/phase-correction
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`SetPhaseCorrection` は, 各振動子へ加える位相オフセットを設定するコマンドです.
+ここで設定したオフセットは以降のすべての出力位相へ加算されます.
+振動子ごとの個体差を補正するためのもので, Pattern とは独立に保持されます.
+
+## API
+
+<CodeTabs rust={"SetPhaseCorrection { phases };"} python={"SetPhaseCorrection(phases)"} csharp={"new SetPhaseCorrection(phases);"} />
+
+| フィールド | 型                | 説明                                                                                     |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `phases`   | `Vec<Vec<Phase>>` | デバイスごとの位相オフセット表. `Geometry::phase_buffer()` で確保する (初期値 0 = 補正なし) |
+
+位相補正は [Clear](/tixel-sdk/0.0.x/api/command/clear/) でも `open` でも消えません.
+電源投入直後は全振動子 0 (補正なし) です.
+
+## 保存
+
+位相補正は Unit に保存できます.
+
+<CodeTabs rust={"client.controller().store_phase_correction().await?;\nclient.controller().init_arrays().await?;"} python={"await client.store_phase_correction()\nawait client.init_arrays()"} csharp={"await client.StorePhaseCorrectionAsync();\nawait client.InitArraysAsync();"} />
+
+`Controller::store_phase_correction()` は, 現在の位相補正を保存します.
+保存すると出力が止まり, 自動では再開しません.
+出力を再開するには, 続けて `Controller::init_arrays()` を呼びます.
+
+保存した位相補正は電源投入時に自動では読み込まれません.
+使うときは, `open` の後に `Controller::restore_phase_correction()` を 1 度呼びます.
+
+<CodeTabs rust={"client.controller().restore_phase_correction().await?;"} python={"await client.restore_phase_correction()"} csharp={"await client.RestorePhaseCorrectionAsync();"} />
+
+保存していない場合や, 保存したデータを読めない場合はエラーになります.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::SetPhaseCorrection;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet phases = geometry.phase_buffer();\n\nclient.send(SetPhaseCorrection { phases }).await?;\nclient.controller().store_phase_correction().await?;\nclient.controller().init_arrays().await?;\n\nclient.controller().restore_phase_correction().await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import SetPhaseCorrection\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        phases = geometry.phase_buffer()\n\n        await client.send(SetPhaseCorrection(phases))\n        await client.store_phase_correction()\n        await client.init_arrays()\n\n        await client.restore_phase_correction()\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nusing var phases = geometry.PhaseBuffer();\n\nawait client.SendAsync(new SetPhaseCorrection(phases));\nawait client.StorePhaseCorrectionAsync();\nawait client.InitArraysAsync();\n\nawait client.RestorePhaseCorrectionAsync();"} />

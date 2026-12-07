@@ -1,0 +1,45 @@
+---
+title: Single Unit
+description: Generate a focus with one Tixel Unit
+sidebar:
+  order: 1
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/single-unit.rs?raw";
+import pySample from "@codes/python/examples/tutorial/single-unit.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/single-unit.cs?raw";
+
+This page describes how to drive a single Tixel Unit.
+
+## Preparation
+
+Complete the [Setup](/tixel-sdk/en/getting-started/setup/) first.
+In particular, the Units cannot be discovered without the firewall settings in [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/).
+
+## Sample
+
+The following example generates a focus 150 mm directly above the center of the array with one Unit and applies a 200 Hz sine-wave AM.
+
+First, create a project and add `tixel-rs` as a dependency.
+Also add `tixel-rs-pattern` and `tixel-rs-modulation` for the focus calculation and the AM modulation.
+Since `tixel-rs` runs on the `tokio` runtime, add `tokio` as well.
+
+```sh
+cargo new --bin tixel-sample && cd tixel-sample
+cargo add tixel-rs tixel-rs-pattern tixel-rs-modulation
+cargo add tokio --features full
+```
+
+Next, edit `src/main.rs` as follows.
+
+<CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
+
+Then run it.
+
+```sh
+cargo run --release
+```
+
+Press Ctrl+C to stop the output and exit.

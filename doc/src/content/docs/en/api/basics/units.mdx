@@ -1,0 +1,17 @@
+---
+title: Units
+description: Quantities with units (Length / Angle / Freq / Velocity)
+sidebar:
+  order: 3
+srcPath: crates/tixel-rs-core/src/common/mod.rs
+---
+
+Lengths, angles, frequencies and velocities are typed quantities, built by multiplying a number by a unit (`150 * mm`, `90 * deg`, `200 * Hz`, `340 * m / s`).
+The units are in `tixel_rs::units`.
+
+| Type       | Units            | Example         | Accessors             |
+| ---------- | ---------------- | --------------- | --------------------- |
+| `Length`   | `mm`, `m`        | `150.0 * mm`    | `mm()`, `m()`         |
+| `Angle`    | `deg`, `rad`     | `90.0 * deg`    | `deg()`, `rad()`      |
+| `Freq`     | `Hz`, `kHz`      | `200 * Hz`      | `hz()`                |
+| `Velocity` | `Length / s`     | `340.0 * m / s` | `m_s()`, `mm_s()`     |

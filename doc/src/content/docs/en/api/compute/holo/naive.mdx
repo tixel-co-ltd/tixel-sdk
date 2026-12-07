@@ -1,0 +1,47 @@
+---
+title: naive
+description: Multi-focus optimization by single-step back-propagation
+sidebar:
+  order: 11
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/naive.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/naive.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/naive-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/naive-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/naive.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/naive-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/naive.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+The Naive method is an algorithm that applies back-propagation to the target sound pressure vector.
+It does not iterate and is fast, but it does not correct for interference between focal points, so a weak sound field may be generated.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter    | Type                   | Description                                       |
+| ------------ | ---------------------- | ------------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | Linear algebra backend (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | Device layout                                     |
+| `foci`       | `&[AmplitudeTarget]`   | Sequence of focal points (position and target amplitude) |
+| `wavelength` | `Length`               | Wavelength                                        |
+| `option`     | `&NaiveOption`         | Additional options (see below)                    |
+| `phases`      | `&mut [Vec<Phase>]`     | Output buffer for the phases                      |
+| `intensities` | `&mut [Vec<Intensity>]` | Output buffer for the intensities                 |
+
+## NaiveOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| Field         | Type                  | Default           |
+| ------------- | --------------------- | ----------------- |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

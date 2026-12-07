@@ -1,0 +1,24 @@
+using Tixel;
+using static Tixel.Units;
+
+// HIDE
+namespace DocSamples.ApiComputeModulationRadiationExample;
+
+internal static class Sample
+{
+    internal static void Run()
+    {
+        // HIDE_END
+        using var buffer = Modulation.ModulationBuffer();
+        Modulation.Sine(
+            150 * Hz,
+            new SineOption(),
+            SamplingConfig.Freq4k,
+            buffer
+        );
+
+        Modulation.RadiationPressure(buffer);
+        // HIDE
+    }
+}
+// HIDE_END

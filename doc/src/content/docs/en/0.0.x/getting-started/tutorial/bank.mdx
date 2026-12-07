@@ -1,0 +1,28 @@
+---
+title: Switching Banks
+description: Double buffering by writing to a Pattern bank and switching to it
+sidebar:
+  order: 6
+slug: en/0.0.x/getting-started/tutorial/bank
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+Overwriting a `Pattern` or `FociStm` / `PatternStm` that is playing can output a mix of old and new data while the write is in progress.
+
+To avoid this, `Pattern` has two banks.
+By writing to the bank that is not playing and switching playback to it after the write completes, the data can be replaced without disturbing the output.
+
+## Writing to a Specific Bank
+
+The bank to write to and play is specified with `bank` of `FociStmOption` / `PatternStmOption`, or with `Pattern::with_bank`.
+When the bank is omitted, `PatternBank::B0` is used.
+
+In the example below, a circular trajectory with a radius of 20 mm is first written to `B0` and played, and the next trajectory with a radius of 40 mm is written to `B1`, which is not playing.
+The output of `B0` is not disturbed while `B1` is being written, and playback switches to `B1` once the write completes.
+
+<CodeTabs rust={"let small = circle(20.0);\ncontroller\n    .send(FociStm::new(\n        config,\n        &small,\n        FociStmOption {\n            bank: PatternBank::B0,\n            ..Default::default()\n        },\n    ))\n    .await?;\n\nlet large = circle(40.0);\ncontroller\n    .send(FociStm::new(\n        config,\n        &large,\n        FociStmOption {\n            bank: PatternBank::B1,\n            ..Default::default()\n        },\n    ))\n    .await?;"} python={"small = circle(20.0)\nawait client.send(FociStm(config, small, FociStmOption(bank=PatternBank.B0)))\n\nlarge = circle(40.0)\nawait client.send(FociStm(config, large, FociStmOption(bank=PatternBank.B1)))"} csharp={"var small = Circle(20.0f, 20);\nawait client.SendAsync(new FociStm(config, small, new FociStmOption { Bank = PatternBank.B0 }));\n\nvar large = Circle(40.0f, 20);\nawait client.SendAsync(new FociStm(config, large, new FociStmOption { Bank = PatternBank.B1 }));"} />
+
+`Modulation` has banks as well, and the bank to write to (`ModulationBank`) can be specified with `Modulation::with_bank`.
+
+To control when the switch happens and how many times the new bank is played, see [Loop and Transition](/tixel-sdk/en/0.0.x/getting-started/tutorial/loop/).

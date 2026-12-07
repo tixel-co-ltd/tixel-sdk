@@ -1,0 +1,36 @@
+---
+title: ConfigModulation
+description: Configuring a Modulation bank
+sidebar:
+  order: 16
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/mod-bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/mod-bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/mod-bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/mod-bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ConfigModulation` is a low-level command that sets the playback parameters of a Modulation bank.
+The settings are only written; to activate them, send [ActivateModulationBank](/tixel-sdk/en/api/command/lowlevel/activate-modulation-bank/).
+
+## API
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| Field           | Type             | Description                                       |
+| --------------- | ---------------- | ------------------------------------------------- |
+| `bank`          | `ModulationBank` | Target bank                                       |
+| `config`        | `SamplingConfig` | Playback sampling frequency                       |
+| `size`          | `usize`          | Number of samples (1 to 4096)                     |
+| `loop_behavior` | `LoopBehavior`   | Number of playback loops (`Infinite` / `Finite`)  |
+
+With `loop_behavior` set to `Finite(n)`, the last sample keeps being output after `n` loops.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

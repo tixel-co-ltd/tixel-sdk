@@ -1,0 +1,71 @@
+---
+title: sine
+description: Modulation that generates a sine-wave amplitude modulation
+sidebar:
+  order: 21
+srcPath: crates/tixel-rs-modulation/src/sine.rs
+slug: en/0.0.x/api/compute/modulation/sine
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import CodeTabs from "@components/CodeTabs.astro";
+import ModulationPlot from "@components/ModulationPlot.astro";
+
+`sine` generates a sine-wave amplitude modulation.
+
+<ModulationPlot fixed="freq = 200 Hz (clamp = true)" />
+
+## API
+
+<CodeTabs rust={"sine(freq, &option, config, &mut dst)?;"} python={"sine(freq, option, config, dst)"} csharp={"Modulation.Sine(freq, option, config, dst);"} />
+
+| Parameter | Type             | Description                                                                                       |
+| --------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `freq`    | `Freq`           | modulation frequency                                                                              |
+| `option`  | `&SineOption`    | additional options (see below)                                                                    |
+| `config`  | `SamplingConfig` | sampling configuration (see [Modulation](/tixel-sdk/en/0.0.x/api/compute/modulation/#samplingconfig)) |
+| `dst`     | `&mut Vec<u8>`   | output buffer                                                                                     |
+
+The value of each sample <Math tex="i" /> is given by the following equation, for amplitude <Math tex="A" /> (`amplitude`), offset <Math tex="b" /> (`offset`), phase <Math tex="\theta" /> (`phase`), and sampling frequency <Math tex="f_s" />.
+
+<MathBlock tex="m_i = \left\lfloor \frac{A}{2}\sin\!\left(2\pi f \frac{i}{f_s} + \theta\right) + b \right\rfloor" />
+
+`freq` is specified as a `Freq` (`150 * Hz` or `150.0 * Hz`).
+`150 * Hz` and `150.0 * Hz` represent the same frequency.
+
+## SineOption
+
+<CodeTabs rust={"SineOption {\n    amplitude,\n    offset,\n    phase,\n    clamp,\n}"} python={"SineOption(\n    amplitude=amplitude,\n    offset=offset,\n    phase=phase,\n    clamp=clamp,\n)"} csharp={"new SineOption\n{\n    Amplitude = amplitude,\n    Offset = offset,\n    Phase = phase,\n    Clamp = clamp,\n}"} />
+
+| Field       | Type    | Default       | Description                                      |
+| ----------- | ------- | ------------- | ------------------------------------------------ |
+| `amplitude` | `u8`    | `0xFF`        | amplitude of the sine wave                       |
+| `offset`    | `u8`    | `0x80`        | DC offset                                        |
+| `phase`     | `Angle` | `Angle::ZERO` | phase                                            |
+| `clamp`     | `bool`  | `false`       | whether to clamp out-of-range values to \[0, 255] |
+
+If the combination of `amplitude` and `offset` causes the waveform to fall outside the \[0, 255] range, `ModulationError::ValueOutOfRange` is returned when `clamp` is `false`.
+Choose values that stay within range, or set `clamp` to `true`.
+
+## Constraints
+
+`freq` must satisfy all of the following conditions; otherwise an error is returned.
+
+| Condition                                                                                         | Error                       |
+| ------------------------------------------------------------------------------------------------- | --------------------------- |
+| not zero                                                                                          | `FrequencyZero`             |
+| positive (not negative or NaN)                                                                    | `FrequencyNotPositive`      |
+| below the Nyquist frequency <Math tex="f_s / 2" />                                                | `FrequencyAboveNyquist`     |
+| <Math tex="f N / f_s" /> is an integer for some <Math tex="N" /> not greater than 4096            | `FrequencyNotRepresentable` |
+
+The last condition means that an integer number of periods fits exactly into <Math tex="N" /> samples.
+The output length is the smallest such <Math tex="N" />.
+For example, 150 Hz at <Math tex="f_s = 4\,\mathrm{kHz}" /> fits 3 periods into 80 samples.
+
+`samples_per_period(config.divide(), freq)` tells whether a single period is an exact integer number of samples.
+If it is, it returns that number of samples as `Some`.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::units::{Hz, rad};\nuse tixel_rs::value::SamplingConfig;\nuse tixel_rs_modulation::{SineOption, modulation_buffer, sine};\n\nlet mut dst = modulation_buffer();\n\nsine(\n    150 * Hz,\n    &SineOption {\n        amplitude: 0xFF,\n        offset: 0x80,\n        phase: 0.0 * rad,\n        clamp: false,\n    },\n    SamplingConfig::FREQ_4K,\n    &mut dst,\n)?;"} python={"from tixel.units import Hz, rad\nfrom tixel.value import SamplingConfig\nfrom tixel_modulation import SineOption, modulation_buffer, sine\n\ndst = modulation_buffer()\n\nsine(\n    150 * Hz,\n    SineOption(\n        amplitude=0xFF,\n        offset=0x80,\n        phase=0.0 * rad,\n        clamp=False,\n    ),\n    SamplingConfig.FREQ_4K,\n    dst,\n)"} csharp={"using Tixel;\nusing static Tixel.Units;\n\nusing var dst = Modulation.ModulationBuffer();\n\nModulation.Sine(\n    150 * Hz,\n    new SineOption\n    {\n        Amplitude = 0xFF,\n        Offset = 0x80,\n        Phase = 0.0f * rad,\n        Clamp = false,\n    },\n    SamplingConfig.Freq4k,\n    dst\n);"} />

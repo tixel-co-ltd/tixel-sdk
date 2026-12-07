@@ -1,0 +1,54 @@
+---
+title: Console
+description: How to get tixel-console and the tools bundled with it
+sidebar:
+  order: 9
+slug: en/0.0.x/guide/console
+---
+
+`tixel-console` is a GUI tool that launches the simulator and updates the firmware.
+
+## Getting it
+
+It is distributed on GitHub Releases (`console-v*`).
+Open the newest `console-v*` entry on the [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) and run the install command shown there.
+It is installed into `~/.tixel/bin`.
+
+If you do not use the installer, you can download the archive from the same release, extract it, and run `tixel-console`.
+
+A console installed with the installer checks for a newer release on startup and can update itself from the About tab or the banner at the top of the window.
+
+### macOS
+
+On macOS, the console does not start as is and shows a message that the developer cannot be verified.
+Run the following after installation to start it.
+
+```console
+xattr -d com.apple.quarantine ~/.tixel/bin/tixel-console
+```
+
+If you use the extracted archive, run it on the whole extracted directory.
+
+```console
+xattr -dr com.apple.quarantine <extracted directory>
+```
+
+## Bundled commands
+
+The console also bundles commands that can be run directly without the GUI.
+
+| Command                  | Purpose                                                       |
+| ------------------------ | ------------------------------------------------------------- |
+| `tixel-console`          | The GUI                                                       |
+| `tixel-simulator`        | [Simulator](/tixel-sdk/en/0.0.x/guide/simulator/)                   |
+| `tixel-firmware-updater` | Firmware update                                               |
+
+## Tabs
+
+On startup, tabs are shown at the top.
+
+| Tab       | Content                                                                                           |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| Simulator | Starts the [simulator](/tixel-sdk/en/0.0.x/guide/simulator/)                                            |
+| Firmware  | [Firmware update](/tixel-sdk/en/0.0.x/getting-started/setup/firmware/). Shows the current versions and asks for confirmation before updating |
+| About     | Version of the console and its update                                                             |

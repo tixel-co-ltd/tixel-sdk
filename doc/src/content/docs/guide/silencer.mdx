@@ -1,0 +1,73 @@
+---
+title: Silencer
+description: 位相・強度の急変を補間して可聴ノイズを抑える Silencer の仕組み
+sidebar:
+  order: 2
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import SilencerPlot from "@components/SilencerPlot.astro";
+
+焦点を高速に動かしたり, 強度を急に変えたりすると, 可聴音ノイズが発生します.
+Silencer は位相・強度の変化を線形補間して, このノイズを抑えます.
+原理は鈴木らの論文[^suzuki2020]を参照してください.
+
+Silencer の設定は [`SetSilencer`](/tixel-sdk/api/command/silencer/) で行います.
+
+## 位相の補間
+
+Silencer は位相 <Math tex="P" /> の変化を線形補間します.
+
+位相 1 周期分の値を <Math tex="T" /> とします.
+即ち <Math tex="P=0" /> が <Math tex="0\,\mathrm{rad}" />, <Math tex="P=T" /> が <Math tex="2\pi\,\mathrm{rad}" /> に対応します (Tixel の位相は 8 bit なので <Math tex="T=256" />).
+現在の位相 <Math tex="P" /> と目標値 <Math tex="P_r" /> に対し, Silencer は以下のように <Math tex="P" /> を更新します.
+
+<MathBlock tex="P \leftarrow \begin{cases} P + \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{if } |P_r - P| \le T/2 \\ P - \mathrm{sign}(P_r - P) \min (|P_r - P|, \Delta) & \text{(otherwise)} \end{cases}" />
+
+ここで <Math tex="\Delta" /> は 1 ステップあたりの更新量であり, 更新は超音波周期 (25 µs) ごとに行われます.
+下図は <Math tex="t_s" /> で目標値が変化したときの位相変化です (見やすさのため <Math tex="T=12" /> としている).
+<Math tex="\Delta" /> を小さくするほど変化はなだらかになり, 騒音は強く抑制されます.
+
+<SilencerPlot mode="phase" period={12} p0={2} target={6} delta={1} />
+
+目標までの距離が <Math tex="T/2" /> を超える場合は, 逆回りのほうが近いためそちらへ補間します.
+例えば <Math tex="T=12" /> の場合, <Math tex="P=2" /> から <Math tex="P_r=10" /> へ変化させるなら, <Math tex="P=10" /> より <Math tex="P=-2" /> のほうが近いです.
+
+## 強度の補間
+
+強度 <Math tex="D" /> も同様に補間します.
+現在の <Math tex="D" /> と目標値 <Math tex="D_r" /> に対し, 以下のように更新します.
+
+<MathBlock tex="D \leftarrow D + \mathrm{sign}(D_r - D) \min (|D_r - D|, \Delta)" />
+
+<SilencerPlot mode="intensity" p0={40} target={200} delta={16} />
+
+強度の目標値は, Pattern の強度に出力マスクと Modulation を掛けた後の値です ([コンセプト](/tixel-sdk/guide/concept/#駆動信号の生成) 参照).
+変調による強度の変化も補間されます.
+同様に, 位相の目標値は位相補正を加えた後の値です.
+
+## 設定モード
+
+補間方式は 2 つのモードがあります.
+
+- `FixedCompletionTime`: 位相 / 強度の変化が一定時間で完了するように, 完了時間を指定します.
+    - 完了時間は超音波周期 (25 µs) の整数倍である必要があります.
+    - 目標値が変わるたびに, その時点の値から目標値までの距離をもとに <Math tex="\Delta" /> を計算し直します.
+- `FixedUpdateRate`: 上述の <Math tex="\Delta" /> を直接指定し, 全振動子で位相 / 強度の変化速度を一定にします.
+
+デフォルトは `FixedCompletionTime` であり, 強度 250 µs, 位相 1 ms の完了時間に設定されています.
+Silencer の無効化 (`SetSilencer::disable()`) は, 位相 / 強度変化が超音波周期 (25 µs) の 1 ステップで完了することと等価です.
+
+`FixedCompletionTime` では, 既定 (strict mode) で補間完了時間がサンプリング周期より長い設定はエラーになります.
+対処方法は [チュートリアル/静音化](/tixel-sdk/getting-started/tutorial/silencer/) を参照してください.
+
+## Silencer の例外
+
+Silencer の設定にかかわらず, 以下の場合は補間が行われません.
+
+- Pattern (STM) のサンプリング周波数が 4 kHz を超える場合 (`SamplingConfig` の分周比が 10 未満).
+  このとき位相・強度とも補間せず, 目標値をそのまま出力します. Modulation による強度の変化も補間されません.
+
+
+[^suzuki2020]: Suzuki, Shun, et al. "Reducing amplitude fluctuation by gradual phase shift in midair ultrasound haptics." IEEE transactions on haptics 13.1 (2020): 87-93.

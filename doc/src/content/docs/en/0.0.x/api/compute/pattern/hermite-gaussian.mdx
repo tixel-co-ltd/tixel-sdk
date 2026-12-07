@@ -1,0 +1,43 @@
+---
+title: hermite_gaussian
+description: Pattern that creates a Hermite-Gaussian beam
+sidebar:
+  order: 6
+srcPath: crates/tixel-rs-pattern/src/hermite_gaussian.rs
+slug: en/0.0.x/api/compute/pattern/hermite-gaussian
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import PatternField from "@components/PatternField.astro";
+
+`hermite_gaussian_phase` generates a Hermite-Gaussian (HG) beam <Math tex="\mathrm{HG}_{mn}" />.
+
+<PatternField kind="hermite-gaussian" />
+
+As with [laguerre_gaussian](/tixel-sdk/en/0.0.x/api/compute/pattern/laguerre-gaussian/), the intensity is written with `hermite_gaussian_intensity`.
+`hermite_gaussian_intensity` normalizes the intensities so that the largest one among all transducers becomes `Intensity::MAX`.
+
+## API
+
+<CodeTabs rust={"let option = HermiteGaussianOption {\n    m: 1,\n    n: 0,\n    waist: 10.0 * mm,\n};\nhermite_gaussian_phase(\n    &geometry,\n    target,\n    axis,\n    x_dir,\n    option,\n    wavelength,\n    &mut phases,\n);\nhermite_gaussian_intensity(\n    &geometry,\n    target,\n    axis,\n    x_dir,\n    option,\n    wavelength,\n    &mut intensities,\n);"} python={"option = HermiteGaussianOption(m=1, n=0, waist=10.0 * mm)\nhermite_gaussian_phase(geometry, target, axis, x_dir, option, wl, phases)\nhermite_gaussian_intensity(geometry, target, axis, x_dir, option, wl, intensities)"} csharp={"var option = new HermiteGaussianOption(m: 1, n: 0, waist: 10.0f * mm);\nPattern.HermiteGaussianPhase(geometry, target, axis, xDir, option, wavelength, phases);\nPattern.HermiteGaussianIntensity(geometry, target, axis, xDir, option, wavelength, intensities);"} />
+
+| Parameter    | Type                    | Description                                                                  |
+| ------------ | ----------------------- | ---------------------------------------------------------------------------- |
+| `geometry`   | `&Geometry`             | Device layout                                                                |
+| `target`     | `Point3<f32>`           | Center of the beam waist \[mm]                                                |
+| `axis`       | `UnitVector3<f32>`      | Propagation direction (unit vector)                                          |
+| `x_dir`      | `UnitVector3<f32>`      | Direction along which the `m` nodes line up                                  |
+| `option`     | `HermiteGaussianOption` | Mode and waist                                                               |
+| `wavelength` | `Length`                | Wavelength                                                                   |
+| `dst`        | `&mut [Vec<Phase>]` / `&mut [Vec<Intensity>]` | Output buffer (`*_phase` writes the phases, `*_intensity` the intensities) |
+
+| Field   | Type     | Description                                                              |
+| ------- | -------- | ------------------------------------------------------------------------ |
+| `m`     | `u32`    | Mode index along `x_dir`                                                 |
+| `n`     | `u32`    | Mode index along the orthogonal direction                                |
+| `waist` | `Length` | Beam waist radius <Math tex="w_0" /> (positive and finite; panics otherwise) |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::geometry::{Geometry, Tixel, Vector3, offset};\nuse tixel_rs::units::{m, mm, s};\nuse tixel_rs_pattern::{\n    HermiteGaussianOption, hermite_gaussian_intensity, hermite_gaussian_phase, wavelength,\n};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\n\nlet mut phases = geometry.phase_buffer();\nlet mut intensities = geometry.intensity_buffer();\n\nlet target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\nlet option = HermiteGaussianOption {\n    m: 1,\n    n: 1,\n    waist: 10.0 * mm,\n};\nlet wavelength = wavelength(340.0 * m / s);\nhermite_gaussian_phase(\n    &geometry,\n    target,\n    Vector3::z_axis(),\n    Vector3::x_axis(),\n    option,\n    wavelength,\n    &mut phases,\n);\nhermite_gaussian_intensity(\n    &geometry,\n    target,\n    Vector3::z_axis(),\n    Vector3::x_axis(),\n    option,\n    wavelength,\n    &mut intensities,\n);"} python={"from tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import m, mm, s\nfrom tixel_pattern import (\n    HermiteGaussianOption,\n    hermite_gaussian_intensity,\n    hermite_gaussian_phase,\n    wavelength,\n)\n\ngeometry = Geometry([Tixel()])\n\nphases = geometry.phase_buffer()\nintensities = geometry.intensity_buffer()\n\ntarget = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\noption = HermiteGaussianOption(m=1, n=1, waist=10.0 * mm)\nwl = wavelength(340.0 * m / s)\nhermite_gaussian_phase(\n    geometry,\n    target,\n    [0.0, 0.0, 1.0],\n    [1.0, 0.0, 0.0],\n    option,\n    wl,\n    phases,\n)\nhermite_gaussian_intensity(\n    geometry,\n    target,\n    [0.0, 0.0, 1.0],\n    [1.0, 0.0, 0.0],\n    option,\n    wl,\n    intensities,\n)"} csharp={"using System.Numerics;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\n\nvar target = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar option = new HermiteGaussianOption(m: 1, n: 1, waist: 10.0f * mm);\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nPattern.HermiteGaussianPhase(\n    geometry,\n    target,\n    Vector3.UnitZ,\n    Vector3.UnitX,\n    option,\n    wavelength,\n    phases\n);\nPattern.HermiteGaussianIntensity(\n    geometry,\n    target,\n    Vector3.UnitZ,\n    Vector3.UnitX,\n    option,\n    wavelength,\n    intensities\n);"} />

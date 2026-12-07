@@ -1,0 +1,25 @@
+mod constant;
+mod error;
+mod fourier;
+mod quantize;
+mod radiation_pressure;
+mod sampling;
+mod sine;
+mod smooth;
+mod square;
+
+use tixel_rs_core::params::MOD_BUFFER_SAMPLES;
+
+#[must_use]
+pub fn modulation_buffer() -> Vec<u8> {
+    Vec::with_capacity(MOD_BUFFER_SAMPLES)
+}
+
+pub use constant::constant;
+pub use error::ModulationError;
+pub use fourier::{FourierOption, SineComponent, fourier};
+pub use radiation_pressure::radiation_pressure;
+pub use sampling::samples_per_period;
+pub use sine::{SineOption, sine};
+pub use smooth::{QUIET_CUTOFF, QUIET_SAMPLING, low_pass, quiet};
+pub use square::{SquareOption, square};

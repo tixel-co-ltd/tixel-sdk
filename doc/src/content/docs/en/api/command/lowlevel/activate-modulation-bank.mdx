@@ -1,0 +1,47 @@
+---
+title: ActivateModulationBank
+description: Switching the Modulation bank
+sidebar:
+  order: 17
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/mod-bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/mod-bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/mod-bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/mod-bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/mod-bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ActivateModulationBank` is a low-level command that switches the Modulation bank being played.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "change")} python={excerpt(pySample, "change")} csharp={excerpt(csSample, "change")} />
+
+| Field             | Type             | Description        |
+| ----------------- | ---------------- | ------------------ |
+| `bank`            | `ModulationBank` | Bank to switch to  |
+| `transition_mode` | `TransitionMode` | Behavior of the switch |
+
+## When the switch happens
+
+When a Modulation switch happens is decided by the settings of the new bank, not by the transition mode.
+
+| New bank          | When the switch happens |
+| ----------------- | ----------------------- |
+| Infinite loop     | Immediately             |
+| Finite loop       | Waits until the sample index of the new bank becomes 0. The old bank keeps playing in the meantime |
+
+`Immediate` and `SyncIdx` do not affect this rule.
+
+`Ext` only takes effect when the new bank loops infinitely.
+After the switch, it switches to the other bank every time the sample index of the bank being played returns to 0.
+While alternating, the `loop_behavior` of each bank is ignored.
+To stop alternating, switch again with a transition mode other than `Ext`.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,18 @@
+---
+title: 単位
+description: 単位付きの量 (Length / Angle / Freq / Velocity)
+sidebar:
+  order: 3
+srcPath: crates/tixel-rs-core/src/common/mod.rs
+slug: 0.0.x/api/basics/units
+---
+
+長さ・角度・周波数・速度は単位付きの型で表し, 数値に単位を掛けて作ります (`150 * mm`, `90 * deg`, `200 * Hz`, `340 * m / s`).
+単位は `tixel_rs::units` から使います.
+
+| 型         | 単位             | 例              | 値の取り出し          |
+| ---------- | ---------------- | --------------- | --------------------- |
+| `Length`   | `mm`, `m`        | `150.0 * mm`    | `mm()`, `m()`         |
+| `Angle`    | `deg`, `rad`     | `90.0 * deg`    | `deg()`, `rad()`      |
+| `Freq`     | `Hz`, `kHz`      | `200 * Hz`      | `hz()`                |
+| `Velocity` | `Length / s`     | `340.0 * m / s` | `m_s()`, `mm_s()`     |

@@ -1,0 +1,14 @@
+[package]
+name = "tixel-ffi-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Internal cross-cdylib C ABI contracts shared by tixel FFI crates."
+
+[dependencies]
+tixel-rs-core.workspace = true
+
+[lints]
+workspace = true

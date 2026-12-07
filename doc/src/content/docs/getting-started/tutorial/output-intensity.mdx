@@ -1,0 +1,28 @@
+---
+title: 出力音圧の制御
+description: Intensity と Modulation で出力音圧を制御する
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/output-intensity.rs?raw";
+import pySample from "@codes/python/examples/tutorial/output-intensity.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/output-intensity.cs?raw";
+
+出力強度は, 各振動子の 8 bit の `Intensity` で制御します.
+`Intensity` は, 位相とは別の振幅バッファで `Pattern` に渡します.
+例えば, 以下のコードでは, この強度を最大値の約半分に設定しています.
+
+<CodeTabs rust={excerpt(sample, "pattern_intensity")} python={excerpt(pySample, "pattern_intensity")} csharp={excerpt(csSample, "pattern_intensity")} />
+
+デフォルトでは, 出力音圧は `Intensity` におおよそ比例します.
+厳密な比例は保証されないが, 出力音圧は `Intensity` に対して単調増加します.
+
+`Intensity` と出力音圧の関係は [`SetPulseWidthTable`](/tixel-sdk/api/command/set-pulse-width-table/) で変更できます.
+
+## Modulation による調整
+
+実際の強度は, `Pattern` 等で指定した `Intensity` に `Modulation` の値 (8 bit) を掛けて 255 で割った値になります.
+

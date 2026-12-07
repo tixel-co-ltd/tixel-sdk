@@ -1,0 +1,39 @@
+[package]
+name = "tixel-rs"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+description = "Client library for the Tixel distributed ultrasound phased array."
+readme = "README.md"
+
+[features]
+default = ["std"]
+std = [
+    "tixel-rs-core/std",
+    "thiserror/std",
+    "dep:if-addrs",
+    "dep:socket2",
+    "dep:tokio",
+    "tracing/std",
+]
+
+[dependencies]
+tixel-rs-core = { workspace = true, default-features = false }
+tixel-protocol = { workspace = true, features = ["impl-debug"] }
+
+bytes = { workspace = true }
+zerocopy = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true, optional = true, features = ["net", "rt", "time"] }
+
+if-addrs = { version = "0.15.0", default-features = false, features = ["link-local"], optional = true }
+socket2 = { version = "0.6.5", default-features = false, features = ["all"], optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
+
+[lints]

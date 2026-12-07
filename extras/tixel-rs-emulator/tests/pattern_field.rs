@@ -1,0 +1,242 @@
+use tixel_rs::commands::{FixedCompletionTime, Modulation, Pattern, SetSilencer};
+use tixel_rs::common::ULTRASOUND_PERIOD;
+use tixel_rs::geometry::{Geometry, Point3, Tixel, UnitVector3, Vector3};
+use tixel_rs::units::{m, mm, s};
+use tixel_rs::value::{Intensity, Phase, SamplingConfig};
+use tixel_rs_emulator::{AxisOrder, Emulator, Grid, RawColumn, Record, RmsRecordOption};
+use tixel_rs_pattern::{
+    HermiteGaussianOption, LaguerreGaussianOption, focus, hermite_gaussian_intensity,
+    hermite_gaussian_phase, laguerre_gaussian_intensity, laguerre_gaussian_phase, wavelength,
+};
+
+const HALF_SPAN: f32 = 10.0;
+const GRID: usize = 41;
+const CENTER: usize = GRID / 2;
+
+fn geometry() -> Geometry {
+    Geometry::new(vec![Tixel::default()])
+}
+
+async fn record(
+    geometry: Geometry,
+    phases: &[Vec<Phase>],
+    intensities: &[Vec<Intensity>],
+) -> Record {
+    let emulator = Emulator::new(geometry);
+    let modulation = vec![0xFF, 0xFF];
+    emulator
+        .record(async |r| {
+            r.send(SetSilencer::new(FixedCompletionTime {
+                intensity: ULTRASOUND_PERIOD,
+                phase: ULTRASOUND_PERIOD,
+                strict_mode: false,
+            }))
+            .await?;
+            r.send(Modulation::new(SamplingConfig::FREQ_4K, &modulation))
+                .await?;
+            r.send(Pattern::new(phases, intensities)).await?;
+            r.tick(4 * ULTRASOUND_PERIOD)?;
+            Ok(())
+        })
+        .await
+        .unwrap()
+}
+
+fn rms_grid(record: &Record, target: Point3<f32>) -> Vec<f32> {
+    let range = Grid {
+        x: (target.x - HALF_SPAN)..=(target.x + HALF_SPAN),
+        y: (target.y - HALF_SPAN)..=(target.y + HALF_SPAN),
+        z: target.z..=target.z,
+        resolution: 0.5,
+        order: AxisOrder::XYZ,
+    };
+    let mut rms = record
+        .sound_field(range, RmsRecordOption::default())
+        .unwrap();
+    rms.skip(3 * ULTRASOUND_PERIOD).unwrap();
+    let frame = rms.next(ULTRASOUND_PERIOD).unwrap();
+    assert_eq!(frame.rows, GRID * GRID);
+    match &frame.columns[0].1 {
+        RawColumn::F32(v) => v.clone(),
+        RawColumn::U8(_) | RawColumn::U16(_) => panic!("rms column must be f32"),
+    }
+}
+
+fn at(grid: &[f32], ix: usize, iy: usize) -> f32 {
+    grid[iy * GRID + ix]
+}
+
+fn max_of(grid: &[f32]) -> f32 {
+    grid.iter().copied().fold(f32::MIN, f32::max)
+}
+
+fn argmax(grid: &[f32]) -> (usize, usize) {
+    let i = grid
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap()
+        .0;
+    (i % GRID, i / GRID)
+}
+
+type Setup<'a> = dyn FnOnce(&Geometry, Point3<f32>, &mut [Vec<Phase>], &mut [Vec<Intensity>]) + 'a;
+
+async fn setup(f: Box<Setup<'_>>) -> Vec<f32> {
+    let geometry = geometry();
+    let target = geometry.center() + Vector3::new(0.0, 0.0, 150.0);
+    let mut phases = geometry.phase_buffer();
+    let mut intensities = geometry.intensity_buffer();
+    f(&geometry, target, &mut phases, &mut intensities);
+    let record = record(geometry, &phases, &intensities).await;
+    rms_grid(&record, target)
+}
+
+#[tokio::test]
+async fn focus_peaks_on_axis() {
+    let grid = setup(Box::new(|geometry, target, phases, _| {
+        focus(geometry, target, wavelength(340.0 * m / s), phases);
+    }))
+    .await;
+
+    assert_eq!(argmax(&grid), (CENTER, CENTER));
+    assert!(at(&grid, CENTER, CENTER) > 0.9 * max_of(&grid));
+}
+
+async fn laguerre_gaussian_grid(p: u32, l: i32) -> Vec<f32> {
+    setup(Box::new(move |geometry, target, phases, intensities| {
+        let option = LaguerreGaussianOption {
+            p,
+            l,
+            waist: 10.0 * mm,
+        };
+        let lambda = wavelength(340.0 * m / s);
+        laguerre_gaussian_phase(geometry, target, Vector3::z_axis(), option, lambda, phases);
+        laguerre_gaussian_intensity(
+            geometry,
+            target,
+            Vector3::z_axis(),
+            option,
+            lambda,
+            intensities,
+        );
+    }))
+    .await
+}
+
+#[tokio::test]
+async fn laguerre_gaussian_fundamental_is_a_focus() {
+    let grid = laguerre_gaussian_grid(0, 0).await;
+
+    assert_eq!(argmax(&grid), (CENTER, CENTER));
+}
+
+#[tokio::test]
+async fn laguerre_gaussian_vortex_mode_is_a_ring_with_a_null_on_axis() {
+    let grid = laguerre_gaussian_grid(0, 1).await;
+
+    let peak = max_of(&grid);
+    let on_axis = at(&grid, CENTER, CENTER);
+    assert!(
+        on_axis < 0.1 * peak,
+        "on-axis {on_axis} must be a null against the ring peak {peak}"
+    );
+
+    let (px, py) = argmax(&grid);
+    let step = px.abs_diff(CENTER).max(py.abs_diff(CENTER));
+    assert!(
+        step >= 3,
+        "the ring peak must sit off the axis, got it {step} cells from the center"
+    );
+    let ring = [
+        at(&grid, CENTER + step, CENTER),
+        at(&grid, CENTER - step, CENTER),
+        at(&grid, CENTER, CENTER + step),
+        at(&grid, CENTER, CENTER - step),
+    ];
+    let ring_min = ring.iter().copied().fold(f32::MAX, f32::min);
+    let ring_max = ring.iter().copied().fold(f32::MIN, f32::max);
+    assert!(
+        ring_min > 0.7 * ring_max,
+        "the ring must be axisymmetric, got {ring:?}"
+    );
+}
+
+#[tokio::test]
+async fn laguerre_gaussian_radial_mode_has_a_dark_ring_around_the_peak() {
+    let grid = laguerre_gaussian_grid(1, 0).await;
+
+    let center = at(&grid, CENTER, CENTER);
+    assert_eq!(argmax(&grid), (CENTER, CENTER));
+    let row: Vec<f32> = (CENTER..GRID).map(|ix| at(&grid, ix, CENTER)).collect();
+    let dark = row
+        .iter()
+        .enumerate()
+        .min_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap();
+    let bright_outside = row[dark.0..].iter().copied().fold(f32::MIN, f32::max);
+    assert!(
+        *dark.1 < 0.3 * center && bright_outside > 2.0 * dark.1,
+        "expected a dark ring between the core and an outer ring, got {row:?}"
+    );
+}
+
+async fn hermite_gaussian_grid(x_dir: UnitVector3<f32>) -> Vec<f32> {
+    setup(Box::new(move |geometry, target, phases, intensities| {
+        let option = HermiteGaussianOption {
+            m: 1,
+            n: 0,
+            waist: 10.0 * mm,
+        };
+        let lambda = wavelength(340.0 * m / s);
+        let axis = Vector3::z_axis();
+        hermite_gaussian_phase(geometry, target, axis, x_dir, option, lambda, phases);
+        hermite_gaussian_intensity(geometry, target, axis, x_dir, option, lambda, intensities);
+    }))
+    .await
+}
+
+#[tokio::test]
+async fn hermite_gaussian_first_order_has_two_lobes_across_the_node_plane() {
+    let grid = hermite_gaussian_grid(Vector3::x_axis()).await;
+
+    let peak = max_of(&grid);
+    let on_axis = at(&grid, CENTER, CENTER);
+    assert!(
+        on_axis < 0.1 * peak,
+        "the node plane must be dark, got {on_axis} against {peak}"
+    );
+    let row: Vec<f32> = (0..GRID).map(|ix| at(&grid, ix, CENTER)).collect();
+    let left = row[..CENTER].iter().copied().fold(f32::MIN, f32::max);
+    let right = row[CENTER + 1..].iter().copied().fold(f32::MIN, f32::max);
+    assert!(
+        left.min(right) > 0.8 * left.max(right) && left.min(right) > 0.9 * peak,
+        "the two lobes must sit along x, got left {left} right {right} peak {peak}"
+    );
+    let column: Vec<f32> = (0..GRID).map(|iy| at(&grid, CENTER, iy)).collect();
+    let along_node = column.iter().copied().fold(f32::MIN, f32::max);
+    assert!(
+        along_node < 0.5 * peak,
+        "the node plane must stay dark, got {along_node} against {peak}"
+    );
+}
+
+#[tokio::test]
+async fn hermite_gaussian_x_dir_rotates_the_lobes() {
+    let grid = hermite_gaussian_grid(Vector3::y_axis()).await;
+
+    let peak = max_of(&grid);
+    let row: Vec<f32> = (0..GRID).map(|ix| at(&grid, ix, CENTER)).collect();
+    let column: Vec<f32> = (0..GRID).map(|iy| at(&grid, CENTER, iy)).collect();
+    let along_node = row.iter().copied().fold(f32::MIN, f32::max);
+    let across_node = column.iter().copied().fold(f32::MIN, f32::max);
+    assert!(
+        across_node > 0.9 * peak && along_node < 0.5 * peak,
+        "with x_dir = y the lobes must sit along y, got across {across_node} along {along_node}"
+    );
+}
+
+#[test]
+fn wavelength_is_8_5_mm_at_340_m_per_s() {
+    assert!((wavelength(340.0 * m / s).mm() - 8.5).abs() < 1e-4);
+}

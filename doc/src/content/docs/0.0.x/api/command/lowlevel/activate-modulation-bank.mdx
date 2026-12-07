@@ -1,0 +1,41 @@
+---
+title: ActivateModulationBank
+description: Modulation バンクの切り替え
+sidebar:
+  order: 17
+srcPath: crates/tixel-rs/src/commands/operation/modulation.rs
+slug: 0.0.x/api/command/lowlevel/activate-modulation-bank
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`ActivateModulationBank` は, 再生対象の Modulation バンクを切り替える低レベルコマンドです.
+
+## API
+
+<CodeTabs rust={"ActivateModulationBank {\n    bank,\n    transition_mode,\n};"} python={"ActivateModulationBank(\n    bank=bank,\n    transition_mode=transition_mode,\n)"} csharp={"new ActivateModulationBank(\n    bank: bank,\n    transitionMode: transitionMode\n);"} />
+
+| フィールド        | 型               | 説明             |
+| ----------------- | ---------------- | ---------------- |
+| `bank`            | `ModulationBank` | 切り替え先バンク |
+| `transition_mode` | `TransitionMode` | 切り替え時の挙動 |
+
+## 切り替えのタイミング
+
+Modulation の切り替えのタイミングは, 遷移モードではなく切り替え先のバンクの設定で決まります.
+
+| 切り替え先のバンク | 切り替えのタイミング |
+| ------------------ | -------------------- |
+| 無限ループ         | 即時                 |
+| 有限ループ         | 切り替え先のサンプル番号が 0 になる時まで待つ. 待つ間は元のバンクを再生し続ける |
+
+`Immediate` と `SyncIdx` はこの規則に影響しません.
+
+`Ext` は切り替え先が無限ループのときだけ効きます.
+切り替えた後, 再生中のバンクのサンプル番号が 0 に戻るたびにもう一方のバンクへ切り替えます.
+交互に再生している間は各バンクの `loop_behavior` は無視されます.
+交互の再生を止めるには, `Ext` 以外の遷移モードで切り替え直します.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::{ActivateModulationBank, ConfigModulation, WriteModulationBuffer};\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::Hz;\nuse tixel_rs::value::{LoopBehavior, ModulationBank, SamplingConfig, TransitionMode};\nuse tixel_rs_modulation::{SineOption, modulation_buffer, sine};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet mut data = modulation_buffer();\nsine(\n    150 * Hz,\n    &SineOption::default(),\n    SamplingConfig::FREQ_4K,\n    &mut data,\n)?;\n\nlet bank = ModulationBank::B1;\n\nclient\n    .send(WriteModulationBuffer {\n        bank,\n        offset: 0,\n        data: &data,\n    })\n    .await?;\nclient\n    .send(ConfigModulation {\n        bank,\n        config: SamplingConfig::FREQ_4K,\n        size: data.len(),\n        loop_behavior: LoopBehavior::Infinite,\n    })\n    .await?;\nclient\n    .send(ActivateModulationBank {\n        bank,\n        transition_mode: TransitionMode::Immediate,\n    })\n    .await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import ActivateModulationBank, ConfigModulation, WriteModulationBuffer\nfrom tixel.geometry import Geometry, Tixel\nfrom tixel.units import Hz\nfrom tixel.value import LoopBehavior, ModulationBank, SamplingConfig, TransitionMode\nfrom tixel_modulation import SineOption, modulation_buffer, sine\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        data = modulation_buffer()\n        sine(150 * Hz, SineOption(), SamplingConfig.FREQ_4K, data)\n\n        bank = ModulationBank.B1\n\n        await client.send(\n            WriteModulationBuffer(\n                bank=bank,\n                offset=0,\n                data=data,\n            )\n        )\n        await client.send(\n            ConfigModulation(\n                bank=bank,\n                config=SamplingConfig.FREQ_4K,\n                size=len(data),\n                loop_behavior=LoopBehavior.Infinite,\n            )\n        )\n        await client.send(\n            ActivateModulationBank(\n                bank=bank,\n                transition_mode=TransitionMode.Immediate,\n            )\n        )\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nusing var data = Modulation.ModulationBuffer();\nModulation.Sine(150 * Hz, new SineOption(), SamplingConfig.Freq4k, data);\n\nvar bank = ModulationBank.B1;\n\nawait client.SendAsync(new WriteModulationBuffer(\n    bank: bank,\n    offset: 0,\n    data: data\n));\nawait client.SendAsync(new ConfigModulation(\n    bank: bank,\n    config: SamplingConfig.Freq4k,\n    size: (uint)data.Length,\n    loopBehavior: LoopBehavior.Infinite\n));\nawait client.SendAsync(new ActivateModulationBank(\n    bank: bank,\n    transitionMode: TransitionMode.Immediate\n));"} />

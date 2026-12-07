@@ -1,0 +1,21 @@
+[package]
+name = "tixel-python-modulation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs-modulation (sine, etc.)."
+
+[lib]
+name = "tixel_modulation"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-modulation.workspace = true
+tixel-rs-core.workspace = true
+tixel-python-capsule.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

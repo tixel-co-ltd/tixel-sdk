@@ -1,0 +1,28 @@
+---
+title: バンクの切り替え
+description: Pattern バンクへの書き込みと切り替えによるダブルバッファリング
+sidebar:
+  order: 6
+slug: 0.0.x/getting-started/tutorial/bank
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+再生中の `Pattern` や `FociStm` / `PatternStm` を上書きすると, 書き込みの途中で新旧のデータが混ざった出力が出ることがあります.
+
+これを避けるために, `Pattern` は 2 つのバンクを持ちます.
+再生中でない別のバンクへ書き込み, 書き込み完了後に再生対象をそのバンクへ切り替えれば, 出力を乱さずにデータを差し替えられます.
+
+## バンクを指定して書き込む
+
+書き込み先・再生対象のバンクは, `FociStmOption` / `PatternStmOption` の `bank`, あるいは `Pattern::with_bank` で指定します.
+バンクを省略した場合は `PatternBank::B0` を使います.
+
+下記の例では, まず `B0` へ半径 20 mm の円軌道を書き込んで再生し, 次の半径 40 mm の円軌道は再生中でない `B1` へ書き込みます.
+`B1` への書き込み中も `B0` の出力は乱れず, 書き込み完了後に `B1` へ切り替わります.
+
+<CodeTabs rust={"let small = circle(20.0);\ncontroller\n    .send(FociStm::new(\n        config,\n        &small,\n        FociStmOption {\n            bank: PatternBank::B0,\n            ..Default::default()\n        },\n    ))\n    .await?;\n\nlet large = circle(40.0);\ncontroller\n    .send(FociStm::new(\n        config,\n        &large,\n        FociStmOption {\n            bank: PatternBank::B1,\n            ..Default::default()\n        },\n    ))\n    .await?;"} python={"small = circle(20.0)\nawait client.send(FociStm(config, small, FociStmOption(bank=PatternBank.B0)))\n\nlarge = circle(40.0)\nawait client.send(FociStm(config, large, FociStmOption(bank=PatternBank.B1)))"} csharp={"var small = Circle(20.0f, 20);\nawait client.SendAsync(new FociStm(config, small, new FociStmOption { Bank = PatternBank.B0 }));\n\nvar large = Circle(40.0f, 20);\nawait client.SendAsync(new FociStm(config, large, new FociStmOption { Bank = PatternBank.B1 }));"} />
+
+`Modulation` も同様にバンクを持っており, `Modulation::with_bank` で書き込み先のバンク (`ModulationBank`) を指定できます.
+
+切り替えのタイミングや, 切り替え先の再生回数を指定する方法は [ループと遷移](/tixel-sdk/0.0.x/getting-started/tutorial/loop/) を参照してください.

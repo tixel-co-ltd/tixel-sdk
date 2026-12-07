@@ -1,0 +1,36 @@
+---
+title: WritePatternPacked
+description: 1 振動子 1 byte に詰めた Pattern の書き込み
+sidebar:
+  order: 12.5
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/pattern-packed-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/pattern-packed-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/pattern-packed-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WritePatternPacked` は, 位相 6 bit と振幅 2 bit を 1 振動子 1 byte に詰めて, 1 つのサンプルを 1 回で書き込む [`WritePatternPhase` / `WritePatternIntensity`](/tixel-sdk/api/command/lowlevel/write-pattern-phase-intensity/) の軽量版です.
+位相は 64 段, 振幅は 4 段 (`0`, `85`, `170`, `255`) に最近傍で丸められます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "packed")} python={excerpt(pySample, "packed")} csharp={excerpt(csSample, "packed")} />
+
+| フィールド  | 型                  | 説明                                             |
+| ----------- | ------------------- | ------------------------------------------------ |
+| `bank`      | `PatternBank`       | 書き込み先バンク                                 |
+| `index`     | `u16`               | バンク内の書き込み先のサンプル番号 (1024 未満)   |
+| `phases`      | `&[Vec<Phase>]`     | デバイスごとの位相                               |
+| `intensities` | `PatternIntensity` | 振幅. `Intensity` (一様) または `&[Vec<Intensity>]` (デバイスごと) |
+
+## Example
+
+4 つのサンプルを `WritePatternPacked` で書き込み, `ConfigPattern` + `ActivatePatternBank` で STM として再生する例です.
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

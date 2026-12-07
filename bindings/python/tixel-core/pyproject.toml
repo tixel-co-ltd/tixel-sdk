@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.14,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "tixel-core"
+description = "Python bindings for tixel-rs-core (geometry, value types, error)."
+requires-python = ">=3.10"
+classifiers = ["Programming Language :: Python :: Free Threading :: 2 - Beta"]
+license = "MIT"
+version = "0.0.1"
+dependencies = ["numpy"]
+
+[tool.maturin]
+module-name = "tixel_core"
+manifest-path = "Cargo.toml"
+include = ["THIRD-PARTY-LICENSES.md", "LICENSE"]

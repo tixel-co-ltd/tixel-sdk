@@ -1,0 +1,33 @@
+---
+title: SetOutputMask
+description: SetOutputMask, which attenuates the output per transducer
+sidebar:
+  order: 9
+srcPath: crates/tixel-rs/src/commands/operation/output_mask.rs
+slug: en/0.0.x/api/command/output-mask
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+
+`SetOutputMask` is a command that sets a gain per transducer to attenuate the output.
+The gain is applied to the Pattern intensity; `0xFF` is unity and `0x00` is silence.
+
+## API
+
+<CodeTabs rust={"SetOutputMask { masks };"} python={"SetOutputMask(masks)"} csharp={"new SetOutputMask(masks);"} />
+
+| Field      | Type             | Description                              |
+| ---------- | ---------------- | ---------------------------------------- |
+| `masks`    | `Vec<Vec<u8>>`   | Gain of each transducer, per device      |
+
+`Geometry::output_mask_buffer` allocates a mask for all devices.
+It is initialized to `0xFF` everywhere (every transducer outputs at unity).
+
+The output intensity is <Math tex="\lfloor \text{intensity} \times \text{mask} / 255 \rfloor" />.
+The mask is kept independently of the Pattern, so it stays in effect when the Pattern is replaced.
+[Clear](/tixel-sdk/en/0.0.x/api/command/clear/) resets it to `0xFF` for every transducer.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::SetOutputMask;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet mut masks = geometry.output_mask_buffer();\nfor (mask, device) in masks.iter_mut().zip(&geometry) {\n    for (gain, position) in mask.iter_mut().zip(device.positions()) {\n        if position.x > device.center().x {\n            *gain = 0x80;\n        }\n    }\n}\n\nclient.send(SetOutputMask { masks }).await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import SetOutputMask\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        masks = [bytearray(mask) for mask in geometry.output_mask_buffer()]\n        for mask, device in zip(masks, geometry):\n            for i, position in enumerate(device.positions()):\n                if position[0] > device.center()[0]:\n                    mask[i] = 0x80\n\n        await client.send(SetOutputMask(masks))\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar masks = geometry.OutputMaskBuffer();\nforeach (var device in geometry)\n{\n    var positions = device.Positions;\n    for (var i = 0; i < positions.Length; i++)\n    {\n        if (positions[i].X > device.Center.X)\n        {\n            masks[device.Idx][i] = 0x80;\n        }\n    }\n}\n\nawait client.SendAsync(new SetOutputMask(masks));"} />

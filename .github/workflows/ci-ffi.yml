@@ -1,0 +1,35 @@
+name: ci-ffi
+
+on:
+  workflow_call:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ffi:
+    name: ffi (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt, clippy
+          workspaces: |
+            bindings/ffi
+            xtask
+          shared-key: ffi
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo xtask ffi format
+      - name: Drift
+        if: runner.os == 'Linux'
+        run: cargo xtask ffi drift
+      - run: cargo xtask ffi lint
+      - run: cargo xtask ffi test
+      - run: cargo xtask ffi build

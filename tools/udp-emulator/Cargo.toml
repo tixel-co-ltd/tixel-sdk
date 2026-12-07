@@ -1,0 +1,21 @@
+[package]
+name = "tixel-udp-emulator"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+publish = false
+description = "Serve emulated Tixel Units over loopback UDP so that the client runs without hardware."
+
+[[bin]]
+name = "udp-emulator"
+path = "src/main.rs"
+
+[dependencies]
+tixel-rs-firmware-emulator = { workspace = true, features = ["udp"] }
+
+anyhow = { workspace = true }
+clap = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "signal"] }

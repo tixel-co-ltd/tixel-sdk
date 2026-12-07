@@ -1,0 +1,27 @@
+---
+title: WritePatternFused
+description: Write, configure and switch to a single-sample Pattern at once
+sidebar:
+  order: 12.7
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`WritePatternFused` is a low-level command that writes the phase and intensity to sample 0 of a bank, configures the bank as a static single-sample pattern, and switches to that bank, all at once.
+A [Pattern](/tixel-sdk/en/api/command/pattern/) with `encoding = Full` expands into this single command.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "fused")} python={excerpt(pySample, "fused")} csharp={excerpt(csSample, "fused")} />
+
+| Field             | Type                | Description                                      |
+| ----------------- | ------------------- | ------------------------------------------------ |
+| `bank`            | `PatternBank`       | Bank to write and play                           |
+| `transition_mode` | `TransitionMode`    | Behavior of the switch (see [ActivatePatternBank](/tixel-sdk/en/api/command/lowlevel/activate-pattern-bank/)) |
+| `phases`          | `&[Vec<Phase>]`     | Phase per device                                 |
+| `intensities`     | `PatternIntensity` | Intensity. `Intensity` (uniform) or `&[Vec<Intensity>]` (per device) |

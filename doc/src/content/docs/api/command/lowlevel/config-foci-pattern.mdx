@@ -1,0 +1,44 @@
+---
+title: ConfigFociPattern
+description: 焦点列の解釈の設定
+sidebar:
+  order: 19
+srcPath: crates/tixel-rs/src/commands/operation/foci.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/foci-buffer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/foci-buffer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/foci-buffer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/foci-buffer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/foci-buffer.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ConfigFociPattern` は, 以降の [WriteFociBuffer](/tixel-sdk/api/command/lowlevel/write-foci-buffer/) が焦点から位相を計算するときのパラメータを設定する低レベルコマンドです.
+設定はバンクごとではなく, 両バンクで共通です.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| フィールド    | 型         | 説明                                                         |
+| ------------- | ---------- | ------------------------------------------------------------ |
+| `num_foci`    | `u8`       | 1 サンプルあたりの焦点数 (1 以上 8 以下). `ControlPoints` の `points` の長さに合わせる |
+| `coord_shift` | `u8`       | 位相計算に使う距離の分解能 (0 以上 2 以下, 下記参照)        |
+| `sound_speed` | `Velocity` | 焦点計算に使う音速                                           |
+
+`coord_shift` は, 振動子と焦点の x / y / z 各軸の差の最大値を収められる値にします.
+大きいほど扱える範囲が広がり, 精度が下がります.
+
+| `coord_shift` | 距離の分解能 | 各軸の差の上限 |
+| ------------- | ------------ | -------------- |
+| 0             | 0.025 mm     | 946 mm         |
+| 1             | 0.05 mm      | 1892 mm        |
+| 2             | 0.1 mm       | 3784 mm        |
+
+高レベルの [FociStm](/tixel-sdk/api/command/foci-stm/) は `coord_shift` を幾何から自動で選びます.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -1,0 +1,27 @@
+---
+title: Low-level
+description: Low-level commands that operate on banks and buffers directly
+sidebar:
+  order: 11
+slug: en/0.0.x/api/command/lowlevel
+---
+
+Compound commands such as `Pattern` / `Modulation` are equivalent to combinations of the following low-level commands.
+Compound commands are expanded into these low-level commands when sent.
+
+| Kind          | Pattern                                                                    | Modulation                                                                       |
+| ------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Buffer write  | [WritePatternPhase / WritePatternIntensity](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-pattern-phase-intensity/) / [WritePatternPacked](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-pattern-packed/) | [WriteModulationBuffer](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-modulation-buffer/) |
+| Bank config   | [ConfigPattern](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-pattern/)        | [ConfigModulation](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-modulation/)        |
+| Bank switch   | [ActivatePatternBank](/tixel-sdk/en/0.0.x/api/command/lowlevel/activate-pattern-bank/) | [ActivateModulationBank](/tixel-sdk/en/0.0.x/api/command/lowlevel/activate-modulation-bank/) |
+
+There is also [WritePatternFused](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-pattern-fused/), which writes a single-sample Pattern to a bank, configures it and switches to it at once.
+
+For Foci STM there are [WriteFociBuffer](/tixel-sdk/en/0.0.x/api/command/lowlevel/write-foci-buffer/), which writes the foci, and [ConfigFociPattern](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-foci-pattern/), which configures how they are interpreted.
+
+## Banks
+
+Pattern and Modulation each have two banks (`B0` / `B1`).
+The user chooses which bank to write; the SDK never switches banks automatically.
+Writing to the bank being played is allowed; in that case the new values appear partway through the write.
+To replace the content seamlessly, write to the bank that is not being played and then switch.

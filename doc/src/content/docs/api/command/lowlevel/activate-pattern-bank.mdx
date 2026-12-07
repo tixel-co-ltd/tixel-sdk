@@ -1,0 +1,45 @@
+---
+title: ActivatePatternBank
+description: Pattern バンクの切り替え
+sidebar:
+  order: 14
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ActivatePatternBank` は, 再生対象の Pattern バンクを切り替える低レベルコマンドです.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "change")} python={excerpt(pySample, "change")} csharp={excerpt(csSample, "change")} />
+
+| フィールド        | 型               | 説明                     |
+| ----------------- | ---------------- | ------------------------ |
+| `bank`            | `PatternBank`    | 切り替え先バンク         |
+| `transition_mode` | `TransitionMode` | 切り替え時の挙動         |
+
+## TransitionMode
+
+| 値          | 切り替えのタイミング |
+| ----------- | -------------------- |
+| `Immediate` | 即時. 切り替え先は先頭のサンプルから再生する |
+| `SyncIdx`   | 再生中のバンクのサンプル番号が次に 0 になった時. 再生中のバンクが有限ループを終えて止まっている場合は即時 |
+| `Ext`       | 拡張モード. 切り替え先が無限ループなら即時に切り替え, 以後は再生中のバンクのサンプル番号が 0 に戻るたびにもう一方のバンクへ切り替える. 切り替え先が有限ループなら `SyncIdx` と同じ |
+
+`SyncIdx` の切り替えは, 全振動子で同時に起こります.
+
+`Ext` で 2 つのバンクを交互に再生している間は, 各バンクの `loop_behavior` は無視され, どちらも無限ループとして扱われます.
+交互の再生を止めるには, `Ext` 以外の遷移モードで切り替え直します.
+片方を再生している間にもう片方を書き換えることで, 長いシーケンスを途切れなく再生できます.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

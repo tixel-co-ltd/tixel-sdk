@@ -1,0 +1,56 @@
+---
+title: Client
+description: Unit との接続・送信を司る Client
+sidebar:
+  order: 2
+srcPath: crates/tixel-rs/src/client.rs
+slug: 0.0.x/api/basics/client
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Install from "@components/Install.astro";
+
+`Client` はコマンドの送信・状態の読み出しを行うオブジェクトです.
+
+<Install rust="tixel-rs" />
+
+<CodeTabs rust={"let mut client = Client::open(&geometry, &option).await?;"} python={"client = await Client.open(geometry, option)"} csharp={"using var client = await Client.OpenAsync(geometry, option);"} />
+
+| 引数       | 型                 | 説明                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------ |
+| `geometry` | `&Geometry`        | Unit の物理配置                                              |
+| `option`   | `&TransportOption` | 接続の設定. [`TransportOption`](/tixel-sdk/0.0.x/api/basics/transport-option/) 参照 |
+
+## API
+
+<CodeTabs rust={"let num_devices = client.num_devices();\nlet geometry = client.geometry();\n\nlet firmware = client.read_firmware_version().await?;\n\nclient.send(Pattern::new(&phases, Intensity::MAX)).await?;\nclient\n    .send_streaming(Pattern::new(&phases, Intensity::MAX))\n    .await?;\n\nlet controller = client.controller();"} python={"num_devices = client.num_devices()\ngeometry = client.geometry()\n\nfirmware = await client.read_firmware_version()\narray_firmware = await client.read_array_firmware_version()\n\nawait client.send(Pattern(phases, intensities))\nawait client.send_streaming(Pattern(phases, intensities))"} csharp={"var numDevices = client.NumDevices;\nvar clientGeometry = client.Geometry;\n\nvar firmware = await client.ReadFirmwareVersionAsync();\nvar arrayFirmware = await client.ReadArrayFirmwareVersionAsync();\n\nawait client.SendAsync(new Pattern(phases, intensities));\nawait client.SendStreamingAsync(new Pattern(phases, intensities));"} />
+
+| メソッド                  | async | 返り値                                 | 説明                                                       |
+| ------------------------- | :---: | -------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                                | 接続中のデバイス (Unit) 台数                               |
+| `geometry()`              | —     | `&Geometry`                            | 接続時の Unit の物理配置                                   |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | 各 Unit のファームウェアバージョン                         |
+| `send(cmd)`               | ✓     | `Result<(), Error>`                    | コマンドを送信する                                         |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                    | `send` より速くコマンドを送信する ([streaming](#streaming) 参照) |
+| `controller()`            | —     | `&Arc<Controller>`                     | 内部の `Controller`                                        |
+
+<CodeTabs rust={"client.send(SetSilencer::default()).await?;\n\nclient.send(Pattern::new(&left, Intensity::MAX)).await?;\n\nclient\n    .send((\n        SetSilencer::default(),\n        Pattern::new(&left, Intensity::MAX),\n        Modulation::new(SamplingConfig::FREQ_4K, &modulation),\n    ))\n    .await?;"} python={"await client.send(SetSilencer())\n\nawait client.send(Pattern(left, intensities))\n\nawait client.send(\n    [\n        SetSilencer(),\n        Pattern(left, intensities),\n        Modulation(SamplingConfig.FREQ_4K, modulation),\n    ]\n)"} csharp={"await client.SendAsync(new SetSilencer());\n\nawait client.SendAsync(new Pattern(left, intensities));\n\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(),\n    new Pattern(left, intensities),\n    new Modulation(SamplingConfig.Freq4k, modulation),\n});"} />
+
+## streaming
+
+`send_streaming` は `send` より速くコマンドを送れます.
+Modulation や STM のように大きなコマンドを送るときに使います.
+
+<CodeTabs rust={"client\n    .send_streaming(Modulation::new(SamplingConfig::FREQ_4K, &modulation))\n    .await?;"} python={"await client.send_streaming(Modulation(SamplingConfig.FREQ_4K, modulation))"} csharp={"await client.SendStreamingAsync(new Modulation(SamplingConfig.Freq4k, modulation));"} />
+
+## each
+
+`each` はデバイスを引数にするクロージャを受け取り, デバイスごとに異なるコマンドを割り当てます.
+`None` を返したデバイスには何も送りません.
+
+<CodeTabs rust={"client\n    .send(each(|device| {\n        Some(if device.idx() % 2 == 0 {\n            Pattern::new(&left, Intensity::MAX)\n        } else {\n            Pattern::new(&right, Intensity::MAX)\n        })\n    }))\n    .await?;"} python={"await client.send(each(lambda device: Pattern(left, intensities) if device.idx() % 2 == 0 else Pattern(right, intensities)))"} csharp={"await client.SendAsync(Command.Each(device =>\n    device.Idx % 2 == 0 ? new Pattern(left, intensities) : new Pattern(right, intensities)));"} />
+
+クロージャの返り値はすべて同じ型でなければなりません.
+型の異なるコマンドを混在させたい場合は, `.boxed()` で `BoxedCommand` に揃えます.
+
+<CodeTabs rust={"client\n    .send(each(|device| {\n        Some(if device.idx() % 2 == 0 {\n            Pattern::new(&left, Intensity::MAX).boxed()\n        } else {\n            SetSilencer::default().boxed()\n        })\n    }))\n    .await?;"} python={"def assign(device: Device) -> Pattern | SetSilencer:\n    if device.idx() % 2 == 0:\n        return Pattern(left, intensities)\n    return SetSilencer()\n\nawait client.send(each(assign))"} csharp={"await client.SendAsync(Command.Each(device =>\n    device.Idx % 2 == 0 ? new Pattern(left, intensities) : new SetSilencer()));"} />

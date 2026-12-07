@@ -1,0 +1,42 @@
+---
+title: 単一 Unit
+description: 1 台の Tixel Unit で焦点を生成する
+sidebar:
+  order: 1
+slug: 0.0.x/getting-started/tutorial/single-unit
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+ここでは, 1 台の Tixel Unit を駆動する方法について説明します.
+
+## 事前準備
+
+[セットアップ](/tixel-sdk/0.0.x/getting-started/setup/)を済ませておいてください.
+特に, [ホストのネットワーク設定](/tixel-sdk/0.0.x/getting-started/setup/network/)のファイアウォールの設定が無いと Unit を検出できません.
+
+## サンプル
+
+以下は, 1 台の Unit でアレイの中心から 150 mm 直上に焦点を生成し, 200 Hz の正弦波 AM をかける例です.
+
+まずは適当なプロジェクトを作成し, `tixel-rs` を依存関係に追加します.
+焦点計算や AM 変調のために, `tixel-rs-pattern` と `tixel-rs-modulation` も依存関係に追加します.
+また, `tixel-rs` は `tokio` ランタイム上で動作するので `tokio` も追加します.
+
+```sh
+cargo new --bin tixel-sample && cd tixel-sample
+cargo add tixel-rs tixel-rs-pattern tixel-rs-modulation
+cargo add tokio --features full
+```
+
+次に, `src/main.rs` を以下のようにします.
+
+<CodeTabs rust={"use tixel_rs::commands::{Modulation, Pattern, SetSilencer};\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::units::{Hz, m, mm, s};\nuse tixel_rs::value::{Intensity, SamplingConfig};\nuse tixel_rs::{Controller, TransportOption, offset};\n\n#[tokio::main]\nasync fn main() -> Result<(), Box<dyn std::error::Error>> {\n    let geometry = Geometry::new(vec![Tixel::default()]);\n\n    let controller = Controller::open(&geometry, &TransportOption::default()).await?;\n\n    let target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\n    let wavelength = tixel_rs_pattern::wavelength(340.0 * m / s);\n    let mut phases = geometry.phase_buffer();\n    tixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);\n\n    let config = SamplingConfig::FREQ_4K;\n    let mut modulation = tixel_rs_modulation::modulation_buffer();\n    tixel_rs_modulation::sine(\n        200 * Hz,\n        &tixel_rs_modulation::SineOption::default(),\n        config,\n        &mut modulation,\n    )?;\n\n    controller\n        .send((\n            SetSilencer::default(),\n            Pattern::new(&phases, Intensity::MAX),\n            Modulation::new(config, &modulation),\n        ))\n        .await?;\n\n    tokio::signal::ctrl_c().await?;\n\n    controller\n        .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))\n        .await?;\n\n    Ok(())\n}"} python={"import asyncio\n\nimport tixel_modulation as modulation\nimport tixel_pattern as pattern\nfrom tixel import Client, TransportOption\nfrom tixel.commands import Modulation, Pattern, SetSilencer\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, m, mm, s\nfrom tixel.value import Intensity, SamplingConfig\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n\n    with await Client.open(geometry, TransportOption()) as client:\n        target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\n        wavelength = pattern.wavelength(340.0 * m / s)\n        phases = geometry.phase_buffer()\n        intensities = geometry.intensity_buffer()\n        pattern.focus(geometry, target, wavelength, phases)\n\n        config = SamplingConfig.FREQ_4K\n        mod = modulation.modulation_buffer()\n        modulation.sine(\n            200 * Hz,\n            modulation.SineOption(),\n            config,\n            mod,\n        )\n\n        await client.send(\n            [\n                SetSilencer(),\n                Pattern(phases, intensities),\n                Modulation(config, mod),\n            ]\n        )\n\n        try:\n            await asyncio.Event().wait()\n        finally:\n            silent = pattern.IntensityBuffer.from_array([[Intensity.MIN] * Tixel.NUM_TRANSDUCERS] * geometry.num_devices())\n            await client.send(Pattern(geometry.phase_buffer(), silent))\n\n\nasyncio.run(main())"} csharp={"using System.Threading;\nusing System;\nusing System.Linq;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var client = await Client.OpenAsync(geometry, new TransportOption());\n\nvar target = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\nPattern.Focus(geometry, target, wavelength, phases);\n\nvar config = SamplingConfig.Freq4k;\nusing var mod = Modulation.ModulationBuffer();\nModulation.Sine(200 * Hz, new SineOption(), config, mod);\n\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(),\n    new Pattern(phases, intensities),\n    new Modulation(config, mod),\n});\n\ntry\n{\n    await Task.Delay(Timeout.Infinite);\n}\nfinally\n{\n    using var empty = geometry.PhaseBuffer();\n    using var silent = geometry.IntensityBuffer();\n    silent.CopyFrom(Enumerable.Repeat(Intensity.Min.Value, geometry.NumTransducers).ToArray());\n    await client.SendAsync(new Pattern(empty, silent));\n}"} />
+
+そして, これを実行します.
+
+```sh
+cargo run --release
+```
+
+Ctrl+C を押すと出力を止めて終了します.

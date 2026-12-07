@@ -1,0 +1,50 @@
+---
+title: Silencing
+description: Suppress audible noise by interpolating abrupt changes of phase and
+  intensity with the Silencer
+sidebar:
+  order: 4
+slug: en/0.0.x/getting-started/tutorial/silencer
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+Moving the focus quickly or changing the intensity abruptly produces audible noise.
+Tixel has a feature called the [Silencer](/tixel-sdk/en/0.0.x/guide/silencer/) that suppresses it.
+The Silencer interpolates changes of phase and amplitude to suppress audible noise.
+
+Use `SetSilencer` to configure the Silencer.
+The Silencer is enabled by default.
+To disable it, send `SetSilencer::disable()`.
+
+To experience the effect of the Silencer, try running the following code.
+
+:::caution
+Running the following code produces loud noise, so be careful when running it.
+:::
+
+<CodeTabs rust={"let circle = |n: usize| -> Vec<ControlPoints> {\n    (0..n)\n        .map(|i| {\n            let theta = TAU * i as f32 / n as f32;\n            ControlPoints::from(\n                center\n                    + offset(\n                        radius * theta.cos() * mm,\n                        radius * theta.sin() * mm,\n                        0.0 * mm,\n                    ),\n            )\n        })\n        .collect()\n};\n\nlet foci = circle(20);\ncontroller\n    .send((\n        SetSilencer::disable(),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"def circle(n: int) -> list[ControlPoints]:\n    return [\n        ControlPoints(\n            center\n            + offset(\n                radius * math.cos(math.tau * i / n) * mm,\n                radius * math.sin(math.tau * i / n) * mm,\n                0.0 * mm,\n            )\n        )\n        for i in range(n)\n    ]\n\nfoci = circle(20)\nawait client.send(\n    [\n        SetSilencer.disable(),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"ControlPoints[] Circle(float radius, int n) => Enumerable.Range(0, n)\n    .Select(i => 2.0f * MathF.PI * i / n)\n    .Select(theta => (ControlPoints)(center + Offset(radius * MathF.Cos(theta) * mm, radius * MathF.Sin(theta) * mm, 0.0f * mm)))\n    .ToArray();\n\nvar foci = Circle(radius, 20);\nawait client.SendAsync(new ICommand[]\n{\n    SetSilencer.Disable(),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+The default Silencer interpolates the amplitude over 0.25 ms and the phase over 1 ms.
+With this setting, the sampling period of `FociStm` / `PatternStm` must be at least 1 ms and that of `Modulation` at least 0.25 ms; shorter periods result in an error.
+
+For example, the following code has a sampling period of 1/50 Hz/40 = 0.5 ms, so it results in an error.
+
+<CodeTabs rust={"let foci = circle(40);\ncontroller\n    .send((\n        SetSilencer::default(),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"foci = circle(40)\nawait client.send(\n    [\n        SetSilencer(),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"foci = Circle(radius, 40);\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+There are the following ways to avoid this error.
+
+1. Lower the sampling rate.
+   * With 20 points, the sampling period is 1/50 Hz/20 = 1 ms, so no error occurs.
+2. Shorten the interpolation time of the Silencer.
+   * The default interpolation times (0.25 ms for amplitude, 1 ms for phase) [can be changed](/tixel-sdk/en/0.0.x/api/command/silencer/).
+     For example, setting it to 0.5 ms avoids the error.
+   * Note, however, that shortening it makes the noise louder accordingly.
+     Setting the interpolation time to 25 µs is equivalent to disabling the Silencer.
+
+<CodeTabs rust={"let foci = circle(40);\ncontroller\n    .send((\n        SetSilencer::new(FixedCompletionTime {\n            intensity: Duration::from_micros(500),\n            phase: Duration::from_micros(500),\n            strict_mode: true,\n        }),\n        FociStm::new(\n            SamplingConfig::from_freq(50.0 * Hz * foci.len() as f32)?,\n            &foci,\n            FociStmOption::default(),\n        ),\n    ))\n    .await?;"} python={"foci = circle(40)\nawait client.send(\n    [\n        SetSilencer(\n            FixedCompletionTime(\n                intensity=Duration.from_micros(500),\n                phase=Duration.from_micros(500),\n                strict_mode=True,\n            )\n        ),\n        FociStm(SamplingConfig(50.0 * Hz * len(foci)), foci, FociStmOption()),\n    ]\n)"} csharp={"foci = Circle(radius, 40);\nawait client.SendAsync(new ICommand[]\n{\n    new SetSilencer(new FixedCompletionTime\n    {\n        Intensity = TimeSpan.FromMicroseconds(500),\n        Phase = TimeSpan.FromMicroseconds(500),\n        StrictMode = true,\n    }),\n    new FociStm(new SamplingConfig(50.0f * Hz * foci.Length), foci, new FociStmOption()),\n});"} />
+
+3. Use [`FixedUpdateRate`](/tixel-sdk/en/0.0.x/api/command/silencer/).
+   * However, the output may move on to the next data before reaching the specified phase or amplitude.
+4. Set `strict_mode` of `FixedCompletionTime` to `false`.
+   * It only ignores the error, so it is not recommended.

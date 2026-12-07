@@ -1,0 +1,49 @@
+---
+title: laguerre_gaussian
+description: ラゲール・ガウシアンビームを作る Pattern
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs-pattern/src/laguerre_gaussian.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import PatternField from "@components/PatternField.astro";
+import sample from "@codes/rust/examples/api/compute/pattern/laguerre-gaussian.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/pattern/laguerre-gaussian-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/pattern/laguerre-gaussian-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/pattern/laguerre-gaussian.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/pattern/laguerre-gaussian-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/pattern/laguerre-gaussian.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`laguerre_gaussian_phase` はラゲール・ガウシアン (LG) ビーム <Math tex="\mathrm{LG}_p^l" /> を生成します.
+
+<PatternField kind="laguerre-gaussian" />
+
+位相だけを書く `laguerre_gaussian_phase` とは別に, 振幅だけを書く `laguerre_gaussian_intensity` があります.
+`laguerre_gaussian_intensity` は全振動子のうち最大の振幅が `Intensity::MAX` になるよう正規化します.
+両方を同じバッファに書けば, 位相と振幅の揃った LG ビームになります.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数         | 型                       | 説明                                                         |
+| ------------ | ------------------------ | ------------------------------------------------------------ |
+| `geometry`   | `&Geometry`              | デバイス配置                                                 |
+| `target`     | `Point3<f32>`            | ビームウエストの中心座標 [mm]                                |
+| `axis`       | `UnitVector3<f32>`       | ビームの伝搬方向 (単位ベクトル)                              |
+| `option`     | `LaguerreGaussianOption` | モードとウエスト                                             |
+| `wavelength` | `Length`                 | 波長                                                         |
+| `dst`        | `&mut [Vec<Phase>]` / `&mut [Vec<Intensity>]` | 出力バッファ (`*_phase` は位相, `*_intensity` は振幅) |
+
+| フィールド | 型       | 説明                                                         |
+| ---------- | -------- | ------------------------------------------------------------ |
+| `p`        | `u32`    | 動径方向のモード次数                                         |
+| `l`        | `i32`    | 方位角方向のモード次数                                       |
+| `waist`    | `Length` | ビームウエスト半径 <Math tex="w_0" /> (正の有限値. それ以外は panic) |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

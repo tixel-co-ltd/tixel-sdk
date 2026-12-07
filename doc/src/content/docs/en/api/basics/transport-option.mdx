@@ -1,0 +1,67 @@
+---
+title: TransportOption
+description: Settings for talking to Tixel over UDP on IPv6 link-local
+sidebar:
+  order: 1
+srcPath: crates/tixel-rs/src/udp/option.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/basics/transport-option.rs?raw";
+import pySample from "@codes/python/examples/api/basics/transport-option.py?raw";
+import csSample from "@codes/csharp/examples/api/basics/transport-option.cs?raw";
+
+`TransportOption` holds the connection settings used to open a [`Client`](/tixel-sdk/en/api/basics/client/).
+Tixel is reached over UDP on IPv6 link-local addresses.
+For the host-side prerequisites (firewall and so on), see [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/).
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Field                 | Type        | Default  | Description                                                                                   |
+| --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
+| `iface`               | `Interface` | `Auto`   | Where to connect                                                                              |
+| `realign_attempts`    | `usize`     | 3        | Maximum number of attempts of `realign`                                                       |
+| `max_inflight`        | `usize`     | 4        | Maximum number of sends that `send_streaming` keeps outstanding without a response           |
+| `init_arrays_on_open` | `bool`      | `true`   | Whether `open` initializes the Units and sends [`Clear`](/tixel-sdk/en/api/command/clear/)     |
+| `heartbeat_interval`  | `Option<Duration>` | `None` | Interval at which the `Client` sends keep-alives. `None` sends none (see [failsafe](/tixel-sdk/en/guide/failsafe/). Rust only) |
+
+Changing anything other than `iface` is generally not recommended.
+
+With `init_arrays_on_open = true` (the default), output is stopped right after `open`.
+With `false`, `open` does not change the state of the Units.
+Use it when initialization fails and `open` cannot succeed.
+
+## Waiting
+
+`TransportOption` has no timeout settings.
+`open` and `send` wait until every Unit has replied.
+If you need a deadline, give up the wait on the caller side.
+Use `tokio::time::timeout` in Rust, `asyncio.wait_for` in Python and a `CancellationToken` in C#.
+You can keep using the same `Client` after giving up a wait.
+
+## Interface
+
+<CodeTabs rust={excerpt(sample, "iface")} python={excerpt(pySample, "iface")} csharp={excerpt(csSample, "iface")} />
+
+| Value            | Connects to                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `Auto`           | The network interface on which a Unit responded                                                         |
+| `Name(..)`       | The hardware connected to the network interface with the given name                                     |
+| `Loopback(port)` | The [Simulator](/tixel-sdk/en/guide/simulator/) listening on the given loopback port                       |
+
+`Auto` probes every interface that has an IPv6 link-local address and uses the one on which a Unit responded.
+If no interface gets a response, the result is `UdpError::NoUnitFound`; if several do, it is `UdpError::AmbiguousInterface`.
+In the latter case, choose the interface with `Name`.
+
+If the interface given by `Name` does not exist, the result is `UdpError::InterfaceNotFound`; if it has no IPv6 link-local address, it is `UdpError::NoLinkLocalAddress`.
+
+An `Interface` can also be built from a string.
+`"loopback"` gives `Loopback` on the default port (34997), `"loopback:<port>"` gives `Loopback` on that port, and anything else is an interface name.
+Building it from an `Option` maps `None` to `Auto`, so a command-line argument can be passed through as is.
+
+C# has no conversion from a string; use `Interface.Name` / `Interface.Loopback`.
+
+<CodeTabs rust={excerpt(sample, "iface_from")} python={excerpt(pySample, "iface_from")} />

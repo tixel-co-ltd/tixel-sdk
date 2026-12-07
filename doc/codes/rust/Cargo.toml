@@ -1,0 +1,338 @@
+[package]
+name = "tixel-doc-samples"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+autoexamples = false
+
+[workspace]
+
+[dependencies]
+tixel-rs = { path = "../../../crates/tixel-rs" }
+tixel-rs-pattern = { path = "../../../crates/tixel-rs-pattern" }
+tixel-rs-pattern-holo = { path = "../../../crates/tixel-rs-pattern-holo" }
+tixel-rs-modulation = { path = "../../../crates/tixel-rs-modulation" }
+tixel-rs-emulator = { path = "../../../extras/tixel-rs-emulator" }
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+rand = { version = "0.10.4", default-features = false, features = ["std", "thread_rng"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = [
+    "std",
+    "fmt",
+    "ansi",
+    "env-filter",
+] }
+tokio = { version = "1.54.1", default-features = false, features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "signal",
+    "time",
+] }
+
+[lints.rust]
+unused = "allow"
+
+[[example]]
+name = "api_basics_client"
+path = "examples/api/basics/client.rs"
+
+[[example]]
+name = "api_basics_firmware_config"
+path = "examples/api/basics/firmware-config.rs"
+
+[[example]]
+name = "api_basics_geometry"
+path = "examples/api/basics/geometry.rs"
+
+[[example]]
+name = "api_basics_sampling_config"
+path = "examples/api/basics/sampling-config.rs"
+
+[[example]]
+name = "api_basics_send"
+path = "examples/api/basics/send.rs"
+
+[[example]]
+name = "api_basics_tracing"
+path = "examples/api/basics/tracing.rs"
+
+[[example]]
+name = "api_basics_transport_option"
+path = "examples/api/basics/transport-option.rs"
+
+[[example]]
+name = "api_command_clear_example"
+path = "examples/api/command/clear-example.rs"
+
+[[example]]
+name = "api_command_clear"
+path = "examples/api/command/clear.rs"
+
+[[example]]
+name = "api_command_foci_stm_example"
+path = "examples/api/command/foci-stm-example.rs"
+
+[[example]]
+name = "api_command_foci_stm"
+path = "examples/api/command/foci-stm.rs"
+
+[[example]]
+name = "api_command_lowlevel_bank_example"
+path = "examples/api/command/lowlevel/bank-example.rs"
+
+[[example]]
+name = "api_command_lowlevel_bank"
+path = "examples/api/command/lowlevel/bank.rs"
+
+[[example]]
+name = "api_command_lowlevel_foci_buffer_example"
+path = "examples/api/command/lowlevel/foci-buffer-example.rs"
+
+[[example]]
+name = "api_command_lowlevel_foci_buffer"
+path = "examples/api/command/lowlevel/foci-buffer.rs"
+
+[[example]]
+name = "api_command_lowlevel_mod_bank_example"
+path = "examples/api/command/lowlevel/mod-bank-example.rs"
+
+[[example]]
+name = "api_command_lowlevel_mod_bank"
+path = "examples/api/command/lowlevel/mod-bank.rs"
+
+[[example]]
+name = "api_command_lowlevel_pattern_packed_example"
+path = "examples/api/command/lowlevel/pattern-packed-example.rs"
+
+[[example]]
+name = "api_command_modulation_example"
+path = "examples/api/command/modulation-example.rs"
+
+[[example]]
+name = "api_command_modulation"
+path = "examples/api/command/modulation.rs"
+
+[[example]]
+name = "api_command_output_mask_example"
+path = "examples/api/command/output-mask-example.rs"
+
+[[example]]
+name = "api_command_output_mask"
+path = "examples/api/command/output-mask.rs"
+
+[[example]]
+name = "api_command_pattern_example"
+path = "examples/api/command/pattern-example.rs"
+
+[[example]]
+name = "api_command_pattern_stm_example"
+path = "examples/api/command/pattern-stm-example.rs"
+
+[[example]]
+name = "api_command_pattern_stm"
+path = "examples/api/command/pattern-stm.rs"
+
+[[example]]
+name = "api_command_pattern"
+path = "examples/api/command/pattern.rs"
+
+[[example]]
+name = "api_command_phase_correction_example"
+path = "examples/api/command/phase-correction-example.rs"
+
+[[example]]
+name = "api_command_phase_correction"
+path = "examples/api/command/phase-correction.rs"
+
+[[example]]
+name = "api_command_release_failsafe_example"
+path = "examples/api/command/release-failsafe-example.rs"
+
+[[example]]
+name = "api_command_release_failsafe"
+path = "examples/api/command/release-failsafe.rs"
+
+[[example]]
+name = "api_command_set_pulse_width_table_example"
+path = "examples/api/command/set-pulse-width-table-example.rs"
+
+[[example]]
+name = "api_command_set_pulse_width_table"
+path = "examples/api/command/set-pulse-width-table.rs"
+
+[[example]]
+name = "api_command_silencer_example"
+path = "examples/api/command/silencer-example.rs"
+
+[[example]]
+name = "api_command_silencer"
+path = "examples/api/command/silencer.rs"
+
+[[example]]
+name = "api_compute_holo_greedy_example"
+path = "examples/api/compute/holo/greedy-example.rs"
+
+[[example]]
+name = "api_compute_holo_greedy"
+path = "examples/api/compute/holo/greedy.rs"
+
+[[example]]
+name = "api_compute_holo_gs_example"
+path = "examples/api/compute/holo/gs-example.rs"
+
+[[example]]
+name = "api_compute_holo_gs"
+path = "examples/api/compute/holo/gs.rs"
+
+[[example]]
+name = "api_compute_holo_gspat_example"
+path = "examples/api/compute/holo/gspat-example.rs"
+
+[[example]]
+name = "api_compute_holo_gspat"
+path = "examples/api/compute/holo/gspat.rs"
+
+[[example]]
+name = "api_compute_holo_naive_example"
+path = "examples/api/compute/holo/naive-example.rs"
+
+[[example]]
+name = "api_compute_holo_naive"
+path = "examples/api/compute/holo/naive.rs"
+
+[[example]]
+name = "api_compute_modulation_constant_example"
+path = "examples/api/compute/modulation/constant-example.rs"
+
+[[example]]
+name = "api_compute_modulation_constant"
+path = "examples/api/compute/modulation/constant.rs"
+
+[[example]]
+name = "api_compute_modulation_fourier_example"
+path = "examples/api/compute/modulation/fourier-example.rs"
+
+[[example]]
+name = "api_compute_modulation_fourier"
+path = "examples/api/compute/modulation/fourier.rs"
+
+[[example]]
+name = "api_compute_modulation_radiation_example"
+path = "examples/api/compute/modulation/radiation-example.rs"
+
+[[example]]
+name = "api_compute_modulation_radiation"
+path = "examples/api/compute/modulation/radiation.rs"
+
+[[example]]
+name = "api_compute_modulation_sine_example"
+path = "examples/api/compute/modulation/sine-example.rs"
+
+[[example]]
+name = "api_compute_modulation_sine"
+path = "examples/api/compute/modulation/sine.rs"
+
+[[example]]
+name = "api_compute_modulation_square_example"
+path = "examples/api/compute/modulation/square-example.rs"
+
+[[example]]
+name = "api_compute_modulation_square"
+path = "examples/api/compute/modulation/square.rs"
+
+[[example]]
+name = "api_compute_pattern_bessel_example"
+path = "examples/api/compute/pattern/bessel-example.rs"
+
+[[example]]
+name = "api_compute_pattern_bessel"
+path = "examples/api/compute/pattern/bessel.rs"
+
+[[example]]
+name = "api_compute_pattern_focus_example"
+path = "examples/api/compute/pattern/focus-example.rs"
+
+[[example]]
+name = "api_compute_pattern_focus"
+path = "examples/api/compute/pattern/focus.rs"
+
+[[example]]
+name = "api_compute_pattern_hermite_gaussian_example"
+path = "examples/api/compute/pattern/hermite-gaussian-example.rs"
+
+[[example]]
+name = "api_compute_pattern_hermite_gaussian"
+path = "examples/api/compute/pattern/hermite-gaussian.rs"
+
+[[example]]
+name = "api_compute_pattern_laguerre_gaussian_example"
+path = "examples/api/compute/pattern/laguerre-gaussian-example.rs"
+
+[[example]]
+name = "api_compute_pattern_laguerre_gaussian"
+path = "examples/api/compute/pattern/laguerre-gaussian.rs"
+
+[[example]]
+name = "api_compute_pattern_plane_example"
+path = "examples/api/compute/pattern/plane-example.rs"
+
+[[example]]
+name = "api_compute_pattern_plane"
+path = "examples/api/compute/pattern/plane.rs"
+
+[[example]]
+name = "guide_custom_modulation"
+path = "examples/guide/custom-modulation.rs"
+
+[[example]]
+name = "guide_custom_pattern"
+path = "examples/guide/custom-pattern.rs"
+
+[[example]]
+name = "guide_diagnostics"
+path = "examples/guide/diagnostics.rs"
+
+[[example]]
+name = "guide_emulator"
+path = "examples/guide/emulator.rs"
+
+[[example]]
+name = "guide_failsafe"
+path = "examples/guide/failsafe.rs"
+
+[[example]]
+name = "guide_time_sync"
+path = "examples/guide/time-sync.rs"
+
+[[example]]
+name = "tutorial_bank"
+path = "examples/tutorial/bank.rs"
+
+[[example]]
+name = "tutorial_loop"
+path = "examples/tutorial/loop.rs"
+
+[[example]]
+name = "tutorial_moving_focus_software"
+path = "examples/tutorial/moving-focus-software.rs"
+
+[[example]]
+name = "tutorial_moving_focus_stm"
+path = "examples/tutorial/moving-focus-stm.rs"
+
+[[example]]
+name = "tutorial_multiple_unit"
+path = "examples/tutorial/multiple-unit.rs"
+
+[[example]]
+name = "tutorial_output_intensity"
+path = "examples/tutorial/output-intensity.rs"
+
+[[example]]
+name = "tutorial_silencer"
+path = "examples/tutorial/silencer.rs"
+
+[[example]]
+name = "tutorial_single_unit"
+path = "examples/tutorial/single-unit.rs"

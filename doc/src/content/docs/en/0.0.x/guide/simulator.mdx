@@ -1,0 +1,37 @@
+---
+title: Simulator
+description: Starting the sound-field simulator and connecting to it
+sidebar:
+  order: 10
+slug: en/0.0.x/guide/simulator
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`Simulator` is a sound-field simulator that visualizes the sound field produced by Tixel.
+Even without real hardware, you can check the sound field generated from the data sent by a client.
+
+## Starting
+
+`Simulator` is bundled with the GUI console `tixel-console`.
+
+Get and start `tixel-console` as described in [Console](/tixel-sdk/en/0.0.x/guide/console/), and press "Start" in the "Simulator" tab at the top to open the Simulator window.
+"Stop" closes it.
+
+## Connecting
+
+The client must run on the same host as the Simulator.
+
+By default, the Simulator listens on port 34997.
+The port can be changed with "UDP port" in the Simulator tab of the console.
+
+To connect from a client, set `iface` of [`TransportOption`](/tixel-sdk/en/0.0.x/api/basics/transport-option/#interface) to `Interface::Loopback`.
+
+<CodeTabs rust={'let option = TransportOption {\n    iface: Interface::from("loopback"),\n    ..Default::default()\n};'} python={'option = TransportOption(iface="loopback")'} csharp={'var option = new TransportOption\n{\n    Iface = Interface.Loopback(34997),\n};'} />
+
+## Geometry
+
+The number and placement of the Units are set in the Simulator window (Geometry tab).
+
+Place each Unit by entering its origin (mm) and orientation (ZYZ Euler angles, degrees).
+"Save to file" saves the geometry to a JSON file, and "Load from file" loads it.

@@ -1,0 +1,38 @@
+---
+title: radiation_pressure
+description: 既存の変調波形に放射圧補正を適用する Modulation
+sidebar:
+  order: 24
+srcPath: crates/tixel-rs-modulation/src/radiation_pressure.rs
+slug: 0.0.x/api/compute/modulation/radiation
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import CodeTabs from "@components/CodeTabs.astro";
+import ModulationPlot from "@components/ModulationPlot.astro";
+
+`radiation_pressure` は変調波形に放射圧補正を適用します.
+`sine` などで計算した波形を in-place に書き換えます.
+
+`sine` などで作った波形を, 音圧ではなく放射圧の波形にしたい場合に使います.
+
+各サンプル <Math tex="m" /> は次式で書き換えられます.
+
+<MathBlock tex="m' = \mathrm{round}\!\left(255 \sqrt{\tfrac{m}{255}}\right)" />
+
+<ModulationPlot kind="radiation" fixed="" />
+
+## API
+
+<CodeTabs rust={"radiation_pressure(&mut buffer);"} python={"radiation_pressure(buffer)"} csharp={"Modulation.RadiationPressure(buffer);"} />
+
+### radiation_pressure
+
+| 引数      | 型          | 説明             |
+| --------- | ----------- | ---------------- |
+| `samples` | `&mut [u8]` | 補正する変調波形 |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::units::Hz;\nuse tixel_rs::value::SamplingConfig;\nuse tixel_rs_modulation::{SineOption, modulation_buffer, radiation_pressure, sine};\n\nlet mut buffer = modulation_buffer();\nsine(\n    150 * Hz,\n    &SineOption::default(),\n    SamplingConfig::FREQ_4K,\n    &mut buffer,\n)?;\n\nradiation_pressure(&mut buffer);"} python={"from tixel.units import Hz\nfrom tixel.value import SamplingConfig\nfrom tixel_modulation import SineOption, modulation_buffer, radiation_pressure, sine\n\nbuffer = modulation_buffer()\nsine(\n    150 * Hz,\n    SineOption(),\n    SamplingConfig.FREQ_4K,\n    buffer,\n)\n\nradiation_pressure(buffer)"} csharp={"using Tixel;\nusing static Tixel.Units;\n\nusing var buffer = Modulation.ModulationBuffer();\nModulation.Sine(\n    150 * Hz,\n    new SineOption(),\n    SamplingConfig.Freq4k,\n    buffer\n);\n\nModulation.RadiationPressure(buffer);"} />

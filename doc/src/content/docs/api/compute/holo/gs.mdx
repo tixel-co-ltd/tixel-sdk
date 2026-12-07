@@ -1,0 +1,52 @@
+---
+title: gs
+description: Gerchberg-Saxton 法による多焦点最適化
+sidebar:
+  order: 12
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/gs.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/gs.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/gs-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/gs-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/gs.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/gs-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/gs.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+gs (Gerchberg-Saxton 法) は, 振動子側と焦点側の振幅制約を交互に課しながら順伝搬と逆伝搬を反復するアルゴリズムです.
+naive より焦点間の干渉を抑えられるが, 反復回数に応じて計算量が増えます.
+アルゴリズムは Marzo らの論文 ([Marzo & Drinkwater, 2019](https://doi.org/10.1073/pnas.1813047115)) に基づきます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数         | 型                     | 説明                                            |
+| ------------ | ---------------------- | ----------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | 線形代数バックエンド (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | デバイス配置                                    |
+| `foci`       | `&[AmplitudeTarget]`   | 焦点列 (位置と目標振幅)                         |
+| `wavelength` | `Length`               | 波長                                            |
+| `option`     | `&GsOption`            | 追加オプション (下記参照)                       |
+| `phases`      | `&mut [Vec<Phase>]`     | 位相の出力バッファ                              |
+| `intensities` | `&mut [Vec<Intensity>]` | 振幅の出力バッファ                              |
+
+## GsOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド    | 型                    | デフォルト        |
+| ------------- | --------------------- | ----------------- |
+| `repeat`      | `NonZeroUsize`        | `100`             |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+`repeat` は反復回数です.
+大きくするほど品質は向上するが計算時間も増えます.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

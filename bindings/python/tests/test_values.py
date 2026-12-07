@@ -1,0 +1,427 @@
+import inspect
+from collections.abc import Hashable
+from typing import Any
+
+import numpy as np
+import pytest
+
+import tixel
+import tixel_modulation as modulation
+import tixel_pattern as pattern
+import tixel_pattern_holo as holo
+from tixel.geometry import Tixel, Geometry, offset, point
+from tixel.units import Angle, Freq, Hz, Length, Velocity, deg, kHz, m, mm, rad, s
+from tixel.value import (
+    ControlPoint,
+    ControlPoints,
+    Intensity,
+    LoopBehavior,
+    ModulationBank,
+    PatternBank,
+    PatternEncoding,
+    Phase,
+    SamplingConfig,
+    TransitionMode,
+)
+from tixel_pattern_holo import Pa, dB, kPa
+
+
+def loose(value: object) -> Any:
+    return value
+
+
+EQUAL_PAIRS: list[tuple[Hashable, Hashable]] = [
+    (Phase(0x10), Phase(16)),
+    (Intensity(0x80), Intensity(128)),
+    (SamplingConfig(4000 * Hz), SamplingConfig(10)),
+    (SamplingConfig(tixel.Duration.from_micros(250)), SamplingConfig.FREQ_4K),
+    (LoopBehavior.Once, LoopBehavior.Finite(1)),
+    (LoopBehavior.Infinite, LoopBehavior.Infinite),
+    (PatternBank.B1, PatternBank.B1),
+    (ModulationBank.B0, ModulationBank.B0),
+    (tixel.Duration.from_millis(1), tixel.Duration.from_micros(1000)),
+    (PatternEncoding.Packed62, PatternEncoding.Packed62),
+    (tixel.FirmwareVersion(0, 1, 2), tixel.FirmwareVersion(0, 1, 2)),
+    (tixel.Interface.Loopback(), tixel.Interface.Loopback(tixel.params.PORT)),
+    (holo.IntensityConstraint.Multiply(0.5), holo.IntensityConstraint.Multiply(0.5)),
+    (holo.IntensityConstraint.Clamp(1, 2), holo.IntensityConstraint.Clamp(1, 2)),
+    (2500.0 * Pa, 2.5 * kPa),
+    (tixel.Interface.Name("eth0"), tixel.Interface.Name("eth0")),
+    (10 * mm, Length.from_m(0.01)),
+    (0.0 * mm, -0.0 * mm),
+    (2 * kHz, 2000 * Hz),
+    (2.0 * kHz, 2000.0 * Hz),
+    (200 * Hz, 200.0 * Hz),
+    (340 * m / s, Velocity.from_mm_s(340_000.0)),
+    (0.0 * rad, Angle.ZERO),
+    (180 * deg, Angle.from_deg(180.0)),
+]
+
+DISTINCT_PAIRS: list[tuple[object, object]] = [
+    (Phase(1), Phase(2)),
+    (Phase(1), Intensity(1)),
+    (Phase(1), 1),
+    (Intensity(1), Intensity(2)),
+    (SamplingConfig(10), SamplingConfig(20)),
+    (TransitionMode.Immediate, TransitionMode.Ext),
+    (LoopBehavior.Finite(2), LoopBehavior.Finite(3)),
+    (LoopBehavior.Infinite, LoopBehavior.Once),
+    (PatternBank.B0, PatternBank.B1),
+    (PatternBank.B0, ModulationBank.B0),
+    (tixel.Duration.from_millis(1), tixel.Duration.from_millis(2)),
+    (PatternEncoding.Full, PatternEncoding.Packed62),
+    (tixel.FirmwareConfig(), tixel.FirmwareConfig(ptp_kp_milli=tixel.FirmwareConfig().ptp_kp_milli + 1)),
+    (tixel.FirmwareVersion(0, 1, 2), tixel.FirmwareVersion(0, 1, 3)),
+    (tixel.Interface.Loopback(1), tixel.Interface.Loopback(2)),
+    (holo.IntensityConstraint.Multiply(0.5), holo.IntensityConstraint.Multiply(0.25)),
+    (holo.IntensityConstraint.Multiply(1.0), holo.IntensityConstraint.Clamp(0, 255)),
+    (1.0 * Pa, 2.0 * Pa),
+    (tixel.Interface.Auto, tixel.Interface.Name("eth0")),
+    (10 * mm, 11 * mm),
+    (10 * mm, 10.0),
+    (200 * Hz, 201 * Hz),
+    (1.0 * rad, 1.0 * deg),
+]
+
+
+@pytest.mark.parametrize(("lhs", "rhs"), EQUAL_PAIRS)
+def test_equal_values_compare_and_hash_alike(lhs: Hashable, rhs: Hashable) -> None:
+    assert lhs == rhs
+    assert not (lhs != rhs)
+    assert hash(lhs) == hash(rhs)
+    assert len({lhs, rhs}) == 1
+
+
+@pytest.mark.parametrize(("lhs", "rhs"), DISTINCT_PAIRS)
+def test_distinct_values_compare_unequal(lhs: object, rhs: object) -> None:
+    assert lhs != rhs
+    assert not (lhs == rhs)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (3000 * Hz, "must divide the ultrasound frequency"),
+        (3000.5 * Hz, "must divide the ultrasound frequency"),
+        (80_000 * Hz, "is out of range"),
+        (0.0 * Hz, "is out of range"),
+        (tixel.Duration.from_nanos(50_001), "must be a multiple of the ultrasound period"),
+        (tixel.Duration.from_nanos(1), "is out of range"),
+        (float("nan") * Hz, "is out of range"),
+        (0, "non-zero"),
+    ],
+)
+def test_an_invalid_sampling_config_cannot_be_constructed(value: object, message: str) -> None:
+    with pytest.raises(tixel.InvalidArgumentError, match=message):
+        SamplingConfig(loose(value))
+
+
+def test_value_types_are_immutable() -> None:
+    with pytest.raises(AttributeError):
+        loose(Phase(1)).value = 2
+    with pytest.raises(AttributeError):
+        loose(10 * mm).mm = 2.0
+
+
+@pytest.mark.parametrize("secs", [1e20, float("nan"), float("inf"), -1.0])
+def test_duration_from_secs_f64_rejects_unrepresentable_values(secs: float) -> None:
+    with pytest.raises(tixel.InvalidArgumentError):
+        tixel.Duration.from_secs_f64(secs)
+
+
+def test_duration_from_secs_f64_converts_representable_values() -> None:
+    assert tixel.Duration.from_secs_f64(0.0) == tixel.Duration.from_nanos(0)
+    assert tixel.Duration.from_secs_f64(1.5) == tixel.Duration.from_millis(1500)
+
+
+def test_sampling_config_reports_typed_period_and_frequency() -> None:
+    config = SamplingConfig(10)
+    assert config.period() == tixel.Duration.from_micros(250)
+    assert config.period() == tixel.params.ULTRASOUND_PERIOD.__class__.from_nanos(
+        10 * tixel.params.ULTRASOUND_PERIOD.as_nanos()
+    )
+    assert config.freq() == 4000.0 * Hz
+    assert isinstance(config.freq(), Freq)
+
+
+def test_units_have_explicit_constructors() -> None:
+    assert Length.from_mm(10.0) == 10 * mm
+    assert Length.from_m(1.0) == 1000 * mm
+    assert Freq.from_hz(200) == 200 * Hz
+    assert Freq.from_hz(200.0) == 200 * Hz
+    assert Angle.ZERO.rad == 0.0
+
+
+def test_phase_conversions() -> None:
+    assert Phase(1j) == Phase(0x40)
+    assert Phase(-1 + 0j) == Phase.PI
+    assert Phase(np.complex64(1j)) == Phase(0x40)
+    assert Phase(np.complex128(-1j)) == Phase(0xC0)
+    assert Phase(0x40).rad() == pytest.approx(np.pi / 2)
+    assert [10, 20, 30][Phase(1)] == 20
+    assert int(Phase(7)) == 7
+    with pytest.raises(TypeError):
+        Phase(loose(1.5))
+    assert not hasattr(Phase(0), "radian")
+
+
+def test_loop_behavior_and_transition_mode_names() -> None:
+    assert not hasattr(LoopBehavior, "ONCE")
+    assert not hasattr(TransitionMode, "SysTime")
+    with pytest.raises(tixel.InvalidArgumentError):
+        LoopBehavior.Finite(0)
+
+
+def test_firmware_version_orders_and_formats() -> None:
+    version = tixel.FirmwareVersion(1, 2, 3)
+    assert (version.major, version.minor, version.patch) == (1, 2, 3)
+    assert str(version) == "1.2.3"
+    assert tixel.FirmwareVersion(1, 2, 3) < tixel.FirmwareVersion(1, 3, 0)
+
+
+def test_firmware_config_takes_keywords_only() -> None:
+    assert tixel.FirmwareConfig() == tixel.FirmwareConfig()
+    config = tixel.FirmwareConfig(watchdog_timeout=None)
+    assert config.watchdog_timeout is None
+    assert tixel.FirmwareConfig(ptp_max_rate_ppb=100).ptp_max_rate_ppb == 100
+    with pytest.raises(TypeError):
+        loose(tixel.FirmwareConfig)(tixel.Duration.from_millis(1))
+
+
+def test_params_mirror_the_rust_constants() -> None:
+    params = tixel.params
+    assert params.ULTRASOUND_PERIOD == SamplingConfig.FREQ_40K.period()
+    assert Tixel.NUM_TRANSDUCERS == Geometry([Tixel([0.0, 0.0, 0.0])]).num_transducers()
+    assert Tixel.GRID_X * Tixel.GRID_Y == Tixel.NUM_TRANSDUCERS
+    assert params.DEFAULT_MAX_INFLIGHT >= 1
+    assert params.PWE_TABLE_SIZE == len(tixel.commands.SetPulseWidthTable.empty_table())
+    assert params.BUFFER_SIZE_MIN >= 1
+    assert params.NUM_FOCI_MAX >= 1
+    assert params.EMISSION_MAX_INDICES >= params.BUFFER_SIZE_MIN
+    assert params.MOD_BUFFER_SAMPLES >= params.BUFFER_SIZE_MIN
+    assert params.PULSE_WIDTH_PERIOD > 0
+    assert set(params.__all__) <= set(dir(params))
+    for name in ("NUM_TRANSDUCERS", "GRID_X", "GRID_Y", "PITCH_MM", "ROTATION_NORM_TOLERANCE", "DEVICE_QUEUE_FRAMES"):
+        assert not hasattr(params, name)
+    for name in ("DEFAULT_MAX_INFLIGHT", "PORT"):
+        assert not hasattr(tixel, name)
+
+
+def test_geometry_helpers() -> None:
+    np.testing.assert_array_equal(point(1 * mm, 2 * mm, 3 * m), [1.0, 2.0, 3000.0])
+    np.testing.assert_array_equal(offset(1 * mm, 2 * mm, 3 * mm), [1.0, 2.0, 3.0])
+    with pytest.raises(TypeError):
+        offset(loose(1.0), 2 * mm, 3 * mm)
+
+    geometry = Geometry([Tixel([0.0, 0.0, 0.0]), Tixel([Tixel.DEVICE_WIDTH, 0.0, 0.0])])
+    assert repr(geometry) == f"Geometry(num_devices=2, num_transducers={2 * Tixel.NUM_TRANSDUCERS})"
+    devices = list(geometry)
+    assert [device.idx() for device in devices] == [0, 1]
+    assert repr(devices[1]) == f"Device(idx=1, num_transducers={Tixel.NUM_TRANSDUCERS})"
+    assert geometry == Geometry([Tixel([0.0, 0.0, 0.0]), Tixel([Tixel.DEVICE_WIDTH, 0.0, 0.0])])
+    assert geometry != Geometry([Tixel([0.0, 0.0, 0.0])])
+    assert geometry != Geometry([Tixel([0.0, 0.0, 0.0]), Tixel([Tixel.DEVICE_WIDTH, 0.0, 1.0])])
+    assert devices[0] == geometry[0]
+    assert devices[0] != geometry[1]
+    np.testing.assert_allclose(devices[1].position(1), [Tixel.DEVICE_WIDTH + Tixel.PITCH_MM, 0.0, 0.0])
+    with pytest.raises(IndexError):
+        devices[1].position(Tixel.NUM_TRANSDUCERS)
+    np.testing.assert_allclose(devices[1].to_local([Tixel.DEVICE_WIDTH + 1.0, 2.0, 3.0]), [1.0, 2.0, 3.0])
+
+    rotated = Geometry([Tixel([10.0, 0.0, 0.0], [np.cos(np.pi / 4), 0.0, 0.0, np.sin(np.pi / 4)])])[0]
+    np.testing.assert_allclose(rotated.to_local([10.0, 5.0, 0.0]), [5.0, 0.0, 0.0], atol=1e-5)
+
+
+def test_transducer_mask_queries() -> None:
+    geometry = Geometry([Tixel([0.0, 0.0, 0.0]), Tixel([Tixel.DEVICE_WIDTH, 0.0, 0.0])])
+    everything = pattern.TransducerMask.AllEnabled
+    everything.validate(geometry)
+    assert everything.is_enabled(1, 3)
+    assert everything.num_enabled(geometry) == geometry.num_transducers()
+
+    rows = [[tr % 2 == 0 for tr in range(Tixel.NUM_TRANSDUCERS)] for _ in range(2)]
+    mask = pattern.TransducerMask.Masked(rows)
+    mask.validate(geometry)
+    assert mask.is_enabled(0, 0)
+    assert not mask.is_enabled(1, 1)
+    assert mask.num_enabled(geometry) == sum(sum(row) for row in rows)
+    with pytest.raises(IndexError):
+        mask.is_enabled(2, 0)
+    with pytest.raises(IndexError):
+        mask.is_enabled(0, Tixel.NUM_TRANSDUCERS)
+
+    short = pattern.TransducerMask.Masked(rows[:1])
+    with pytest.raises(tixel.TixelError, match="device slots"):
+        short.validate(geometry)
+
+
+def test_control_points_expose_their_fields() -> None:
+    control_point = ControlPoint([1.0, 2.0, 3.0], Phase(0x20))
+    np.testing.assert_array_equal(control_point.point, [1.0, 2.0, 3.0])
+    assert control_point.phase_offset == Phase(0x20)
+    assert control_point == ControlPoint([1.0, 2.0, 3.0], 0x20)
+    assert control_point != ControlPoint([1.0, 2.0, 3.0], Phase.ZERO)
+    with pytest.raises(TypeError):
+        loose(ControlPoint)([1.0, 2.0, 3.0])
+
+    control_points = ControlPoints([control_point, ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)], Intensity(0x80))
+    assert control_points.points == [control_point, ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)]
+    assert control_points.intensity == Intensity(0x80)
+    assert ControlPoints([control_point]) == ControlPoints([control_point], Intensity.MAX)
+    assert ControlPoints(control_point) == ControlPoints([control_point], Intensity.MAX)
+    assert control_points == ControlPoints([control_point, ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)], 0x80)
+    assert control_points != ControlPoints([control_point], 0x80)
+
+
+def test_control_points_from_an_n_by_3_ndarray() -> None:
+    rows = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    expected = ControlPoints([ControlPoint([1.0, 2.0, 3.0], Phase.ZERO), ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)], 0x80)
+    assert ControlPoints(rows, Intensity(0x80)) == expected
+    assert ControlPoints(rows.astype(np.float32), 0x80) == expected
+    assert ControlPoints(rows.astype(np.int64), 0x80) == expected
+    assert ControlPoints(np.asfortranarray(rows), 0x80) == expected
+    assert ControlPoints(np.zeros((0, 3)), 0x80).points == []
+    assert ControlPoints(rows) == ControlPoints(rows, Intensity.MAX)
+    assert ControlPoints(rows[0]) == ControlPoints([ControlPoint([1.0, 2.0, 3.0], Phase.ZERO)], Intensity.MAX)
+    with pytest.raises(tixel.InvalidArgumentError, match=r"shape \(3,\) or \(n, 3\)"):
+        ControlPoints(np.zeros(2), 0x80)
+    with pytest.raises(tixel.InvalidArgumentError, match=r"shape \(3,\) or \(n, 3\)"):
+        ControlPoints(np.zeros((2, 2)), 0x80)
+    with pytest.raises(TypeError, match="real-valued dtype"):
+        ControlPoints(np.zeros((2, 3), dtype=np.complex64), 0x80)
+    with pytest.raises(TypeError, match="masked arrays"):
+        ControlPoints(np.ma.masked_array(rows), 0x80)
+    with pytest.raises(TypeError, match="a ControlPoint, a sequence of ControlPoint"):
+        loose(ControlPoints)([[1.0, 2.0, 3.0]], 0x80)
+
+
+def test_modulation_options_expose_their_fields() -> None:
+    sine = modulation.SineOption()
+    assert (sine.amplitude, sine.offset, sine.clamp) == (0xFF, 0x80, False)
+    assert sine.phase == Angle.ZERO
+    assert sine == modulation.SineOption()
+    assert sine != modulation.SineOption(amplitude=0x80)
+    assert "amplitude: 255" in repr(sine)
+    custom = modulation.SineOption(phase=90 * deg)
+    assert custom.phase == 90 * deg
+
+    square = modulation.SquareOption()
+    assert (square.low, square.high, square.duty) == (0x00, 0xFF, 0.5)
+    assert square == modulation.SquareOption()
+    assert square != modulation.SquareOption(duty=0.25)
+    assert "duty: 0.5" in repr(square)
+
+    fourier = modulation.FourierOption()
+    assert (fourier.scale_factor, fourier.clamp, fourier.offset) == (None, False, 0x00)
+    assert modulation.FourierOption(scale_factor=0.5).scale_factor == 0.5
+    assert fourier == modulation.FourierOption()
+    assert fourier != modulation.FourierOption(clamp=True)
+    assert "clamp: false" in repr(fourier)
+
+    component = modulation.SineComponent(100 * Hz, sine)
+    assert component.freq == 100 * Hz
+    assert isinstance(component.freq, Freq)
+    assert component.option == sine
+    assert component == modulation.SineComponent(100 * Hz, modulation.SineOption())
+    assert component != modulation.SineComponent(200 * Hz, sine)
+    assert modulation.SineComponent(100.0 * Hz, sine).freq == 100.0 * Hz
+    assert "SineComponent" in repr(component)
+
+
+def test_modulation_buffer_numpy_round_trip() -> None:
+    values = np.arange(8, dtype=np.uint8)
+    buf = modulation.ModulationBuffer.from_array(values)
+    assert len(buf) == 8
+    assert repr(buf) == "ModulationBuffer(len=8)"
+    out = buf.to_numpy()
+    assert out.dtype == np.uint8
+    np.testing.assert_array_equal(out, values)
+    out[0] = 0xAA
+    assert buf[0] == 0
+
+    assert buf == modulation.ModulationBuffer.from_array(list(range(8)))
+    assert buf == modulation.ModulationBuffer.from_array(bytes(range(8)))
+    assert buf != modulation.ModulationBuffer(8)
+    assert buf != list(range(8))
+
+    buf.copy_from(values[::-2])
+    np.testing.assert_array_equal(buf.to_numpy(), values[::-2])
+
+    with pytest.raises(TypeError, match="uint8"):
+        buf.copy_from(loose(values.astype(np.int64)))
+    with pytest.raises(tixel.InvalidArgumentError, match="shape"):
+        buf.copy_from(loose(values.reshape(2, 4)))
+    with pytest.raises(TypeError, match="ndarray"):
+        buf.copy_from(loose([1, 2, 3]))
+    with pytest.raises(TypeError):
+        modulation.ModulationBuffer.from_array(loose("abc"))
+    with pytest.raises(TypeError, match="uint8"):
+        modulation.ModulationBuffer.from_array(loose(values.astype(np.float32)))
+    np.testing.assert_array_equal(buf.to_numpy(), values[::-2])
+
+    tixel.commands.Modulation(SamplingConfig.FREQ_4K, buf)
+
+
+def test_modulation_names_follow_rust() -> None:
+    buf = modulation.modulation_buffer()
+    modulation.constant(amplitude=0x40, dst=buf)
+    assert list(buf) == [0x40, 0x40]
+    with pytest.raises(TypeError):
+        loose(modulation.constant)(intensity=0x40, dst=buf)
+
+    assert modulation.samples_per_period(10, 200 * Hz) == 20
+    assert modulation.samples_per_period(10, 3 * Hz) is None
+    assert modulation.samples_per_period(0, 200 * Hz) is None
+    assert modulation.samples_per_period(10, 200.0 * Hz) == 20
+    assert modulation.samples_per_period(10, 0.5 * Hz) == 8000
+    with pytest.raises(TypeError):
+        modulation.samples_per_period(10, loose(200))
+
+
+def test_amplitude_accessors_follow_rust() -> None:
+    assert (2.5 * kPa).pascal == pytest.approx(2500.0)
+    assert (121.5 * dB).spl == pytest.approx(121.5, abs=1e-3)
+    assert not hasattr(1.0 * Pa, "as_pascal")
+    assert not hasattr(1.0 * Pa, "as_spl")
+
+
+def test_wavelength_is_a_length() -> None:
+    wavelength = pattern.wavelength(340 * m / s)
+    assert isinstance(wavelength, Length)
+    assert wavelength == 8.5 * mm
+
+
+def test_holo_wavelength_must_be_a_length() -> None:
+    geometry = Geometry([Tixel([0.0, 0.0, 0.0])])
+    foci = [holo.AmplitudeTarget(geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm), 2.5e3 * Pa)]
+    with pytest.raises(TypeError, match="Length"):
+        holo.naive(geometry, foci, loose(8.5), holo.NaiveOption(), geometry.phase_buffer(), geometry.intensity_buffer())
+
+
+def test_frames_are_re_encoded_in_place() -> None:
+    geometry = Geometry([Tixel([0.0, 0.0, 0.0])])
+    frames = tixel.Frames()
+    assert frames.is_empty()
+    assert len(frames) == 0
+
+    frames.encode_into(geometry, tixel.commands.Clear())
+    encoded = len(frames)
+    assert encoded > 0
+    held = frames[0]
+    frames.encode_into(geometry, tixel.commands.each(lambda _: tixel.commands.Clear()))
+    assert len(frames) == encoded
+    assert isinstance(held, tixel.Frame)
+
+    invalid = tixel.commands.SetOutputMask([[0xFF]])
+    with pytest.raises(tixel.TixelError):
+        frames.encode_into(geometry, invalid)
+    assert frames.is_empty()
+    with pytest.raises(TypeError):
+        frames.encode_into(geometry, loose(1))
+
+
+def test_signatures_are_introspectable() -> None:
+    assert list(inspect.signature(pattern.focus).parameters) == ["geometry", "target", "wavelength", "dst"]
+    assert list(inspect.signature(tixel.commands.FociStm).parameters) == ["config", "points", "option"]
+    assert list(inspect.signature(modulation.constant).parameters) == ["amplitude", "dst"]
+    assert list(inspect.signature(modulation.samples_per_period).parameters) == ["divider", "freq"]

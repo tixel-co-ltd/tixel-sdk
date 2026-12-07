@@ -1,0 +1,52 @@
+---
+title: Silencing
+description: Suppress audible noise by interpolating abrupt changes of phase and intensity with the Silencer
+sidebar:
+  order: 4
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/silencer.rs?raw";
+import pySample from "@codes/python/examples/tutorial/silencer.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/silencer.cs?raw";
+
+Moving the focus quickly or changing the intensity abruptly produces audible noise.
+Tixel has a feature called the [Silencer](/tixel-sdk/en/guide/silencer/) that suppresses it.
+The Silencer interpolates changes of phase and amplitude to suppress audible noise.
+
+Use `SetSilencer` to configure the Silencer.
+The Silencer is enabled by default.
+To disable it, send `SetSilencer::disable()`.
+
+To experience the effect of the Silencer, try running the following code.
+
+:::caution
+Running the following code produces loud noise, so be careful when running it.
+:::
+
+<CodeTabs rust={excerpt(sample, "disable")} python={excerpt(pySample, "disable")} csharp={excerpt(csSample, "disable")} />
+
+The default Silencer interpolates the amplitude over 0.25 ms and the phase over 1 ms.
+With this setting, the sampling period of `FociStm` / `PatternStm` must be at least 1 ms and that of `Modulation` at least 0.25 ms; shorter periods result in an error.
+
+For example, the following code has a sampling period of 1/50 Hz/40 = 0.5 ms, so it results in an error.
+
+<CodeTabs rust={excerpt(sample, "err")} python={excerpt(pySample, "err")} csharp={excerpt(csSample, "err")} />
+
+There are the following ways to avoid this error.
+
+1. Lower the sampling rate.
+    - With 20 points, the sampling period is 1/50 Hz/20 = 1 ms, so no error occurs.
+2. Shorten the interpolation time of the Silencer.
+    - The default interpolation times (0.25 ms for amplitude, 1 ms for phase) [can be changed](/tixel-sdk/en/api/command/silencer/).
+      For example, setting it to 0.5 ms avoids the error.
+    - Note, however, that shortening it makes the noise louder accordingly.
+      Setting the interpolation time to 25 µs is equivalent to disabling the Silencer.
+
+<CodeTabs rust={excerpt(sample, "workaround")} python={excerpt(pySample, "workaround")} csharp={excerpt(csSample, "workaround")} />
+
+3. Use [`FixedUpdateRate`](/tixel-sdk/en/api/command/silencer/).
+    - However, the output may move on to the next data before reaching the specified phase or amplitude.
+4. Set `strict_mode` of `FixedCompletionTime` to `false`.
+    - It only ignores the error, so it is not recommended.

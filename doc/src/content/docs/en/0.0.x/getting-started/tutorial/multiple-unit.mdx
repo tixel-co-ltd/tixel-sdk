@@ -1,0 +1,52 @@
+---
+title: Multiple Units
+description: Daisy-chain several Tixel Units and treat them as one array
+sidebar:
+  order: 2
+slug: en/0.0.x/getting-started/tutorial/multiple-unit
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+Several daisy-chained Units can be treated as one large array.
+
+When using several Units, pass `Tixel` values to `Geometry::new` **in the order the Units are connected**.
+The Units are numbered 0, 1, 2, ... starting from the one closest to the PC (see [Hardware](/tixel-sdk/en/0.0.x/getting-started/setup/hardware/)).
+The following shows the steps for connecting two Units.
+
+## Translation Only
+
+For example, if the first Unit is placed on the left and the second on the right, and the global coordinates are taken to be the same as the local coordinates of the first Unit, the code is as follows.
+
+<CodeTabs rust={"let geometry = Geometry::new(vec![\n    Tixel::new(Point3::origin(), UnitQuaternion::identity()),\n    Tixel::new(\n        Point3::new(Tixel::DEVICE_WIDTH, 0.0, 0.0),\n        UnitQuaternion::identity(),\n    ),\n]);"} python={"geometry = Geometry(\n    [\n        Tixel([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),\n        Tixel([Tixel.DEVICE_WIDTH, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),\n    ]\n)"} csharp={"using var geometry = new Geometry(new[]\n{\n    new TixelDevice(new Vector3(0.0f, 0.0f, 0.0f), Quaternion.Identity),\n    new TixelDevice(new Vector3(TixelDevice.DeviceWidth, 0.0f, 0.0f), Quaternion.Identity),\n});"} />
+
+Here the first argument is the position of the Unit in global coordinates and the second argument is its rotation.
+The position of a Unit is the position of its 0th transducer.
+`Tixel::DEVICE_WIDTH` is the width of a Unit (210 mm).
+
+### Choosing the Global Coordinates
+
+The origin and orientation of the global coordinates used in the SDK can be chosen freely.
+For example, if the global coordinates are taken to be the same as the local coordinates of the second Unit, the first Unit is shifted in the -x direction as follows.
+
+<CodeTabs rust={"Geometry::new(vec![\n    Tixel::new(\n        Point3::new(-Tixel::DEVICE_WIDTH, 0.0, 0.0),\n        UnitQuaternion::identity(),\n    ),\n    Tixel::new(Point3::origin(), UnitQuaternion::identity()),\n]);"} python={"Geometry(\n    [\n        Tixel([-Tixel.DEVICE_WIDTH, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),\n        Tixel([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),\n    ]\n)"} csharp={"new Geometry(new[]\n{\n    new TixelDevice(new Vector3(-TixelDevice.DeviceWidth, 0.0f, 0.0f), Quaternion.Identity),\n    new TixelDevice(new Vector3(0.0f, 0.0f, 0.0f), Quaternion.Identity),\n});"} />
+
+## Translation and Rotation
+
+The rotation of a Unit is given by the second argument of `Tixel::new` (a `UnitQuaternion`).
+For example, placing the second Unit in the +z direction and rotating it by 90° around the y axis looks like this.
+
+<CodeTabs rust={"Geometry::new(vec![\n    Tixel::new(Point3::origin(), UnitQuaternion::identity()),\n    Tixel::new(\n        Point3::new(0.0, 0.0, Tixel::DEVICE_WIDTH),\n        UnitQuaternion::from_axis_angle(&Vector3::y_axis(), FRAC_PI_2),\n    ),\n]);"} python={"Geometry(\n    [\n        Tixel([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]),\n        Tixel(\n            [0.0, 0.0, Tixel.DEVICE_WIDTH],\n            [math.cos(math.pi / 4), 0.0, math.sin(math.pi / 4), 0.0],\n        ),\n    ]\n)"} csharp={"new Geometry(new[]\n{\n    new TixelDevice(new Vector3(0.0f, 0.0f, 0.0f), Quaternion.Identity),\n    new TixelDevice(\n        new Vector3(0.0f, 0.0f, TixelDevice.DeviceWidth),\n        Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2.0f)\n    ),\n});"} />
+
+## Synchronization Between Units
+
+The output of the Units is synchronized automatically.
+However, if only some of the Units are power-cycled, for example, the playback positions of modulation and so on stay misaligned between the Units.
+In that case, realign them with `Controller::realign`.
+
+<CodeTabs rust={"let controller = Controller::open(&geometry, &TransportOption::default()).await?;\ncontroller.realign().await?;"} python={"client = await Client.open(geometry, TransportOption())\nawait client.realign()"} csharp={"using var client = await Client.OpenAsync(geometry, new TransportOption());\nawait client.RealignAsync();"} />
+
+Right after power-on, `realign` is not possible until the Units are synchronized (`RealignError::NotLocked`).
+The output is interrupted during `realign`.
+
+See [Time Synchronization](/tixel-sdk/en/0.0.x/guide/time-sync/) for details on clock synchronization.

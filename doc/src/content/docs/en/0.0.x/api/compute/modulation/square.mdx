@@ -1,0 +1,46 @@
+---
+title: square
+description: Modulation that generates a square-wave amplitude modulation
+sidebar:
+  order: 22
+srcPath: crates/tixel-rs-modulation/src/square.rs
+slug: en/0.0.x/api/compute/modulation/square
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import ModulationPlot from "@components/ModulationPlot.astro";
+
+`square` generates a square-wave amplitude modulation.
+It switches between the two values `high` and `low` at the specified frequency `freq`.
+
+<ModulationPlot kind="square" />
+
+## API
+
+<CodeTabs rust={"square(freq, &option, config, &mut dst)?;"} python={"square(freq, option, config, dst)"} csharp={"Modulation.Square(freq, option, config, dst);"} />
+
+| Parameter | Type             | Description                                                                                       |
+| --------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| `freq`    | `Freq`           | modulation frequency                                                                              |
+| `option`  | `&SquareOption`  | additional options (see below)                                                                    |
+| `config`  | `SamplingConfig` | sampling configuration (see [Modulation](/tixel-sdk/en/0.0.x/api/compute/modulation/#samplingconfig)) |
+| `dst`     | `&mut Vec<u8>`   | output buffer                                                                                     |
+
+`freq` is specified in the same way, and subject to the same [constraints](/tixel-sdk/en/0.0.x/api/compute/modulation/sine/#constraints), as [sine](/tixel-sdk/en/0.0.x/api/compute/modulation/sine/).
+
+## SquareOption
+
+<CodeTabs rust={"SquareOption {\n    low,\n    high,\n    duty,\n}"} python={"SquareOption(\n    low=low,\n    high=high,\n    duty=duty,\n)"} csharp={"new SquareOption\n{\n    Low = low,\n    High = high,\n    Duty = duty,\n}"} />
+
+| Field  | Type  | Default   | Description                               |
+| ------ | ----- | --------- | ----------------------------------------- |
+| `low`  | `u8`  | `u8::MIN` | amplitude of the low level                |
+| `high` | `u8`  | `u8::MAX` | amplitude of the high level               |
+| `duty` | `f32` | `0.5`     | fraction of the period occupied by `high` |
+
+Within one period, the `duty` fraction (the number of samples is rounded down) is `high` and the remainder is `low`.
+If `duty` is outside \[0, 1], `ModulationError::DutyOutOfRange` is returned.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::units::Hz;\nuse tixel_rs::value::SamplingConfig;\nuse tixel_rs_modulation::{SquareOption, modulation_buffer, square};\n\nlet mut dst = modulation_buffer();\n\nsquare(\n    150 * Hz,\n    &SquareOption {\n        low: u8::MIN,\n        high: u8::MAX,\n        duty: 0.5,\n    },\n    SamplingConfig::FREQ_4K,\n    &mut dst,\n)?;"} python={"from tixel.units import Hz\nfrom tixel.value import SamplingConfig\nfrom tixel_modulation import SquareOption, modulation_buffer, square\n\ndst = modulation_buffer()\n\nsquare(\n    150 * Hz,\n    SquareOption(\n        low=0x00,\n        high=0xFF,\n        duty=0.5,\n    ),\n    SamplingConfig.FREQ_4K,\n    dst,\n)"} csharp={"using Tixel;\nusing static Tixel.Units;\n\nusing var dst = Modulation.ModulationBuffer();\n\nModulation.Square(\n    150 * Hz,\n    new SquareOption\n    {\n        Low = 0x00,\n        High = 0xFF,\n        Duty = 0.5f,\n    },\n    SamplingConfig.Freq4k,\n    dst\n);"} />

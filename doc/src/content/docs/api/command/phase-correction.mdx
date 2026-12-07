@@ -1,0 +1,52 @@
+---
+title: SetPhaseCorrection
+description: 振動子ごとの位相補正 SetPhaseCorrection
+sidebar:
+  order: 8
+srcPath: crates/tixel-rs/src/commands/operation/phase_correction.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/phase-correction.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/phase-correction-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/phase-correction-example.py?raw";
+import pySample from "@codes/python/examples/api/command/phase-correction.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/phase-correction-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/phase-correction.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetPhaseCorrection` は, 各振動子へ加える位相オフセットを設定するコマンドです.
+ここで設定したオフセットは以降のすべての出力位相へ加算されます.
+振動子ごとの個体差を補正するためのもので, Pattern とは独立に保持されます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| フィールド | 型                | 説明                                                                                     |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `phases`   | `Vec<Vec<Phase>>` | デバイスごとの位相オフセット表. `Geometry::phase_buffer()` で確保する (初期値 0 = 補正なし) |
+
+位相補正は [Clear](/tixel-sdk/api/command/clear/) でも `open` でも消えません.
+電源投入直後は全振動子 0 (補正なし) です.
+
+## 保存
+
+位相補正は Unit に保存できます.
+
+<CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
+
+`Controller::store_phase_correction()` は, 現在の位相補正を保存します.
+保存すると出力が止まり, 自動では再開しません.
+出力を再開するには, 続けて `Controller::init_arrays()` を呼びます.
+
+保存した位相補正は電源投入時に自動では読み込まれません.
+使うときは, `open` の後に `Controller::restore_phase_correction()` を 1 度呼びます.
+
+<CodeTabs rust={excerpt(fullSample, "restore")} python={excerpt(pyFullSample, "restore")} csharp={excerpt(csFullSample, "restore")} />
+
+保存していない場合や, 保存したデータを読めない場合はエラーになります.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

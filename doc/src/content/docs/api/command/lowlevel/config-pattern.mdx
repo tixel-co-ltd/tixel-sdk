@@ -1,0 +1,38 @@
+---
+title: ConfigPattern
+description: Pattern バンクの設定
+sidebar:
+  order: 13
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/lowlevel/bank.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/lowlevel/bank-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/lowlevel/bank-example.py?raw";
+import pySample from "@codes/python/examples/api/command/lowlevel/bank.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/lowlevel/bank-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/lowlevel/bank.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`ConfigPattern` は, Pattern バンクの再生パラメータを設定する低レベルコマンドです.
+設定は書き込まれるだけで, 有効化するには [ActivatePatternBank](/tixel-sdk/api/command/lowlevel/activate-pattern-bank/) を送ります.
+Foci STM の焦点列を書いたバンクもこのコマンドで設定します.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| フィールド      | 型                | 説明                                              |
+| --------------- | ----------------- | ------------------------------------------------- |
+| `bank`          | `PatternBank`     | 対象バンク                                        |
+| `config`        | `SamplingConfig`  | 再生サンプリング周波数                            |
+| `size`          | `usize`           | バンク内のサンプル数 (1 以上 1024 以下)           |
+| `loop_behavior` | `LoopBehavior`    | 再生ループ回数 (`Infinite` / `Finite`)            |
+
+`loop_behavior` が `Finite(n)` のとき, `n` 周再生した後は最後のサンプルを出し続けます (無音にはならない).
+`LoopBehavior::ONCE` は `Finite(1)` です.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

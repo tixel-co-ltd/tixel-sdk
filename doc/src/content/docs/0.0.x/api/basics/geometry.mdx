@@ -1,0 +1,93 @@
+---
+title: Geometry
+description: Unit の物理配置を表現する Geometry
+sidebar:
+  order: 0
+srcPath: crates/tixel-rs-core/src/geometry/mod.rs
+slug: 0.0.x/api/basics/geometry
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+
+`Geometry` は Tixel Unit の物理配置 (位置・姿勢) を表現します.
+
+<CodeTabs>
+  <Fragment slot="rust">
+    <Code code={"Geometry::new(vec![Tixel::new(\n    Point3::origin(),\n    UnitQuaternion::identity(),\n)]);"} lang="rust" />
+
+    `Tixel::new(origin, rotation)` は原点位置 (`Point3`) と姿勢 (`UnitQuaternion`) から 1 台の Unit を構築します.
+    `Tixel::default()` は原点に回転なしで置いた Unit です.
+  </Fragment>
+
+  <Fragment slot="python">
+    <Code code={"Geometry([Tixel([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0])])"} lang="python" />
+
+    `Tixel(origin, rotation)` は原点位置と姿勢 (`[w, x, y, z]` の単位クォータニオン) から 1 台の Unit を構築します.
+    `Tixel()` は原点に回転なしで置いた Unit です.
+  </Fragment>
+
+  <Fragment slot="csharp">
+    <Code code={"new Geometry(new[] { new TixelDevice(Vector3.Zero, Quaternion.Identity) });"} lang="csharp" />
+
+    `new TixelDevice(origin, rotation)` は原点位置 (`Vector3`) と姿勢 (`Quaternion`) から 1 台の Unit を構築します.
+    `new TixelDevice()` は原点に回転なしで置いた Unit です.
+  </Fragment>
+</CodeTabs>
+
+`Geometry::new` に複数台を渡すと, 先頭から順にデバイス番号 (`idx`) が割り振られます.
+1 デバイスは 1 Unit に対応します.
+`Geometry::new` には, PC に近い Unit から順に渡します.
+
+## API
+
+配置全体の情報取得と, 各 `Device` へのアクセスを提供します.
+
+<CodeTabs rust={"let num_devices = geometry.num_devices();\nlet total_transducers = geometry.num_transducers();\nlet array_center = geometry.center();\n\nfor device in &geometry {\n    let _ = device;\n}\n\nlet first = &geometry[0];"} python={"num_devices = geometry.num_devices()\ntotal_transducers = geometry.num_transducers()\narray_center = geometry.center()\n\nfor device in geometry:\n    pass\n\nfirst = geometry[0]"} csharp={"var numDevices = geometry.NumDevices;\nvar totalTransducers = geometry.NumTransducers;\nvar arrayCenter = geometry.Center;\n\nforeach (var dev in geometry)\n{\n}\n\nvar first = geometry[0];"} />
+
+| メソッド               | 返り値                             | 説明                                  |
+| ---------------------- | ---------------------------------- | ------------------------------------- |
+| `num_devices()`        | `usize`                            | デバイス台数                          |
+| `num_transducers()`    | `usize`                            | 全デバイスの振動子総数                |
+| `center()`             | `Point3<f32>`                      | アレイ全体の中心座標                  |
+| `phase_buffer()`       | `Vec<Vec<Phase>>`                  | 位相バッファを確保 (初期値 0)         |
+| `intensity_buffer()`   | `Vec<Vec<Intensity>>`              | 振幅バッファを確保 (初期値最大)       |
+| `output_mask_buffer()` | `Vec<Vec<u8>>`                     | `SetOutputMask` 用の出力マスクバッファを確保 (初期値 `0xFF`) |
+| `is_empty()`           | `bool`                             | デバイスが 1 台も無いか               |
+| `iter()` / `&geometry` | `Iterator<Item = &Device>`         | 各 `Device` を走査                    |
+| `geometry[i]`          | `&Device`                          | `i` 番目の `Device` を取得            |
+
+バッファはいずれも `[デバイス][振動子]` の 2 次元で, 振動子の並びは `Device::positions()` と同じです.
+
+## Device
+
+1 台のデバイス (Unit) を表します.
+`geometry[i]` または `&geometry` の走査で得ます.
+各振動子の位置や, デバイスの姿勢を取得できます.
+振動子の法線方向はデバイス内で共通で, `axial_direction()` が返します.
+
+<CodeTabs rust={"let idx = device.idx();\nlet num_transducers = device.num_transducers();\nlet center = device.center();\nlet rotation = device.rotation();\nlet x = device.x_direction();\nlet y = device.y_direction();\nlet axial = device.axial_direction();\nlet positions = device.positions();\nlet pos0 = device.position(0);\nlet local = device.to_local(center);"} python={"idx = device.idx()\nnum_transducers = device.num_transducers()\ncenter = device.center()\nrotation = device.rotation()\nx = device.x_direction()\ny = device.y_direction()\naxial = device.axial_direction()\npositions = device.positions()\npos0 = device.position(0)\nlocal = device.to_local(center)"} csharp={"var idx = device.Idx;\nvar numTransducers = device.NumTransducers;\nvar center = device.Center;\nvar rotation = device.Rotation;\nvar x = device.XDirection;\nvar y = device.YDirection;\nvar axial = device.AxialDirection;\nvar positions = device.Positions;\nvar pos0 = device.Position(0);\nvar local = device.ToLocal(center);"} />
+
+| メソッド             | 返り値                  | 説明                                          |
+| -------------------- | ----------------------- | --------------------------------------------- |
+| `idx()`              | `usize`                 | `Geometry` 内でのデバイス番号                 |
+| `num_transducers()`  | `usize`                 | 振動子数                                      |
+| `center()`           | `Point3<f32>`           | デバイス中心座標                              |
+| `rotation()`         | `UnitQuaternion<f32>`   | デバイスの姿勢 (回転)                         |
+| `x_direction()`      | `UnitVector3<f32>`      | ローカル x 軸方向                             |
+| `y_direction()`      | `UnitVector3<f32>`      | ローカル y 軸方向                             |
+| `axial_direction()`  | `UnitVector3<f32>`      | 軸方向 (超音波の放射方向)                     |
+| `positions()`        | `&[Point3<f32>]`        | 全振動子の位置                                |
+| `position(i)`        | `Point3<f32>`           | `i` 番目の振動子の位置                        |
+| `to_local(p)`        | `Point3<f32>`           | グローバル座標 `p` をデバイスのローカル座標 (先頭の振動子が原点) へ変換 |
+
+## 座標ヘルパ
+
+座標を組み立てるヘルパがあります.
+引数の型が `Length` になっており, `150 * mm` のように単位を指定することができます ([単位](/tixel-sdk/0.0.x/api/basics/units/) 参照).
+座標の内部表現は mm です.
+
+| 関数                | 返り値          | 説明                                         |
+| ------------------- | --------------- | -------------------------------------------- |
+| `point(x, y, z)`    | `Point3<f32>`   | 絶対座標の点                                 |
+| `offset(x, y, z)`   | `Vector3<f32>`  | 相対変位ベクトル                             |

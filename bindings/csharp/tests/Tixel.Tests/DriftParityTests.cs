@@ -1,0 +1,115 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using Tixel;
+using Xunit;
+using static Tixel.Units;
+
+namespace Tixel.Tests
+{
+    public class DriftParityTests
+    {
+        [Fact]
+        public void SamplingConfigConstructors()
+        {
+            Assert.True(new SamplingConfig(512).Divide() == 512);
+            Assert.InRange(new SamplingConfig(4000 * Hz).Freq().Hz, 3999f, 4001f);
+            Assert.Equal(TimeSpan.FromMilliseconds(1), new SamplingConfig(TimeSpan.FromMilliseconds(1)).Period());
+            Assert.Throws<TixelException>(() => new SamplingConfig(0));
+        }
+
+        [Fact]
+        public void AnStmSamplingConfigIsTheLoopFrequencyTimesTheSampleCount()
+        {
+            Assert.Equal(40000, new SamplingConfig(1 * Hz * 1).Divide());
+            Assert.Equal(100, new SamplingConfig(100.0f * Hz * 4).Divide());
+            Assert.Equal(10, new SamplingConfig(TimeSpan.FromMilliseconds(1) / 4).Divide());
+            Assert.Throws<TixelException>(() => new SamplingConfig(4001.0f * Hz));
+        }
+
+        [Fact]
+        public void DeviceIsEmpty()
+        {
+            using var geometry = Fixture.SingleDevice();
+            Assert.False(geometry[0].IsEmpty);
+        }
+
+        [Fact]
+        public void GeometryIterationAndDeviceCenter()
+        {
+            using var geometry = new Geometry(new[]
+            {
+                new TixelDevice(Vector3.Zero),
+                new TixelDevice(new Vector3(TixelDevice.DeviceWidth, 0f, 0f)),
+            });
+            Assert.False(geometry.IsEmpty);
+            Assert.Equal(2, geometry.Count());
+            var center = geometry[0].Center;
+            Assert.True(center.X > 0f && center.Y > 0f);
+        }
+
+        [Fact]
+        public void PatternGeometryAndTransducerVariants()
+        {
+            using var geometry = Fixture.SingleDevice();
+            var wavelength = Pattern.Wavelength(340 * m / s);
+            var device = geometry[0];
+            var target = device.Center + new Vector3(0f, 0f, 150f);
+
+            using var dst = geometry.PhaseBuffer();
+            Pattern.Focus(geometry, target, wavelength, dst);
+            var e = Pattern.FocusTransducer(device.Position(0), target, wavelength);
+            Assert.Equal(e, dst[0][0]);
+
+            Pattern.Plane(geometry, new Vector3(0f, 0f, 1f), wavelength, dst);
+            var pe = Pattern.PlaneTransducer(device.Position(0), new Vector3(0f, 0f, 1f), wavelength);
+            Assert.Equal(pe, dst[0][0]);
+
+            Pattern.Bessel(geometry, device.Center, new Vector3(0f, 0f, 1f), 0.3f * rad, wavelength, dst);
+            var be = Pattern.BesselTransducer(device.Position(0), device.Center, new Vector3(0f, 0f, 1f), 0.3f * rad, wavelength);
+            Assert.Equal(be, dst[0][0]);
+        }
+
+        [Fact]
+        public void PhaseAndIntensityOperators()
+        {
+            Assert.Equal(Phase.Zero.Value, (Phase.Pi + Phase.Pi).Value);
+            Assert.Equal(Phase.Pi.Value, ((Phase)(MathF.PI * rad)).Value);
+            Assert.True(Intensity.Min < Intensity.Max);
+        }
+
+        [Fact]
+        public void UnitAccessors()
+        {
+            Assert.Equal(1f, (1000 * mm).M);
+            Assert.Equal(90f, Angle.FromDeg(90f).Deg, 3);
+            Assert.Equal((MathF.PI * rad).Rad, Angle.FromRad(MathF.PI).Rad);
+            Assert.Equal(0f, Angle.Zero.Rad);
+            Assert.Equal(340f, Velocity.FromMS(340f).MS);
+            Assert.Equal(340000f, Velocity.FromMmS(340000f).MmS);
+            Assert.Equal(5f, Length.FromMm(5f).Mm);
+            Assert.Equal(300f, ((200 * Hz) + (100 * Hz)).Hz);
+            Assert.Equal(100f, ((200 * Hz) - (100 * Hz)).Hz);
+            Assert.Equal(400f, ((200 * Hz) * 2u).Hz);
+            Assert.Equal(100f, ((200 * Hz) / 2u).Hz);
+        }
+
+        [Fact]
+        public void ConfigFociPatternBuildsDatagram()
+        {
+            using var geometry = Fixture.SingleDevice();
+            using var frames = Frames.Encode(geometry, new ConfigFociPattern(1, 0, Velocity.FromMS(340f)));
+            Assert.True(frames.Length > 0);
+        }
+
+        [Fact]
+        public void InterfaceFactories()
+        {
+            _ = Interface.Auto;
+            _ = Interface.Name("eth0");
+            Assert.Equal((ushort)40000, Interface.Loopback(40000).LoopbackPort);
+            Assert.Equal(Params.Port, Interface.Loopback().LoopbackPort);
+        }
+
+    }
+}

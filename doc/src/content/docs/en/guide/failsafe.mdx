@@ -1,0 +1,67 @@
+---
+title: Failsafe
+description: Failsafe that makes a Unit stop its output when communication or time synchronization is lost
+sidebar:
+  order: 5
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/failsafe.rs?raw";
+import pySample from "@codes/python/examples/guide/failsafe.py?raw";
+import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
+
+Tixel has a failsafe feature with which a Unit stops its own output when communication with the host is lost or when it loses the lock of [time synchronization](/tixel-sdk/en/guide/time-sync/).
+Both are disabled by default and can be enabled with `FirmwareConfig`.
+
+<CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
+
+| Field                         | Trigger                                                               | Range         |
+| ----------------------------- | --------------------------------------------------------------------- | ------------- |
+| `failsafe_host_timeout`       | Communication from the host has been lost for the given time          | 100 ms - 60 s |
+| `failsafe_ptp_unlock_timeout` | The lock of time synchronization has been lost for the given time     | 3 s - 60 s    |
+
+The failsafe is evaluated per Unit, and a Unit in failsafe stops the output of all its transducers.
+The Pattern / Modulation / Silencer / output mask settings are kept while the output is stopped.
+
+## Communication loss failsafe and keep-alive
+
+With `failsafe_host_timeout`, a Unit that has not heard from the host for that time stops its output.
+The default is `None` (disabled): even if communication is lost because of a host crash or a cable break, the Unit does not stop the ultrasound.
+
+When you set `failsafe_host_timeout`, keep sending something periodically, even while there is no command to send.
+Keep the interval well below `failsafe_host_timeout` (less than half as a guideline).
+
+<CodeTabs>
+<Fragment slot="rust">
+With `heartbeat_interval` in `TransportOption`, the `Client` keeps reading the firmware version at that interval.
+It stops when the `Client` is dropped.
+The following example sends one every 100 ms.
+
+<Code code={excerpt(sample, "keepalive")} lang="rust" />
+</Fragment>
+<Fragment slot="python">
+The `Client` does not send anything on its own.
+The following example reads the firmware version every 100 ms from a separate task as a keep-alive.
+
+<Code code={excerpt(pySample, "keepalive")} lang="python" />
+</Fragment>
+<Fragment slot="csharp">
+The `Client` does not send anything on its own.
+The following example reads the firmware version every 100 ms from a separate task as a keep-alive.
+
+<Code code={excerpt(csSample, "keepalive")} lang="csharp" />
+</Fragment>
+</CodeTabs>
+
+## Release
+
+The output stopped by the failsafe does not resume automatically, even after the condition clears.
+Send [`ReleaseFailsafe`](/tixel-sdk/en/api/command/release-failsafe/) to resume it.
+
+<CodeTabs rust={excerpt(sample, "release")} python={excerpt(pySample, "release")} csharp={excerpt(csSample, "release")} />
+
+`ReleaseFailsafe` has no effect on a Unit that is still out of time synchronization and results in an error (`ErrorKind::FailsafeConditionActive`).
+Send it again after synchronization recovers.
+The synchronization state can be checked with `Controller::read_sync_status`.

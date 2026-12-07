@@ -1,0 +1,163 @@
+pub mod error;
+pub mod extract;
+pub mod numpy;
+
+pub use tixel_python_cell as cell;
+
+use std::ffi::{CStr, c_void};
+use std::ptr::NonNull;
+
+use pyo3::prelude::*;
+use pyo3::types::{PyCapsule, PyCapsuleMethods};
+use tixel_rs_core::Geometry;
+use tixel_rs_core::value::{Intensity, Phase, SamplingConfig};
+
+use crate::cell::{BufferCell, ExclusiveGuard, SharedGuard};
+
+const GEOMETRY_CAPSULE_NAME: &CStr = c"tixel.geometry.v1";
+const PHASE_CAPSULE_NAME: &CStr = c"tixel.phase.v1";
+const INTENSITY_CAPSULE_NAME: &CStr = c"tixel.intensity.v1";
+const MODULATION_CAPSULE_NAME: &CStr = c"tixel.modulation.v1";
+const SAMPLING_CONFIG_CAPSULE_NAME: &CStr = c"tixel.sampling_config.v1";
+
+pub fn capsule_of<'py>(obj: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyCapsule>> {
+    if let Ok(capsule) = obj.cast::<PyCapsule>() {
+        return Ok(capsule.clone());
+    }
+    let capsule = obj.call_method0("_capsule")?;
+    Ok(capsule.cast_into::<PyCapsule>()?)
+}
+
+pub fn geometry_into_capsule(py: Python<'_>, geometry: Geometry) -> PyResult<Bound<'_, PyCapsule>> {
+    PyCapsule::new_with_value(py, geometry, GEOMETRY_CAPSULE_NAME)
+}
+
+pub fn geometry_from_capsule<'a>(capsule: &'a Bound<'_, PyCapsule>) -> PyResult<&'a Geometry> {
+    let ptr: NonNull<c_void> = capsule.pointer_checked(Some(GEOMETRY_CAPSULE_NAME))?;
+    Ok(unsafe { ptr.cast::<Geometry>().as_ref() })
+}
+
+#[repr(C)]
+struct BorrowedBuffer {
+    addr: usize,
+    _owner: Py<PyAny>,
+}
+
+unsafe fn buffer_capsule<'py, T>(
+    py: Python<'py>,
+    cell: NonNull<BufferCell<T>>,
+    owner: Py<PyAny>,
+    name: &'static CStr,
+) -> PyResult<Bound<'py, PyCapsule>> {
+    PyCapsule::new_with_value(
+        py,
+        BorrowedBuffer {
+            addr: cell.as_ptr() as usize,
+            _owner: owner,
+        },
+        name,
+    )
+}
+
+fn buffer_cell<'a, T>(
+    capsule: &'a Bound<'_, PyCapsule>,
+    name: &'static CStr,
+) -> PyResult<&'a BufferCell<T>> {
+    let ptr: NonNull<c_void> = capsule.pointer_checked(Some(name))?;
+    let addr = unsafe { ptr.cast::<BorrowedBuffer>().as_ref() }.addr;
+    Ok(unsafe { &*(addr as *const BufferCell<T>) })
+}
+
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn phase_capsule(
+    py: Python<'_>,
+    cell: NonNull<BufferCell<Phase>>,
+    owner: Py<PyAny>,
+) -> PyResult<Bound<'_, PyCapsule>> {
+    unsafe { buffer_capsule(py, cell, owner, PHASE_CAPSULE_NAME) }
+}
+
+pub fn phases_from_capsule<'a>(
+    capsule: &'a Bound<'_, PyCapsule>,
+) -> PyResult<SharedGuard<'a, Phase>> {
+    Ok(buffer_cell(capsule, PHASE_CAPSULE_NAME)?.try_read()?)
+}
+
+pub fn phases_from_capsule_mut<'a>(
+    capsule: &'a Bound<'_, PyCapsule>,
+) -> PyResult<ExclusiveGuard<'a, Phase>> {
+    Ok(buffer_cell(capsule, PHASE_CAPSULE_NAME)?.try_write()?)
+}
+
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn intensity_capsule(
+    py: Python<'_>,
+    cell: NonNull<BufferCell<Intensity>>,
+    owner: Py<PyAny>,
+) -> PyResult<Bound<'_, PyCapsule>> {
+    unsafe { buffer_capsule(py, cell, owner, INTENSITY_CAPSULE_NAME) }
+}
+
+pub fn intensities_from_capsule<'a>(
+    capsule: &'a Bound<'_, PyCapsule>,
+) -> PyResult<SharedGuard<'a, Intensity>> {
+    Ok(buffer_cell(capsule, INTENSITY_CAPSULE_NAME)?.try_read()?)
+}
+
+pub fn intensities_from_capsule_mut<'a>(
+    capsule: &'a Bound<'_, PyCapsule>,
+) -> PyResult<ExclusiveGuard<'a, Intensity>> {
+    Ok(buffer_cell(capsule, INTENSITY_CAPSULE_NAME)?.try_write()?)
+}
+
+pub fn sampling_config_into_capsule(
+    py: Python<'_>,
+    config: SamplingConfig,
+) -> PyResult<Bound<'_, PyCapsule>> {
+    PyCapsule::new_with_value(py, config, SAMPLING_CONFIG_CAPSULE_NAME)
+}
+
+pub fn sampling_config_from_capsule(capsule: &Bound<'_, PyCapsule>) -> PyResult<SamplingConfig> {
+    let ptr: NonNull<c_void> = capsule.pointer_checked(Some(SAMPLING_CONFIG_CAPSULE_NAME))?;
+    Ok(*unsafe { ptr.cast::<SamplingConfig>().as_ref() })
+}
+
+pub fn modulation_into_capsule(py: Python<'_>, data: Vec<u8>) -> PyResult<Bound<'_, PyCapsule>> {
+    PyCapsule::new_with_value(py, data, MODULATION_CAPSULE_NAME)
+}
+
+pub fn modulation_from_capsule<'a>(capsule: &'a Bound<'_, PyCapsule>) -> PyResult<&'a [u8]> {
+    let ptr: NonNull<c_void> = capsule.pointer_checked(Some(MODULATION_CAPSULE_NAME))?;
+    Ok(unsafe { ptr.cast::<Vec<u8>>().as_ref() })
+}
+
+#[cfg(feature = "frame")]
+mod frame {
+    use std::ffi::{CStr, c_void};
+    use std::ptr::NonNull;
+    use std::sync::Arc;
+
+    use tixel_rs::Frames;
+
+    use pyo3::prelude::*;
+    use pyo3::types::{PyCapsule, PyCapsuleMethods};
+
+    const FRAME_CAPSULE_NAME: &CStr = c"tixel.frame.v1";
+
+    pub fn frame_into_capsule(
+        py: Python<'_>,
+        frames: Arc<Frames>,
+        index: usize,
+    ) -> PyResult<Bound<'_, PyCapsule>> {
+        PyCapsule::new_with_value(py, (frames, index), FRAME_CAPSULE_NAME)
+    }
+
+    pub fn frame_from_capsule(capsule: &Bound<'_, PyCapsule>) -> PyResult<(Arc<Frames>, usize)> {
+        let ptr: NonNull<c_void> = capsule.pointer_checked(Some(FRAME_CAPSULE_NAME))?;
+        let (frames, index) = unsafe { ptr.cast::<(Arc<Frames>, usize)>().as_ref() };
+        Ok((Arc::clone(frames), *index))
+    }
+}
+
+#[cfg(feature = "frame")]
+pub use frame::{frame_from_capsule, frame_into_capsule};

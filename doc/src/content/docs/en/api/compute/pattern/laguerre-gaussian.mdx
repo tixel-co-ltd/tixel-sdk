@@ -1,0 +1,49 @@
+---
+title: laguerre_gaussian
+description: Pattern that creates a Laguerre-Gaussian beam
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs-pattern/src/laguerre_gaussian.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import PatternField from "@components/PatternField.astro";
+import sample from "@codes/rust/examples/api/compute/pattern/laguerre-gaussian.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/pattern/laguerre-gaussian-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/pattern/laguerre-gaussian-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/pattern/laguerre-gaussian.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/pattern/laguerre-gaussian-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/pattern/laguerre-gaussian.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`laguerre_gaussian_phase` generates a Laguerre-Gaussian (LG) beam <Math tex="\mathrm{LG}_p^l" />.
+
+<PatternField kind="laguerre-gaussian" />
+
+Besides `laguerre_gaussian_phase`, which writes only the phase, there is `laguerre_gaussian_intensity`, which writes only the intensity.
+`laguerre_gaussian_intensity` normalizes the intensities so that the largest one among all transducers becomes `Intensity::MAX`.
+Writing both into the same buffer gives an LG beam with matching phase and intensity.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Parameter    | Type                     | Description                                                                  |
+| ------------ | ------------------------ | ---------------------------------------------------------------------------- |
+| `geometry`   | `&Geometry`              | Device layout                                                                |
+| `target`     | `Point3<f32>`            | Center of the beam waist [mm]                                                |
+| `axis`       | `UnitVector3<f32>`       | Propagation direction (unit vector)                                          |
+| `option`     | `LaguerreGaussianOption` | Mode and waist                                                               |
+| `wavelength` | `Length`                 | Wavelength                                                                   |
+| `dst`        | `&mut [Vec<Phase>]` / `&mut [Vec<Intensity>]` | Output buffer (`*_phase` writes the phases, `*_intensity` the intensities) |
+
+| Field   | Type     | Description                                                              |
+| ------- | -------- | ------------------------------------------------------------------------ |
+| `p`     | `u32`    | Radial mode index                                                        |
+| `l`     | `i32`    | Azimuthal mode index                                                     |
+| `waist` | `Length` | Beam waist radius <Math tex="w_0" /> (positive and finite; panics otherwise) |
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

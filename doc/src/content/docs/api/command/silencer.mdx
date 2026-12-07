@@ -1,0 +1,69 @@
+---
+title: SetSilencer
+description: 位相・強度の急変を補間してノイズを抑える SetSilencer
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs/src/commands/operation/silencer.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/api/command/silencer.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/silencer-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/silencer-example.py?raw";
+import pySample from "@codes/python/examples/api/command/silencer.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/silencer-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/silencer.cs?raw";
+
+`SetSilencer` は, 位相・強度の急激な変化を線形補間し出力ノイズを抑える `Silencer` を設定するコマンドです.
+Silencer の動作は [Silencer](/tixel-sdk/guide/silencer/) を参照してください.
+
+補間方式は, 補間完了時間を指定する `FixedCompletionTime` と, 1 補間ステップあたりの更新量を指定する `FixedUpdateRate` の 2 ちます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+`SetSilencer::default()` は `FixedCompletionTime` のデフォルトを渡すのと等価です.
+`SetSilencer::disable()` は `Silencer` による補間を無効化します (1 ステップ, すなわち 25 µs で補間を完了するのと等価).
+
+## FixedCompletionTime
+
+目標値へ到達するまでの完了時間を指定します.
+完了時間は 25 µs の整数倍で, 25 µs から 65535 × 25 µs までを指定できます.
+それ以外はエラーになります.
+
+| フィールド    | 型         | デフォルト | 説明                                                     |
+| ------------- | ---------- | ---------- | -------------------------------------------------------- |
+| `intensity`   | `Duration` | `250 µs`   | 強度が目標へ到達するまでの完了時間                       |
+| `phase`       | `Duration` | `1000 µs`  | 位相が目標へ到達するまでの完了時間                       |
+| `strict_mode` | `bool`     | `true`     | 完了時間が Pattern / STM のサンプリング周期に収まらない場合にエラーとするか |
+
+### strict mode
+
+`strict_mode = true` のとき, 以下の組み合わせをエラーにします.
+
+| 対象                                | 条件                                |
+| ----------------------------------- | ----------------------------------- |
+| Pattern / STM のサンプリング周期     | `phase` と `intensity` の両方以上   |
+| Modulation のサンプリング周期        | `intensity` 以上                    |
+
+エラーになったコマンドは何も変更しません.
+Silencer を厳しくするときは, 先にサンプリング周期の長い Pattern / STM を送ってから `SetSilencer` を送ります (逆順だとエラーになる).
+
+## FixedUpdateRate
+
+1 補間ステップあたり (25 µs 毎) の更新量を固定します.
+更新量は `Phase` / `Intensity` の 1 LSB を 256 とした値です.
+`0xFF00` 以上は 1 ステップで目標に到達する (補間しない) ことを意味します.
+
+| フィールド  | 型           | 説明                          |
+| ----------- | ------------ | ----------------------------- |
+| `intensity` | `NonZeroU16` | 強度の 1 ステップあたり更新量 |
+| `phase`     | `NonZeroU16` | 位相の 1 ステップあたり更新量 |
+
+`FixedUpdateRate` には strict mode がありません.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

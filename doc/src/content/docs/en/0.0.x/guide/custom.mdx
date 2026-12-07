@@ -1,0 +1,34 @@
+---
+title: Custom Pattern and Modulation
+description: Building arbitrary phase/amplitude patterns and AM waveforms
+  directly, without helper functions
+sidebar:
+  order: 7
+slug: en/0.0.x/guide/custom
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`Pattern` and `Modulation` are commands that send precomputed buffers to the devices as they are.
+The [compute helpers](/tixel-sdk/en/0.0.x/api/compute/pattern/) are ready-made helpers for computing them.
+By building the buffers directly without the helpers, you can express arbitrary patterns and modulations.
+
+## Custom Pattern
+
+A pattern is a pair of a phase buffer of `Vec<Phase>` and an intensity buffer of `Vec<Intensity>`, one per device.
+`Geometry::phase_buffer` / `Geometry::intensity_buffer` allocate the buffers for all devices, and you can set the phase and amplitude of each transducer freely.
+The transducers in the buffer are in the same order as `Device::positions()`.
+
+The following example computes the same single focus as [`focus`](/tixel-sdk/en/0.0.x/api/compute/pattern/focus/) by hand, without the helper.
+It gives each transducer a phase according to its distance to the focus.
+
+<CodeTabs rust={"let mut phases = geometry.phase_buffer();\nfor (slot, device) in phases.iter_mut().zip(&geometry) {\n    for (p, &pos) in slot.iter_mut().zip(device.positions()) {\n        let dist = (target - pos).norm();\n        *p = Phase::from(-dist / wavelength.mm() * 2.0 * PI * rad);\n    }\n}\n\nPattern::new(&phases, Intensity::MAX);"} python={"phases = geometry.phase_buffer()\nfor slot, device in zip(phases, geometry):\n    for i, pos in enumerate(device.positions()):\n        dist = float(np.linalg.norm(target - pos))\n        slot[i] = Phase(-dist / wl.mm * 2.0 * math.pi * rad)\nintensities = geometry.intensity_buffer()\n\nPattern(phases, intensities)"} csharp={"using var phases = geometry.PhaseBuffer();\nforeach (var device in geometry)\n{\n    var slot = phases[device.Idx];\n    var positions = device.Positions;\n    for (var i = 0; i < positions.Length; i++)\n    {\n        var dist = Vector3.Distance(target, positions[i]);\n        slot[i] = (Phase)(-dist / wavelength.Mm * 2.0f * MathF.PI * rad);\n    }\n}\n\nusing var intensities = geometry.IntensityBuffer();\n\nnew Pattern(phases, intensities);"} />
+
+## Custom Modulation
+
+A modulation is the pair of a `&[u8]` buffer representing the AM waveform and a [`SamplingConfig`](/tixel-sdk/en/0.0.x/api/basics/sampling-config/).
+Each element of the buffer is the amplitude of one sample.
+
+The following is an example of a burst modulation that outputs only the first sample of each period.
+
+<CodeTabs rust={"let length = 10;\nlet mut data = vec![0x00u8; length];\ndata[0] = 0xFF;\n\nModulation::new(SamplingConfig::FREQ_4K, &data);"} python={"length = 10\ndata = ModulationBuffer(length)\ndata[0] = 0xFF\n\nModulation(SamplingConfig.FREQ_4K, data)"} csharp={"var length = 10;\nusing var data = new ModulationBuffer(length);\ndata[0] = 0xFF;\n\nnew Modulation(SamplingConfig.Freq4k, data);"} />

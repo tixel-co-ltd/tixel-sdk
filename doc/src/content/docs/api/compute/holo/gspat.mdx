@@ -1,0 +1,52 @@
+---
+title: gspat
+description: GS-PAT 法による多焦点最適化
+sidebar:
+  order: 13
+srcPath: crates/tixel-rs-pattern-holo/src/linear_synthesis/gspat.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/compute/holo/gspat.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/holo/gspat-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/holo/gspat-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/holo/gspat.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/holo/gspat-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/holo/gspat.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+gspat は, [gs](/tixel-sdk/api/compute/holo/gs/) を高速化したアルゴリズムです.
+アルゴリズムは Plasencia らの論文 ([Plasencia et al., 2020](https://doi.org/10.1145/3386569.3392492)) に基づきます.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数         | 型                     | 説明                                            |
+| ------------ | ---------------------- | ----------------------------------------------- |
+| `backend`    | `&impl LinAlgBackend`  | 線形代数バックエンド (`&NalgebraBackend`)       |
+| `geometry`   | `&Geometry`            | デバイス配置                                    |
+| `foci`       | `&[AmplitudeTarget]`   | 焦点列 (位置と目標振幅)                         |
+| `wavelength` | `Length`               | 波長                                            |
+| `option`     | `&GspatOption`         | 追加オプション (下記参照)                       |
+| `phases`      | `&mut [Vec<Phase>]`     | 位相の出力バッファ                              |
+| `intensities` | `&mut [Vec<Intensity>]` | 振幅の出力バッファ                              |
+
+引数は [gs](/tixel-sdk/api/compute/holo/gs/) と同一です.
+
+## GspatOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド    | 型                    | デフォルト        |
+| ------------- | --------------------- | ----------------- |
+| `repeat`      | `NonZeroUsize`        | `100`             |
+| `constraint`  | `IntensityConstraint` | `Clamp(MIN, MAX)` |
+| `directivity` | `Directivity`         | `Sphere`          |
+| `mask`        | `TransducerMask`      | `AllEnabled`      |
+
+オプションは [gs](/tixel-sdk/api/compute/holo/gs/) と同一です.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

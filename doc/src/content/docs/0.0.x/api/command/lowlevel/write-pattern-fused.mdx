@@ -1,0 +1,24 @@
+---
+title: WritePatternFused
+description: 1 サンプルの Pattern の書き込み・設定・切替を 1 回で行う
+sidebar:
+  order: 12.7
+srcPath: crates/tixel-rs/src/commands/operation/pattern.rs
+slug: 0.0.x/api/command/lowlevel/write-pattern-fused
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`WritePatternFused` は, 位相と振幅をバンクのサンプル 0 へ書き込み, バンクをサンプル数 1 の静止状態に設定し, そのバンクへ切り替えるまでを 1 回で行う低レベルコマンドです.
+`encoding = Full` の [Pattern](/tixel-sdk/0.0.x/api/command/pattern/) はこのコマンド 1 つに展開されます.
+
+## API
+
+<CodeTabs rust={"WritePatternFused {\n    bank,\n    transition_mode,\n    phases,\n    intensities,\n};"} python={"WritePatternFused(\n    bank=bank,\n    transition_mode=transition_mode,\n    phases=phases,\n    intensities=intensities,\n)"} csharp={"new WritePatternFused(\n    bank: bank,\n    transitionMode: transitionMode,\n    phases: phases,\n    intensities: intensities\n);"} />
+
+| フィールド        | 型                  | 説明                                             |
+| ----------------- | ------------------- | ------------------------------------------------ |
+| `bank`            | `PatternBank`       | 書き込み先・再生対象のバンク                     |
+| `transition_mode` | `TransitionMode`    | 切り替え時の挙動 ([ActivatePatternBank](/tixel-sdk/0.0.x/api/command/lowlevel/activate-pattern-bank/) 参照) |
+| `phases`          | `&[Vec<Phase>]`     | デバイスごとの位相                               |
+| `intensities`     | `PatternIntensity` | 振幅. `Intensity` (一様) または `&[Vec<Intensity>]` (デバイスごと) |

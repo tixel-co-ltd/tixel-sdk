@@ -1,0 +1,66 @@
+---
+title: フェイルセーフ
+description: 通信途絶・時刻同期の喪失時に Unit が出力を止めるフェイルセーフ
+sidebar:
+  order: 5
+slug: 0.0.x/guide/failsafe
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
+
+ホストとの通信が途絶えたときや, [時刻同期](/tixel-sdk/0.0.x/guide/time-sync/) のロックを失ったときに, Unit が自分で出力を止めるフェイルセーフ機能があります.
+どちらも既定では無効で, `FirmwareConfig` で有効化できます.
+
+<CodeTabs rust={"client\n    .controller()\n    .set_config(FirmwareConfig {\n        failsafe_host_timeout: Some(Duration::from_millis(500)),\n        failsafe_ptp_unlock_timeout: Some(Duration::from_secs(3)),\n        ..FirmwareConfig::default()\n    })\n    .await?;"} python={"await client.set_config(\n    FirmwareConfig(\n        failsafe_host_timeout=Duration.from_millis(500),\n        failsafe_ptp_unlock_timeout=Duration.from_secs(3),\n    )\n)"} csharp={"await client.SetConfigAsync(new FirmwareConfig\n{\n    FailsafeHostTimeout = TimeSpan.FromMilliseconds(500),\n    FailsafePtpUnlockTimeout = TimeSpan.FromSeconds(3),\n});"} />
+
+| フィールド                    | 発動条件                                                         | 設定範囲      |
+| ----------------------------- | ---------------------------------------------------------------- | ------------- |
+| `failsafe_host_timeout`       | ホストからの通信が指定時間以上途絶えた                           | 100 ms - 60 s |
+| `failsafe_ptp_unlock_timeout` | 時刻同期のロックを失った状態が指定時間以上続いた                 | 3 s - 60 s    |
+
+フェイルセーフは Unit ごとに判定され, 発動した Unit は全振動子の出力を止めます.
+出力を止めている間も, Pattern / Modulation / Silencer / 出力マスクの設定は保持されます.
+
+## 通信途絶のフェイルセーフと生存確認
+
+`failsafe_host_timeout` を指定すると, ホストからの通信がその時間途絶えた Unit は出力を止めます.
+既定は `None` (無効) で, ホストのクラッシュやケーブル断で通信が途絶えても Unit は超音波を止めません.
+
+`failsafe_host_timeout` を指定した場合は, 送るコマンドが無い間も, 定期的に何かを送り続けてください.
+間隔は `failsafe_host_timeout` より十分短くします (半分未満を目安にする).
+
+<CodeTabs>
+  <Fragment slot="rust">
+    `TransportOption` の `heartbeat_interval` を指定すると, `Client` がその間隔でファームウェアバージョンを読み出し続けます.
+    送信は `Client` を破棄すると止まります.
+    以下は 100 ms ごとに送る例です.
+
+    <Code code={"let option = TransportOption {\n    heartbeat_interval: Some(Duration::from_millis(100)),\n    ..TransportOption::default()\n};\nlet mut client = Client::open(&geometry, &option).await?;"} lang="rust" />
+  </Fragment>
+
+  <Fragment slot="python">
+    `Client` が自動で送ることはありません.
+    以下は, 別タスクから 100 ms ごとにファームウェアバージョンを読み出して生存確認とする例です.
+
+    <Code code={"async def keepalive_loop() -> None:\n    while True:\n        await asyncio.sleep(0.1)\n        try:\n            await client.read_firmware_version()\n        except TixelError as e:\n            print(f\"keepalive failed: {e}\")\n\nkeepalive = asyncio.create_task(keepalive_loop())"} lang="python" />
+  </Fragment>
+
+  <Fragment slot="csharp">
+    `Client` が自動で送ることはありません.
+    以下は, 別タスクから 100 ms ごとにファームウェアバージョンを読み出して生存確認とする例です.
+
+    <Code code={"using var cts = new CancellationTokenSource();\nvar keepalive = Task.Run(async () =>\n{\n    while (!cts.IsCancellationRequested)\n    {\n        await Task.Delay(TimeSpan.FromMilliseconds(100));\n        try\n        {\n            await client.ReadFirmwareVersionAsync();\n        }\n        catch (TixelException e)\n        {\n            Console.WriteLine($\"keepalive failed: {e.Message}\");\n        }\n    }\n});"} lang="csharp" />
+  </Fragment>
+</CodeTabs>
+
+## 解除
+
+フェイルセーフで止まった出力は, 条件が消えても自動では戻りません.
+[`ReleaseFailsafe`](/tixel-sdk/0.0.x/api/command/release-failsafe/) を送ると再開します.
+
+<CodeTabs rust={"client.send(ReleaseFailsafe).await?;"} python={"await client.send(ReleaseFailsafe())"} csharp={"await client.SendAsync(new ReleaseFailsafe());"} />
+
+時刻同期を失ったままの Unit には `ReleaseFailsafe` が効かず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
+同期が回復してから送り直してください.
+同期の状態は `Controller::read_sync_status` で確認できます.

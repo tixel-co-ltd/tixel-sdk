@@ -1,0 +1,43 @@
+---
+title: laguerre_gaussian
+description: ラゲール・ガウシアンビームを作る Pattern
+sidebar:
+  order: 5
+srcPath: crates/tixel-rs-pattern/src/laguerre_gaussian.rs
+slug: 0.0.x/api/compute/pattern/laguerre-gaussian
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+import PatternField from "@components/PatternField.astro";
+
+`laguerre_gaussian_phase` はラゲール・ガウシアン (LG) ビーム <Math tex="\mathrm{LG}_p^l" /> を生成します.
+
+<PatternField kind="laguerre-gaussian" />
+
+位相だけを書く `laguerre_gaussian_phase` とは別に, 振幅だけを書く `laguerre_gaussian_intensity` があります.
+`laguerre_gaussian_intensity` は全振動子のうち最大の振幅が `Intensity::MAX` になるよう正規化します.
+両方を同じバッファに書けば, 位相と振幅の揃った LG ビームになります.
+
+## API
+
+<CodeTabs rust={"let option = LaguerreGaussianOption {\n    p: 1,\n    l: 1,\n    waist: 10.0 * mm,\n};\nlaguerre_gaussian_phase(&geometry, target, axis, option, wavelength, &mut phases);\nlaguerre_gaussian_intensity(\n    &geometry,\n    target,\n    axis,\n    option,\n    wavelength,\n    &mut intensities,\n);"} python={"option = LaguerreGaussianOption(p=1, l=1, waist=10.0 * mm)\nlaguerre_gaussian_phase(geometry, target, axis, option, wl, phases)\nlaguerre_gaussian_intensity(geometry, target, axis, option, wl, intensities)"} csharp={"var option = new LaguerreGaussianOption(p: 1, l: 1, waist: 10.0f * mm);\nPattern.LaguerreGaussianPhase(geometry, target, axis, option, wavelength, phases);\nPattern.LaguerreGaussianIntensity(geometry, target, axis, option, wavelength, intensities);"} />
+
+| 引数         | 型                       | 説明                                                         |
+| ------------ | ------------------------ | ------------------------------------------------------------ |
+| `geometry`   | `&Geometry`              | デバイス配置                                                 |
+| `target`     | `Point3<f32>`            | ビームウエストの中心座標 \[mm]                                |
+| `axis`       | `UnitVector3<f32>`       | ビームの伝搬方向 (単位ベクトル)                              |
+| `option`     | `LaguerreGaussianOption` | モードとウエスト                                             |
+| `wavelength` | `Length`                 | 波長                                                         |
+| `dst`        | `&mut [Vec<Phase>]` / `&mut [Vec<Intensity>]` | 出力バッファ (`*_phase` は位相, `*_intensity` は振幅) |
+
+| フィールド | 型       | 説明                                                         |
+| ---------- | -------- | ------------------------------------------------------------ |
+| `p`        | `u32`    | 動径方向のモード次数                                         |
+| `l`        | `i32`    | 方位角方向のモード次数                                       |
+| `waist`    | `Length` | ビームウエスト半径 <Math tex="w_0" /> (正の有限値. それ以外は panic) |
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::geometry::{Geometry, Tixel, Vector3, offset};\nuse tixel_rs::units::{m, mm, s};\nuse tixel_rs_pattern::{\n    LaguerreGaussianOption, laguerre_gaussian_intensity, laguerre_gaussian_phase, wavelength,\n};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\n\nlet mut phases = geometry.phase_buffer();\nlet mut intensities = geometry.intensity_buffer();\n\nlet target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\nlet option = LaguerreGaussianOption {\n    p: 0,\n    l: 1,\n    waist: 10.0 * mm,\n};\nlet wavelength = wavelength(340.0 * m / s);\nlaguerre_gaussian_phase(\n    &geometry,\n    target,\n    Vector3::z_axis(),\n    option,\n    wavelength,\n    &mut phases,\n);\nlaguerre_gaussian_intensity(\n    &geometry,\n    target,\n    Vector3::z_axis(),\n    option,\n    wavelength,\n    &mut intensities,\n);"} python={"from tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import m, mm, s\nfrom tixel_pattern import (\n    LaguerreGaussianOption,\n    laguerre_gaussian_intensity,\n    laguerre_gaussian_phase,\n    wavelength,\n)\n\ngeometry = Geometry([Tixel()])\n\nphases = geometry.phase_buffer()\nintensities = geometry.intensity_buffer()\n\ntarget = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\noption = LaguerreGaussianOption(p=0, l=1, waist=10.0 * mm)\nwl = wavelength(340.0 * m / s)\nlaguerre_gaussian_phase(\n    geometry,\n    target,\n    [0.0, 0.0, 1.0],\n    option,\n    wl,\n    phases,\n)\nlaguerre_gaussian_intensity(\n    geometry,\n    target,\n    [0.0, 0.0, 1.0],\n    option,\n    wl,\n    intensities,\n)"} csharp={"using System.Numerics;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\n\nusing var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\n\nvar target = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar option = new LaguerreGaussianOption(p: 0, l: 1, waist: 10.0f * mm);\nvar wavelength = Pattern.Wavelength(340.0f * m / s);\nPattern.LaguerreGaussianPhase(\n    geometry,\n    target,\n    Vector3.UnitZ,\n    option,\n    wavelength,\n    phases\n);\nPattern.LaguerreGaussianIntensity(\n    geometry,\n    target,\n    Vector3.UnitZ,\n    option,\n    wavelength,\n    intensities\n);"} />

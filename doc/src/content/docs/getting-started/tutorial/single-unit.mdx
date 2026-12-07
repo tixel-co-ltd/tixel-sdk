@@ -1,0 +1,46 @@
+---
+title: 単一 Unit
+description: 1 台の Tixel Unit で焦点を生成する
+sidebar:
+  order: 1
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/single-unit.rs?raw";
+import pySample from "@codes/python/examples/tutorial/single-unit.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/single-unit.cs?raw";
+
+ここでは, 1 台の Tixel Unit を駆動する方法について説明します.
+
+## 事前準備
+
+[セットアップ](/tixel-sdk/getting-started/setup/)を済ませておいてください.
+特に, [ホストのネットワーク設定](/tixel-sdk/getting-started/setup/network/)のファイアウォールの設定が無いと Unit を検出できません.
+
+## サンプル
+
+以下は, 1 台の Unit でアレイの中心から 150 mm 直上に焦点を生成し, 200 Hz の正弦波 AM をかける例です.
+
+まずは適当なプロジェクトを作成し, `tixel-rs` を依存関係に追加します.
+焦点計算や AM 変調のために, `tixel-rs-pattern` と `tixel-rs-modulation` も依存関係に追加します.
+また, `tixel-rs` は `tokio` ランタイム上で動作するので `tokio` も追加します.
+
+```sh
+cargo new --bin tixel-sample && cd tixel-sample
+cargo add tixel-rs tixel-rs-pattern tixel-rs-modulation
+cargo add tokio --features full
+```
+
+次に, `src/main.rs` を以下のようにします.
+
+<CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
+
+そして, これを実行します.
+
+```sh
+cargo run --release
+```
+
+Ctrl+C を押すと出力を止めて終了します.
+

@@ -1,0 +1,20 @@
+[package]
+name = "tixel-python-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Python bindings for tixel-rs-core (geometry, value types, error)."
+
+[lib]
+name = "tixel_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-core.workspace = true
+tixel-python-capsule.workspace = true
+pyo3.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,88 @@
+---
+title: Holo
+description: Multi-focus hologram optimization that generates multiple focal points simultaneously
+sidebar:
+  order: 10
+---
+
+import Install from "@components/Install.astro";
+
+Holo is a set of Pattern computations for generating multiple focal points (control points) simultaneously.
+It optimizes the phase and amplitude of each transducer so that the target sound pressure is obtained at the specified multiple points.
+
+<Install rust="tixel-rs-pattern-holo" />
+
+The provided algorithms are as follows.
+
+- [Naive](/tixel-sdk/en/api/compute/holo/naive/) — single-step back-propagation
+- [GS](/tixel-sdk/en/api/compute/holo/gs/) — Gerchberg-Saxton method
+- [GS-PAT](/tixel-sdk/en/api/compute/holo/gspat/) — GS-PAT method
+- [Greedy](/tixel-sdk/en/api/compute/holo/greedy/) — combinatorial optimization that greedily determines the phase
+
+## Common Elements
+
+### Output Buffer
+
+As with [Pattern](/tixel-sdk/en/api/compute/pattern/#output-buffer), every function writes into buffers allocated with `geometry.phase_buffer()` / `geometry.intensity_buffer()`.
+`naive` / `gs` / `gspat` write both the phase buffer and the intensity buffer.
+`greedy` reads the intensity buffer as an input and writes only the phase buffer.
+
+### AmplitudeTarget
+
+A struct representing a focal point.
+It holds a position `point` and a target amplitude `amplitude`.
+
+### Amplitude units `Pa` / `kPa` / `dB`
+
+The target amplitude `Amplitude` is constructed by multiplying an `f32` by an amplitude unit (e.g. `2.5e3 * Pa`).
+`dB` is the sound pressure level relative to 20 µPa.
+
+### IntensityConstraint
+
+Specifies how the amplitude obtained from the optimization is converted into the transducer intensity.
+
+|                               |                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `Multiply(f32)`               | Normalizes by the maximum value, multiplies by a coefficient, and clamps |
+| `Clamp(Intensity, Intensity)` | Clamps the amplitude to the specified range                              |
+
+It is specified via the `constraint` field of each Option.
+The default is `Clamp(Intensity::MIN, Intensity::MAX)` for all of `naive` / `gs` / `gspat`.
+`greedy` has no `constraint` and takes the intensities as an input.
+
+### Directivity
+
+The directivity model of the transducer.
+Currently only the omnidirectional `Sphere` is provided (default).
+It is specified via the `directivity` field of each Option.
+
+### TransducerMask
+
+Selects the transducers to include in the optimization.
+It is specified via the `mask` field of the `naive` / `gs` / `gspat` Options (the default is `AllEnabled`).
+Disabled transducers are written with phase 0 and intensity 0.
+`greedy` has no `mask`; transducers whose intensity is 0 are left out of the search.
+
+- `TransducerMask::AllEnabled` — uses all transducers (default).
+- `TransducerMask::Masked(&[Vec<bool>])` — specifies enabled/disabled for each transducer individually. Its shape is the same as the output buffer; a mismatch is an error.
+
+### LinAlgBackend (NalgebraBackend)
+
+`naive` / `gs` / `gspat` delegate linear algebra operations to the `LinAlgBackend` trait.
+`NalgebraBackend`, which computes on the CPU, is used as the standard implementation.
+The backend is passed as the first argument of each function.
+
+`greedy` does not take a backend.
+
+### HoloError
+
+Failures are returned as `HoloError`.
+
+| Variant                      | Condition                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `NoFoci`                     | `foci` is empty                                                             |
+| `DstDeviceCountMismatch`     | the number of devices in the output buffer does not match the Geometry      |
+| `DstTransducerCountMismatch` | the number of transducers of a device in the output buffer does not match   |
+| `FocusOnTransducer`          | a focal point coincides exactly with the position of an (enabled) transducer |
+| `OrderIndexOutOfRange`       | the `order` of `greedy` contains an index not less than the transducer count |
+| `Mask`                       | the shape of `TransducerMask::Masked` does not match the Geometry           |

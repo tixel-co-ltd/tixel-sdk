@@ -1,0 +1,27 @@
+---
+title: Clear
+description: デバイス状態をクリアするコマンド
+sidebar:
+  order: 10
+srcPath: crates/tixel-rs/src/commands/operation/control.rs
+slug: 0.0.x/api/command/clear
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`Clear` は, Unit の各種設定を電源投入直後の状態へ戻すコマンドです.
+Silencer / Pattern / Modulation / 出力マスク / パルス幅テーブルなどの設定がすべて初期化され, 出力は止まります.
+`Client::open` も内部で `Clear` を送ります.
+
+位相補正 ([SetPhaseCorrection](/tixel-sdk/0.0.x/api/command/phase-correction/)) は `Clear` の対象外で, 値が残ります.
+フェイルセーフも解除しません ([ReleaseFailsafe](/tixel-sdk/0.0.x/api/command/release-failsafe/) 参照).
+
+`Clear` の後もそのまま `FociStm` を送れます.
+
+## API
+
+<CodeTabs rust={"Clear;"} python={"Clear()"} csharp={"new Clear();"} />
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::Clear;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nclient.send(Clear).await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import Clear\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        await client.send(Clear())\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nawait client.SendAsync(new Clear());"} />

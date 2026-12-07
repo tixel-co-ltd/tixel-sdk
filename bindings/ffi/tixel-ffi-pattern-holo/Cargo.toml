@@ -1,0 +1,20 @@
+[package]
+name = "tixel-ffi-pattern-holo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "C ABI bindings for tixel-rs-pattern-holo (holographic patterns)."
+
+[lib]
+name = "tixel_pattern_holo"
+crate-type = ["cdylib"]
+
+[dependencies]
+tixel-rs-pattern-holo.workspace = true
+tixel-rs-core.workspace = true
+tixel-ffi-abi.workspace = true
+
+[lints]
+workspace = true

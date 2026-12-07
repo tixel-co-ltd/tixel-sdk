@@ -1,0 +1,46 @@
+---
+title: SetPulseWidthTable
+description: SetPulseWidthTable, which sets the table from intensity to PWM pulse width
+sidebar:
+  order: 9.5
+srcPath: crates/tixel-rs/src/commands/operation/pulse_width.rs
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import sample from "@codes/rust/examples/api/command/set-pulse-width-table.rs?raw";
+import fullSample from "@codes/rust/examples/api/command/set-pulse-width-table-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/command/set-pulse-width-table-example.py?raw";
+import pySample from "@codes/python/examples/api/command/set-pulse-width-table.py?raw";
+import csFullSample from "@codes/csharp/examples/api/command/set-pulse-width-table-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/command/set-pulse-width-table.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`SetPulseWidthTable` is a command that sets the conversion table from intensity (0-255) to PWM pulse width.
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| Field      | Type                           | Description                                          |
+| ---------- | ------------------------------ | ---------------------------------------------------- |
+| `table`    | `[PulseWidth; PWE_TABLE_SIZE]` | Pulse width for each intensity index (0-255) (256 entries) |
+
+A `PulseWidth` is made with `PulseWidth::new(u8)` (pulse width out of 256 steps per period, 0 to 128) or `PulseWidth::from_duty(f32)` (duty ratio, 0 to 0.5).
+Out-of-range values give a `PulseWidthError`.
+A pulse width of 128 (50% duty) is the maximum output.
+
+The default command sets a table that makes the output sound pressure (theoretically) proportional to the intensity.
+It is the same table as at boot.
+
+<CodeTabs rust={excerpt(sample, "default")} python={excerpt(pySample, "default")} csharp={excerpt(csSample, "default")} />
+
+`empty_table` returns a table whose entries are all 0.
+
+<CodeTabs rust={excerpt(sample, "empty")} python={excerpt(pySample, "empty")} csharp={excerpt(csSample, "empty")} />
+
+For a short time while sending, the output may use a mix of the old and new tables.
+[Clear](/tixel-sdk/en/api/command/clear/) restores the default table.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

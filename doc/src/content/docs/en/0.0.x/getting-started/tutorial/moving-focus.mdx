@@ -1,0 +1,34 @@
+---
+title: Moving the Focus
+description: How to move the focus over time (software control / STM)
+sidebar:
+  order: 3
+slug: en/0.0.x/getting-started/tutorial/moving-focus
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+## Software Control
+
+In Tixel, a `Pattern` is overwritten every time it is sent.
+Therefore, running code like the following moves the focus about every second.
+
+<CodeTabs rust={"let mut phases = geometry.phase_buffer();\nloop {\n    for sign in [1.0_f32, -1.0] {\n        let target = center + offset((sign * 20.0) * mm, 0.0 * mm, 0.0 * mm);\n        tixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);\n        controller\n            .send(Pattern::new(&phases, Intensity::MAX))\n            .await?;\n        tokio::time::sleep(Duration::from_secs(1)).await;\n    }\n}"} python={"phases = geometry.phase_buffer()\nintensities = geometry.intensity_buffer()\nwhile True:\n    for sign in [1.0, -1.0]:\n        target = center + offset((sign * 20.0) * mm, 0.0 * mm, 0.0 * mm)\n        pattern.focus(\n            geometry,\n            target,\n            wavelength,\n            phases,\n        )\n        await client.send(Pattern(phases, intensities))\n        await asyncio.sleep(1.0)"} csharp={"using var phases = geometry.PhaseBuffer();\nusing var intensities = geometry.IntensityBuffer();\nwhile (true)\n{\n    foreach (var sign in new[] { 1.0f, -1.0f })\n    {\n        var target = center + Offset(sign * 20.0f * mm, 0.0f * mm, 0.0f * mm);\n        Pattern.Focus(geometry, target, wavelength, phases);\n        await client.SendAsync(new Pattern(phases, intensities));\n        await Task.Delay(TimeSpan.FromSeconds(1));\n    }\n}"} />
+
+The timing accuracy of this approach depends on the OS and the execution environment.
+If more accurate control is needed, use `FociStm` / `PatternStm`.
+
+## Hardware Control with FociStm
+
+The code that achieves the same behavior with [`FociStm`](/tixel-sdk/en/0.0.x/api/command/foci-stm/) is as follows.
+
+<CodeTabs rust={"let points = [\n    ControlPoints::from(center + offset(20.0 * mm, 0.0 * mm, 0.0 * mm)),\n    ControlPoints::from(center + offset(-20.0 * mm, 0.0 * mm, 0.0 * mm)),\n];\nlet config = SamplingConfig::from_freq(1.0 * Hz)?;\ncontroller\n    .send(FociStm::new(config, &points, FociStmOption::default()))\n    .await?;"} python={"points = [\n    ControlPoints(center + offset(20.0 * mm, 0.0 * mm, 0.0 * mm)),\n    ControlPoints(center + offset(-20.0 * mm, 0.0 * mm, 0.0 * mm)),\n]\nconfig = SamplingConfig(1.0 * Hz)\nawait client.send(FociStm(config, points, FociStmOption()))"} csharp={"var points = new[]\n{\n    (ControlPoints)(center + Offset(20.0f * mm, 0.0f * mm, 0.0f * mm)),\n    (ControlPoints)(center + Offset(-20.0f * mm, 0.0f * mm, 0.0f * mm)),\n};\nvar config = new SamplingConfig(1.0f * Hz);\nawait client.SendAsync(new FociStm(config, points, new FociStmOption()));"} />
+
+Once sent, `FociStm` / `PatternStm` loop infinitely by themselves.
+The switching timing can be specified accurately in steps of down to 25 µs.
+
+The switching interval of `FociStm` / `PatternStm` is specified with [`SamplingConfig`](/tixel-sdk/en/0.0.x/api/basics/sampling-config/).
+Only frequencies that are 40 kHz divided by an integer can be specified.
+
+`FociStm` can only handle foci.
+To switch between arbitrary patterns, use [`PatternStm`](/tixel-sdk/en/0.0.x/api/command/pattern-stm/) instead of `FociStm`.

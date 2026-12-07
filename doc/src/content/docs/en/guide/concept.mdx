@@ -1,0 +1,55 @@
+---
+title: Concept
+description: Overview of the Tixel SDK
+sidebar:
+  order: 1
+---
+
+import Mermaid from "@components/Mermaid.astro";
+
+This page explains the overall picture of the Tixel SDK and its central concepts.
+For details of each API, refer to the [API reference](/tixel-sdk/en/api/basics/geometry/).
+
+Tixel is a device that controls the phase and amplitude of many ultrasound transducers to generate an arbitrary sound field in space.
+This SDK computes the phases and amplitudes and sends them to the device.
+
+## Drive signal generation
+
+The drive signal sent to each transducer is generated through the following data flow.
+
+<Mermaid
+  title="Data flow of drive signal generation"
+  code={`flowchart LR
+  PS["Pattern / STM"]
+  MASK["Output mask"]
+  CORR["Phase correction"]
+  MOD["Modulation"]
+  MUL(["×"])
+  SIL["Silencer"]
+  PWE["Pulse width table"]
+  PWM["PWM"]
+  PS -- Intensity --> MASK
+  MASK --> MUL
+  MOD --> MUL
+  MUL --> SIL
+  SIL -- Intensity --> PWE
+  PS -- Phase --> CORR
+  CORR --> SIL
+  PWE --> PWM
+  SIL -- Phase --> PWM`}
+/>
+
+- The output mask ([SetOutputMask](/tixel-sdk/en/api/command/output-mask/)) is applied to the Pattern's amplitude, and the phase correction ([SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) is added to its phase.
+- The amplitude is multiplied by the Modulation value.
+- Abrupt changes of phase and amplitude are interpolated by the [Silencer](/tixel-sdk/en/guide/silencer/).
+- The amplitude is converted into a pulse width by the [pulse width table](/tixel-sdk/en/guide/pulse-width/) and output as a PWM signal.
+
+## Overview
+
+The Tixel SDK consists of the following layers.
+
+- **Geometry**: represents the physical placement (position and orientation) of the Units.
+- **Pattern**: buffers of the phase and amplitude of each transducer (a phase buffer and an intensity buffer).
+- **Modulation**: modulates the output amplitude over time (AM).
+- **STM**: switches Patterns with a timer on the device.
+- **Client**: sends the above data, such as Pattern and Modulation, to the devices.

@@ -1,0 +1,52 @@
+[workspace]
+
+[workspace.lints.rust]
+warnings = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+wildcard_enum_match_arm = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+cast_precision_loss = "allow"
+
+[package]
+name = "tixel-rs-pattern-holo-wgpu"
+version = "0.0.1"
+authors = ["shun suzuki <suzuki@tixel.co.jp>"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/tixel-co-ltd/tixel-sdk"
+description = "wgpu-based LinAlgBackend for tixel-rs-pattern-holo."
+readme = "README.md"
+keywords = ["tixel"]
+
+[dependencies]
+tixel-rs-core = { version = "0.0.1", path = "../../crates/tixel-rs-core" }
+tixel-rs-pattern-holo = { version = "0.0.1", path = "../../crates/tixel-rs-pattern-holo" }
+nalgebra = { version = "0.35.0", default-features = false, features = [
+    "std",
+    "convert-bytemuck",
+] }
+thiserror = { version = "2.0.21", default-features = false, features = ["std"] }
+wgpu = { version = "30.0.2", default-features = false, features = [
+    "wgsl",
+    "vulkan",
+    "metal",
+    "dx12",
+] }
+pollster = { version = "1.0.3", default-features = false }
+bytemuck = { version = "1.25.2", default-features = false }
+
+[dev-dependencies]
+tixel-rs-pattern = { path = "../../crates/tixel-rs-pattern" }
+approx = { version = "0.5.1", default-features = false, features = [
+    "std",
+    "num-complex",
+] }
+
+[lints]
+workspace = true

@@ -1,0 +1,33 @@
+---
+title: SetOutputMask
+description: 振動子ごとに出力の強さを絞る SetOutputMask
+sidebar:
+  order: 9
+srcPath: crates/tixel-rs/src/commands/operation/output_mask.rs
+slug: 0.0.x/api/command/output-mask
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import Math from "@components/Math.astro";
+
+`SetOutputMask` は, 振動子ごとのゲインを設定し, 出力の強さを絞るコマンドです.
+ゲインは Pattern の振幅に掛かり, `0xFF` で等倍, `0x00` で無音になります.
+
+## API
+
+<CodeTabs rust={"SetOutputMask { masks };"} python={"SetOutputMask(masks)"} csharp={"new SetOutputMask(masks);"} />
+
+| フィールド | 型               | 説明                                     |
+| ---------- | ---------------- | ---------------------------------------- |
+| `masks`    | `Vec<Vec<u8>>`   | デバイスごとの振動子ごとのゲイン         |
+
+`Geometry::output_mask_buffer` で全デバイス分のマスクを確保できます.
+初期値はすべて `0xFF` (全振動子が等倍で出力).
+
+出力される振幅は <Math tex="\lfloor \text{intensity} \times \text{mask} / 255 \rfloor" /> です.
+マスクは Pattern とは独立に保持されるので, Pattern を差し替えても効き続けます.
+[Clear](/tixel-sdk/0.0.x/api/command/clear/) で全振動子 `0xFF` に戻ります.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::SetOutputMask;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet mut masks = geometry.output_mask_buffer();\nfor (mask, device) in masks.iter_mut().zip(&geometry) {\n    for (gain, position) in mask.iter_mut().zip(device.positions()) {\n        if position.x > device.center().x {\n            *gain = 0x80;\n        }\n    }\n}\n\nclient.send(SetOutputMask { masks }).await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import SetOutputMask\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        masks = [bytearray(mask) for mask in geometry.output_mask_buffer()]\n        for mask, device in zip(masks, geometry):\n            for i, position in enumerate(device.positions()):\n                if position[0] > device.center()[0]:\n                    mask[i] = 0x80\n\n        await client.send(SetOutputMask(masks))\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar masks = geometry.OutputMaskBuffer();\nforeach (var device in geometry)\n{\n    var positions = device.Positions;\n    for (var i = 0; i < positions.Length; i++)\n    {\n        if (positions[i].X > device.Center.X)\n        {\n            masks[device.Idx][i] = 0x80;\n        }\n    }\n}\n\nawait client.SendAsync(new SetOutputMask(masks));"} />

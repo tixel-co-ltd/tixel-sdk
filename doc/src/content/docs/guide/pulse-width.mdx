@@ -1,0 +1,28 @@
+---
+title: Pulse Width Encoder
+description: PWM による出力音圧制御と intensity からパルス幅への変換
+sidebar:
+  order: 3
+  label: Pulse Width と出力音圧
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+
+Tixel では, 出力する音圧を PWM (Pulse Width Modulation) で制御しています.
+超音波 1 周期は 256 スロットに分割されており, パルス幅 <Math tex="W" /> はスロット数で表します.
+パルス幅 <Math tex="W" /> と出力音圧 <Math tex="P" /> の関係は理論上以下のように表されます.
+
+<MathBlock tex="P \propto \sin\left(\frac{W}{256}\pi\right)." />
+
+パルス幅の最大値は 128 スロット (デューティ比 50%) であり, このとき出力音圧が最大となります.
+
+デフォルトでは, `intensity` パラメータと出力音圧 <Math tex="P" /> が理論上は線形に比例するように設定されています (量子化誤差は除く).
+具体的には, `intensity` パラメータ <Math tex="I" /> (8 bit) からパルス幅 <Math tex="W" /> が以下のように変換されます.
+
+<MathBlock tex="W = \mathrm{round}\left(\frac{256}{\pi}\arcsin\left(\frac{I}{255}\right)\right) \quad\left(\therefore P \propto \sin\left(\arcsin\left(\frac{I}{255}\right)\right) = \frac{I}{255}\right)" />
+
+ただし, 実機で厳密に比例するとは限りません.
+その場合でも, 出力音圧は `intensity` に対して単調増加します.
+
+この変換は [SetPulseWidthTable](/tixel-sdk/api/command/set-pulse-width-table/) で変更できます.

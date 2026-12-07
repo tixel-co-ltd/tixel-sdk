@@ -1,0 +1,34 @@
+---
+title: WriteFociBuffer
+description: Writing foci for Foci STM
+sidebar:
+  order: 18
+srcPath: crates/tixel-rs/src/commands/operation/foci.rs
+slug: en/0.0.x/api/command/lowlevel/write-foci-buffer
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`WriteFociBuffer` is a low-level command that writes a sequence of foci for Foci STM into a Pattern bank.
+Send [ConfigFociPattern](/tixel-sdk/en/0.0.x/api/command/lowlevel/config-foci-pattern/) first.
+
+## API
+
+<CodeTabs rust={"WriteFociBuffer {\n    bank,\n    start_index,\n    points,\n};"} python={"WriteFociBuffer(\n    bank=bank,\n    start_index=start_index,\n    points=points,\n)"} csharp={"new WriteFociBuffer(\n    bank: bank,\n    startIndex: startIndex,\n    points: points\n);"} />
+
+| Field         | Type                  | Description                        |
+| ------------- | --------------------- | ---------------------------------- |
+| `bank`        | `PatternBank`         | Destination bank                   |
+| `start_index` | `usize`               | Start sample index within the bank |
+| `points`      | `&[ControlPoints]`    | Sequence of focal samples          |
+
+A `ControlPoints` is one sample holding a list of foci (`ControlPoint`) and an intensity. The number of foci must be the same for all samples.
+See [FociStm](/tixel-sdk/en/0.0.x/api/command/foci-stm/#controlpoint--controlpoints) for details.
+
+Sending fails if `start_index + points.len()` exceeds 1024.
+
+## Example
+
+Plays foci as a Foci STM with `ConfigFociPattern` → `WriteFociBuffer` → `ConfigPattern` → `ActivatePatternBank` (equivalent to the high-level [FociStm](/tixel-sdk/en/0.0.x/api/command/foci-stm/)).
+
+<CodeTabs rust={"use std::f32::consts::PI;\n\nuse tixel_rs::Client;\nuse tixel_rs::commands::{ActivatePatternBank, ConfigFociPattern, ConfigPattern, WriteFociBuffer};\nuse tixel_rs::geometry::{Geometry, Tixel, offset};\nuse tixel_rs::udp::TransportOption;\nuse tixel_rs::units::{Hz, m, mm, s};\nuse tixel_rs::value::{ControlPoints, LoopBehavior, PatternBank, SamplingConfig, TransitionMode};\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);\nlet points: Vec<ControlPoints> = (0..200)\n    .map(|i| {\n        let theta = 2.0 * PI * i as f32 / 200.0;\n        ControlPoints::from(\n            center + offset(30.0 * mm * theta.cos(), 30.0 * mm * theta.sin(), 0.0 * mm),\n        )\n    })\n    .collect();\n\nlet bank = PatternBank::B0;\n\nclient\n    .send(ConfigFociPattern {\n        num_foci: 1,\n        coord_shift: 0,\n        sound_speed: 340.0 * m / s,\n    })\n    .await?;\nclient\n    .send(WriteFociBuffer {\n        bank,\n        start_index: 0,\n        points: &points,\n    })\n    .await?;\nclient\n    .send(ConfigPattern {\n        bank,\n        config: SamplingConfig::from_freq(1.0 * Hz * points.len() as f32)?,\n        size: points.len(),\n        loop_behavior: LoopBehavior::Infinite,\n    })\n    .await?;\nclient\n    .send(ActivatePatternBank {\n        bank,\n        transition_mode: TransitionMode::Immediate,\n    })\n    .await?;"} python={"import asyncio\nimport math\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import ActivatePatternBank, ConfigFociPattern, ConfigPattern, WriteFociBuffer\nfrom tixel.geometry import Geometry, Tixel, offset\nfrom tixel.units import Hz, m, mm, s\nfrom tixel.value import ControlPoints, LoopBehavior, PatternBank, SamplingConfig, TransitionMode\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)\n        points = [\n            ControlPoints(\n                center\n                + offset(\n                    30.0 * math.cos(2.0 * math.pi * i / 200) * mm,\n                    30.0 * math.sin(2.0 * math.pi * i / 200) * mm,\n                    0.0 * mm,\n                )\n            )\n            for i in range(200)\n        ]\n\n        bank = PatternBank.B0\n\n        await client.send(\n            ConfigFociPattern(\n                num_foci=1,\n                coord_shift=0,\n                sound_speed=340.0 * m / s,\n            )\n        )\n        await client.send(\n            WriteFociBuffer(\n                bank=bank,\n                start_index=0,\n                points=points,\n            )\n        )\n        await client.send(\n            ConfigPattern(\n                bank=bank,\n                config=SamplingConfig(1.0 * Hz * len(points)),\n                size=len(points),\n                loop_behavior=LoopBehavior.Infinite,\n            )\n        )\n        await client.send(\n            ActivatePatternBank(\n                bank=bank,\n                transition_mode=TransitionMode.Immediate,\n            )\n        )\n\n\nasyncio.run(main())"} csharp={"using System;\nusing System.Linq;\nusing System.Threading.Tasks;\nusing Tixel;\nusing static Tixel.Units;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nvar center = geometry.Center + Offset(0.0f * mm, 0.0f * mm, 150.0f * mm);\nvar points = Enumerable.Range(0, 200)\n    .Select(i => 2.0f * MathF.PI * i / 200.0f)\n    .Select(theta => (ControlPoints)(center + Offset(30.0f * MathF.Cos(theta) * mm, 30.0f * MathF.Sin(theta) * mm, 0.0f * mm)))\n    .ToArray();\n\nvar bank = PatternBank.B0;\n\nawait client.SendAsync(new ConfigFociPattern(\n    numFoci: 1,\n    coordShift: 0,\n    soundSpeed: 340.0f * m / s\n));\nawait client.SendAsync(new WriteFociBuffer(\n    bank: bank,\n    startIndex: 0,\n    points: points\n));\nawait client.SendAsync(new ConfigPattern(\n    bank: bank,\n    config: new SamplingConfig(1.0f * Hz * points.Length),\n    size: (uint)points.Length,\n    loopBehavior: LoopBehavior.Infinite\n));\nawait client.SendAsync(new ActivatePatternBank(\n    bank: bank,\n    transitionMode: TransitionMode.Immediate\n));"} />

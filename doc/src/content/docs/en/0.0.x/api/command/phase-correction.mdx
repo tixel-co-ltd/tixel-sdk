@@ -1,0 +1,46 @@
+---
+title: SetPhaseCorrection
+description: SetPhaseCorrection, a per-transducer phase correction
+sidebar:
+  order: 8
+srcPath: crates/tixel-rs/src/commands/operation/phase_correction.rs
+slug: en/0.0.x/api/command/phase-correction
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+
+`SetPhaseCorrection` is a command that sets a phase offset added to each transducer.
+The offset set here is added to every subsequent output phase.
+It is meant to compensate for individual differences between transducers and is kept independently of the Pattern.
+
+## API
+
+<CodeTabs rust={"SetPhaseCorrection { phases };"} python={"SetPhaseCorrection(phases)"} csharp={"new SetPhaseCorrection(phases);"} />
+
+| Field      | Type              | Description                                                                              |
+| ---------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `phases`   | `Vec<Vec<Phase>>` | Phase offset table per device. Allocate it with `Geometry::phase_buffer()` (initialized to 0 = no correction) |
+
+The phase correction is not cleared by [Clear](/tixel-sdk/en/0.0.x/api/command/clear/) or by `open`.
+Right after power-on it is 0 (no correction) for every transducer.
+
+## Storing
+
+The phase correction can be stored in the Units.
+
+<CodeTabs rust={"client.controller().store_phase_correction().await?;\nclient.controller().init_arrays().await?;"} python={"await client.store_phase_correction()\nawait client.init_arrays()"} csharp={"await client.StorePhaseCorrectionAsync();\nawait client.InitArraysAsync();"} />
+
+`Controller::store_phase_correction()` stores the current phase correction.
+Storing stops the output, and it does not resume automatically.
+To resume the output, call `Controller::init_arrays()` afterwards.
+
+A stored phase correction is not loaded automatically at power-on.
+To use it, call `Controller::restore_phase_correction()` once after `open`.
+
+<CodeTabs rust={"client.controller().restore_phase_correction().await?;"} python={"await client.restore_phase_correction()"} csharp={"await client.RestorePhaseCorrectionAsync();"} />
+
+If nothing has been stored, or the stored data cannot be read, the result is an error.
+
+## Example
+
+<CodeTabs rust={"use tixel_rs::Client;\nuse tixel_rs::commands::SetPhaseCorrection;\nuse tixel_rs::geometry::{Geometry, Tixel};\nuse tixel_rs::udp::TransportOption;\n\nlet geometry = Geometry::new(vec![Tixel::default()]);\nlet option = TransportOption::default();\nlet mut client = Client::open(&geometry, &option).await?;\n\nlet phases = geometry.phase_buffer();\n\nclient.send(SetPhaseCorrection { phases }).await?;\nclient.controller().store_phase_correction().await?;\nclient.controller().init_arrays().await?;\n\nclient.controller().restore_phase_correction().await?;"} python={"import asyncio\n\nfrom tixel import Client, TransportOption\nfrom tixel.commands import SetPhaseCorrection\nfrom tixel.geometry import Geometry, Tixel\n\n\nasync def main() -> None:\n    geometry = Geometry([Tixel()])\n    option = TransportOption()\n    with await Client.open(geometry, option) as client:\n        phases = geometry.phase_buffer()\n\n        await client.send(SetPhaseCorrection(phases))\n        await client.store_phase_correction()\n        await client.init_arrays()\n\n        await client.restore_phase_correction()\n\n\nasyncio.run(main())"} csharp={"using System.Threading.Tasks;\nusing Tixel;\n\nusing var geometry = new Geometry(new[] { new TixelDevice() });\nvar option = new TransportOption();\nusing var client = await Client.OpenAsync(geometry, option);\n\nusing var phases = geometry.PhaseBuffer();\n\nawait client.SendAsync(new SetPhaseCorrection(phases));\nawait client.StorePhaseCorrectionAsync();\nawait client.InitArraysAsync();\n\nawait client.RestorePhaseCorrectionAsync();"} />

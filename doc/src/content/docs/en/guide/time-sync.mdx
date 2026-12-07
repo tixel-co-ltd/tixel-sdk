@@ -1,0 +1,22 @@
+---
+title: Time Synchronization
+description: Time synchronization between Units and alignment of the output timing
+sidebar:
+  order: 4
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/guide/time-sync.rs?raw";
+import pySample from "@codes/python/examples/guide/time-sync.py?raw";
+import csSample from "@codes/csharp/examples/guide/time-sync.cs?raw";
+
+Tixel synchronizes the output timing so that the ultrasound from many transducers is aligned.
+
+## Synchronization between Units
+
+Between Units, the clock of each Unit is synchronized with PTP (Precision Time Protocol, IEEE 1588).
+The Units exchange the PTP messages over Ethernet automatically, separately from the data sent by the user.
+
+Unit 0 (the Unit closest to the PC) is the time reference, and the other Units keep adjusting their clocks to it.
+A Unit that is synchronized to the reference is said to be "locked".

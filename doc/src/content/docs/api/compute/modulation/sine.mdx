@@ -1,0 +1,77 @@
+---
+title: sine
+description: 正弦波の振幅変調を生成する Modulation
+sidebar:
+  order: 21
+srcPath: crates/tixel-rs-modulation/src/sine.rs
+---
+
+import Math from "@components/Math.astro";
+import MathBlock from "@components/MathBlock.astro";
+import CodeTabs from "@components/CodeTabs.astro";
+import ModulationPlot from "@components/ModulationPlot.astro";
+import sample from "@codes/rust/examples/api/compute/modulation/sine.rs?raw";
+import fullSample from "@codes/rust/examples/api/compute/modulation/sine-example.rs?raw";
+import pyFullSample from "@codes/python/examples/api/compute/modulation/sine-example.py?raw";
+import pySample from "@codes/python/examples/api/compute/modulation/sine.py?raw";
+import csFullSample from "@codes/csharp/examples/api/compute/modulation/sine-example.cs?raw";
+import csSample from "@codes/csharp/examples/api/compute/modulation/sine.cs?raw";
+import { excerpt } from "@lib/excerpt";
+
+`sine` は正弦波の振幅変調を生成します.
+
+<ModulationPlot fixed="freq = 200 Hz (clamp = true)" />
+
+## API
+
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+
+| 引数     | 型               | 説明                                                                                     |
+| -------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `freq`   | `Freq`           | 変調周波数                                                                               |
+| `option` | `&SineOption`    | 追加オプション (下記参照)                                                                |
+| `config` | `SamplingConfig` | サンプリング設定 ([Modulation](/tixel-sdk/api/compute/modulation/#samplingconfig) 参照) |
+| `dst`    | `&mut Vec<u8>`   | 出力バッファ                                                                             |
+
+各サンプル <Math tex="i" /> の値は, 振幅 <Math tex="A" /> (`amplitude`), オフセット <Math tex="b" /> (`offset`), 位相 <Math tex="\theta" /> (`phase`), サンプリング周波数 <Math tex="f_s" /> に対して次式で与えられます.
+
+<MathBlock tex="m_i = \left\lfloor \frac{A}{2}\sin\!\left(2\pi f \frac{i}{f_s} + \theta\right) + b \right\rfloor" />
+
+`freq` は `Freq` (`150 * Hz` や `150.0 * Hz`) で指定します.
+`150 * Hz` と `150.0 * Hz` は同じ周波数を表します.
+
+## SineOption
+
+<CodeTabs rust={excerpt(sample, "option")} python={excerpt(pySample, "option")} csharp={excerpt(csSample, "option")} />
+
+| フィールド  | 型      | デフォルト    | 説明                                  |
+| ----------- | ------- | ------------- | ------------------------------------- |
+| `amplitude` | `u8`    | `0xFF`        | 正弦波の振幅                          |
+| `offset`    | `u8`    | `0x80`        | 直流オフセット                        |
+| `phase`     | `Angle` | `Angle::ZERO` | 位相                                  |
+| `clamp`     | `bool`  | `false`       | 範囲外の値を [0, 255] に clamp するか |
+
+`amplitude` と `offset` の組み合わせで波形が [0, 255] の範囲を外れる場合, `clamp` が `false` だと `ModulationError::ValueOutOfRange` になります.
+範囲内に収まるよう値を選ぶか, `clamp` を `true` にします.
+
+## 制約
+
+`freq` は次の条件をすべて満たさなければならず, 満たさない場合はエラーになります.
+
+| 条件                                                                                   | エラー                       |
+| -------------------------------------------------------------------------------------- | ---------------------------- |
+| 0 でない                                                                               | `FrequencyZero`              |
+| 正の値である (負や NaN でない)                                                         | `FrequencyNotPositive`       |
+| ナイキスト周波数 <Math tex="f_s / 2" /> 未満である                                     | `FrequencyAboveNyquist`      |
+| 4096 以下のある <Math tex="N" /> について <Math tex="f N / f_s" /> が整数になる          | `FrequencyNotRepresentable`  |
+
+最後の条件は, <Math tex="N" /> サンプルにちょうど整数周期が収まることを意味します.
+出力の長さはこれを満たす最小の <Math tex="N" /> です.
+例えば <Math tex="f_s = 4\,\mathrm{kHz}" /> で 150 Hz を指定すると, 80 サンプルに 3 周期が入ります.
+
+1 周期がちょうど整数サンプルになるかどうかは `samples_per_period(config.divide(), freq)` で確かめられます.
+整数になる場合はそのサンプル数を `Some` で返します.
+
+## Example
+
+<CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />
