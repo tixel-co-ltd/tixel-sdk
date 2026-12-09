@@ -31,7 +31,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           shared-key: audit-${{ matrix.branch }}
-      - uses: taiki-e/install-action@v2.90.11
+      - uses: taiki-e/install-action@v2.90.14
         with:
           tool: cargo-deny
       - run: cargo xtask license audit
@@ -50,7 +50,7 @@ jobs:
       - uses: $/.github/actions/setup-rust
         with:
           shared-key: npm-${{ matrix.branch }}
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
       - run: cargo xtask doc audit
