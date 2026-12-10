@@ -78,7 +78,12 @@ impl Tag {
     pub const fn is_exclusive(self) -> bool {
         matches!(
             self,
-            Self::ArrayInit | Self::ArrayUpdateFirmware | Self::ArrayRealign
+            Self::ArrayInit
+                | Self::ArrayUpdateFirmware
+                | Self::ArrayRealign
+                | Self::GatewayResetArray
+                | Self::ReleaseFailsafe
+                | Self::GatewaySetConfig
         )
     }
 }
@@ -118,12 +123,17 @@ mod tests {
     }
 
     #[test]
-    fn only_state_machine_commands_are_exclusive() {
+    fn only_commands_the_gateway_runs_exclusively_are_exclusive() {
         assert!(Tag::ArrayInit.is_exclusive());
         assert!(Tag::ArrayUpdateFirmware.is_exclusive());
         assert!(Tag::ArrayRealign.is_exclusive());
+        assert!(Tag::GatewayResetArray.is_exclusive());
+        assert!(Tag::ReleaseFailsafe.is_exclusive());
+        assert!(Tag::GatewaySetConfig.is_exclusive());
         assert!(!Tag::ArrayWritePatternPhase.is_exclusive());
         assert!(!Tag::ArrayHeartbeat.is_exclusive());
+        assert!(!Tag::GatewayReadConfig.is_exclusive());
+        assert!(!Tag::ReadFirmwareVersion.is_exclusive());
     }
 
     #[test]

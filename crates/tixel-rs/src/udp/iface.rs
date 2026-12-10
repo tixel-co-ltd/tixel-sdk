@@ -21,8 +21,12 @@ struct LinkLocalInterface {
 }
 
 fn link_local_interfaces() -> Result<Vec<LinkLocalInterface>, UdpError> {
-    let mut out = Vec::new();
-    for iface in if_addrs::get_if_addrs()? {
+    Ok(link_local_interfaces_in(if_addrs::get_if_addrs()?))
+}
+
+fn link_local_interfaces_in(ifaces: Vec<if_addrs::Interface>) -> Vec<LinkLocalInterface> {
+    let mut out: Vec<LinkLocalInterface> = Vec::new();
+    for iface in ifaces {
         if iface.is_loopback() {
             continue;
         }
@@ -35,12 +39,15 @@ fn link_local_interfaces() -> Result<Vec<LinkLocalInterface>, UdpError> {
         let Some(scope_id) = iface.index else {
             continue;
         };
+        if out.iter().any(|i| i.scope_id == scope_id) {
+            continue;
+        }
         out.push(LinkLocalInterface {
-            name: iface.name.clone(),
+            name: iface.name,
             scope_id,
         });
     }
-    Ok(out)
+    out
 }
 
 fn interface_exists(name: &str) -> bool {
@@ -112,5 +119,44 @@ async fn probe(channel: &Channel<TokioUdpTransport>) -> Result<bool, UdpError> {
         if !channel.readable_until(Some(deadline)).await? {
             return Ok(false);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::net::Ipv6Addr;
+
+    use super::*;
+
+    fn iface(name: &str, index: u32, ip: Ipv6Addr) -> if_addrs::Interface {
+        if_addrs::Interface {
+            name: name.into(),
+            addr: if_addrs::IfAddr::V6(if_addrs::Ifv6Addr {
+                ip,
+                netmask: Ipv6Addr::UNSPECIFIED,
+                prefixlen: 64,
+                broadcast: None,
+            }),
+            index: Some(index),
+            oper_status: if_addrs::IfOperStatus::Up,
+            is_p2p: false,
+            #[cfg(windows)]
+            adapter_name: String::new(),
+        }
+    }
+
+    #[test]
+    fn an_interface_with_two_link_local_addresses_is_probed_once() {
+        let found = link_local_interfaces_in(vec![
+            iface("eth0", 2, Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+            iface("eth0", 2, Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 2)),
+            iface("eth1", 3, Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 3)),
+        ]);
+
+        let found: Vec<_> = found
+            .iter()
+            .map(|i| (i.name.as_str(), i.scope_id))
+            .collect();
+        assert_eq!(found, [("eth0", 2), ("eth1", 3)]);
     }
 }

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use tixel_rs::protocol::ARRAY_PIPELINE_WINDOW;
-use tixel_rs::{Controller, Error, Frames, Geometry, InflightFrames, TransportOption};
+use tixel_rs::{Controller, Error, Frames, Geometry, TransportOption};
 
 #[derive(Clone)]
 pub struct Client {
@@ -31,41 +30,10 @@ impl Client {
     }
 
     pub async fn send(&self, frames: &Frames) -> Result<(), Error> {
-        for frame in frames {
-            let msg_id = self.controller.send_frame(frame).await?;
-            self.controller.collect(msg_id).await?.check()?;
-        }
-        Ok(())
+        self.controller.send_frames(frames).await
     }
 
     pub async fn send_streaming(&self, frames: &Frames) -> Result<(), Error> {
-        let controller = &*self.controller;
-        let mut inflight = InflightFrames::default();
-        let mut first_error = None;
-        for frame in frames {
-            if inflight.len() >= ARRAY_PIPELINE_WINDOW {
-                let oldest = inflight
-                    .collect_oldest(controller)
-                    .await
-                    .and_then(|r| r.expect("inflight is full").check());
-                if let Err(e) = oldest {
-                    first_error = Some(e);
-                    break;
-                }
-            }
-            match controller.send_frame(frame).await {
-                Ok(msg_id) => inflight.push(msg_id),
-                Err(e) => {
-                    first_error = Some(e);
-                    break;
-                }
-            }
-        }
-        while let Some(oldest) = inflight.collect_oldest(controller).await.transpose() {
-            if let Err(e) = oldest.and_then(|r| r.check()) {
-                first_error.get_or_insert(e);
-            }
-        }
-        first_error.map_or(Ok(()), Err)
+        self.controller.send_frames_streaming(frames).await
     }
 }
