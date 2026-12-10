@@ -3,7 +3,7 @@ use zerocopy::{
     little_endian::{U16, U32},
 };
 
-/// Header of a chunked buffer write on the Tixel link (modulation buffer, pulse width table).
+/// Header of a chunked buffer write on the Tixel link (modulation, pulse width, firmware).
 /// The chunk itself follows the header.
 #[repr(C)]
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
