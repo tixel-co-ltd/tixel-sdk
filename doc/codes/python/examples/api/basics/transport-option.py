@@ -3,12 +3,12 @@ import sys
 from tixel import Interface, TransportOption
 
 iface = Interface.Auto
-max_inflight = 4
+send_buffer_bytes = None
 init_arrays_on_open = True
 # ANCHOR: api
 TransportOption(
     iface=iface,
-    max_inflight=max_inflight,
+    send_buffer_bytes=send_buffer_bytes,
     init_arrays_on_open=init_arrays_on_open,
 )
 # ANCHOR_END: api

@@ -16,7 +16,6 @@ fn _tixel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.py()
         .import("atexit")?
         .call_method1("register", (m.getattr("_shutdown_runtime")?,))?;
-    m.add("DEFAULT_MAX_INFLIGHT", tixel_rs::udp::DEFAULT_MAX_INFLIGHT)?;
     m.add(
         "ULTRASOUND_PERIOD",
         tixel_python_capsule::extract::duration_to_py(m.py(), tixel_rs::common::ULTRASOUND_PERIOD)?,

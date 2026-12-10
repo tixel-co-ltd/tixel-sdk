@@ -8,13 +8,13 @@ internal static class Sample
     internal static void Run()
     {
         var iface = Interface.Auto;
-        var maxInflight = 4;
+        int? sendBufferBytes = null;
         var initArraysOnOpen = true;
         // ANCHOR: api
         _ = new TransportOption
         {
             Iface = iface,
-            MaxInflight = maxInflight,
+            SendBufferBytes = sendBufferBytes,
             InitArraysOnOpen = initArraysOnOpen,
         };
         // ANCHOR_END: api

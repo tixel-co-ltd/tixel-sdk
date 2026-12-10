@@ -23,7 +23,6 @@ use tixel_rs::commands::{
     WritePatternIntensity, WritePatternPacked, WritePatternPhase, each,
 };
 use tixel_rs::params::NUM_FOCI_MAX;
-use tixel_rs::udp::DEFAULT_MAX_INFLIGHT;
 use tixel_rs::value::{
     ControlPoint, ControlPoints, Intensity, LoopBehavior, ModulationBank, PatternBank, Phase,
     PulseWidth, SamplingConfig, TransitionMode,
@@ -112,11 +111,6 @@ unsafe fn clone_buffer<T: Clone>(buffer: *const tixel_ffi_abi::Buffer<T>) -> Opt
 
 fn to_sampling_config(divide: u16) -> Option<SamplingConfig> {
     NonZeroU16::new(divide).map(SamplingConfig::new)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn tixel_params_default_max_inflight() -> usize {
-    DEFAULT_MAX_INFLIGHT
 }
 
 #[unsafe(no_mangle)]

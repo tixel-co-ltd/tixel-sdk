@@ -4,6 +4,6 @@
 //! this crate; this module only re-exports what a client needs.
 
 pub use tixel_protocol::{
-    ALL_NODES, Address, ErrorKind, ErrorSource, FirmwareVersion, MAX_PAYLOAD_SIZE, TIXEL_UDP_PORT,
-    Tag, TixelFrame, TixelHeader,
+    ALL_NODES, ARRAY_PIPELINE_WINDOW, Address, ErrorKind, ErrorSource, FirmwareVersion,
+    MAX_PAYLOAD_SIZE, TIXEL_UDP_PORT, Tag, TixelFrame, TixelHeader,
 };
