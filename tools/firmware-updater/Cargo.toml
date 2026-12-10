@@ -20,6 +20,10 @@ clap = { workspace = true }
 crc = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }
 
+[dev-dependencies]
+tixel-rs-firmware-emulator = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
 [[bin]]
 name = "tixel-firmware-updater"
 path = "src/main.rs"
