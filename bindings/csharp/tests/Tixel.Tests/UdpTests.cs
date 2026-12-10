@@ -16,13 +16,14 @@ namespace Tixel.Tests
         {
             var native = new TransportOption
             {
-                MaxInflight = 5,
+                SendBufferBytes = 5,
                 InitArraysOnOpen = false,
             }.ToNative();
-            Assert.Equal(5ul, native.MaxInflight);
+            Assert.Equal(5ul, native.SendBufferBytes);
+            Assert.Equal(0ul, new TransportOption().ToNative().SendBufferBytes);
             Assert.Equal((byte)0, native.InitArraysOnOpen);
             Assert.Equal((byte)1, new TransportOption().ToNative().InitArraysOnOpen);
-            Assert.Throws<TixelException>(() => new TransportOption { MaxInflight = -1 }.ToNative());
+            Assert.Throws<TixelException>(() => new TransportOption { SendBufferBytes = 0 }.ToNative());
         }
 
         [Fact]

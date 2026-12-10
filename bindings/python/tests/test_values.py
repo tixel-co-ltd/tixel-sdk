@@ -193,7 +193,6 @@ def test_params_mirror_the_rust_constants() -> None:
     assert params.ULTRASOUND_PERIOD == SamplingConfig.FREQ_40K.period()
     assert Tixel.NUM_TRANSDUCERS == Geometry([Tixel([0.0, 0.0, 0.0])]).num_transducers()
     assert Tixel.GRID_X * Tixel.GRID_Y == Tixel.NUM_TRANSDUCERS
-    assert params.DEFAULT_MAX_INFLIGHT >= 1
     assert params.PWE_TABLE_SIZE == len(tixel.commands.SetPulseWidthTable.empty_table())
     assert params.BUFFER_SIZE_MIN >= 1
     assert params.NUM_FOCI_MAX >= 1
@@ -203,7 +202,7 @@ def test_params_mirror_the_rust_constants() -> None:
     assert set(params.__all__) <= set(dir(params))
     for name in ("NUM_TRANSDUCERS", "GRID_X", "GRID_Y", "PITCH_MM", "ROTATION_NORM_TOLERANCE", "DEVICE_QUEUE_FRAMES"):
         assert not hasattr(params, name)
-    for name in ("DEFAULT_MAX_INFLIGHT", "PORT"):
+    for name in ("PORT",):
         assert not hasattr(tixel, name)
 
 

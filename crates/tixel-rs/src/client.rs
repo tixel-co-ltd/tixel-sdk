@@ -5,7 +5,7 @@ use core::time::Duration;
 use tokio::task::JoinHandle;
 
 use tixel_rs_core::geometry::Geometry;
-use tixel_rs_core::protocol::FirmwareVersion;
+use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, FirmwareVersion};
 
 use crate::commands::Command;
 use crate::controller::{Controller, InflightFrames};
@@ -83,11 +83,10 @@ impl Client {
         async move {
             let frames = frames?;
             let controller = &*self.controller;
-            let max_inflight = controller.max_inflight().max(1);
             let mut inflight = InflightFrames::default();
             let mut first_error = None;
             for frame in &frames {
-                if inflight.len() >= max_inflight {
+                if inflight.len() >= ARRAY_PIPELINE_WINDOW {
                     let oldest = inflight
                         .collect_oldest(controller)
                         .await

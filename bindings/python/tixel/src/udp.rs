@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use pyo3::exceptions::PyTypeError;
@@ -75,20 +76,23 @@ impl TransportOption {
     #[new]
     #[pyo3(signature = (
         iface = CoreOption::default().iface,
-        max_inflight = CoreOption::default().max_inflight,
+        send_buffer_bytes = None,
         init_arrays_on_open = CoreOption::default().init_arrays_on_open,
     ))]
     fn new(
         #[pyo3(from_py_with = extract_iface)] iface: CoreInterface,
-        max_inflight: usize,
+        send_buffer_bytes: Option<usize>,
         init_arrays_on_open: bool,
     ) -> PyResult<Self> {
-        if max_inflight == 0 {
-            return Err(invalid_argument("max_inflight must be >= 1"));
-        }
+        let send_buffer_bytes = send_buffer_bytes
+            .map(|b| {
+                NonZeroUsize::new(b)
+                    .ok_or_else(|| invalid_argument("send_buffer_bytes must be >= 1"))
+            })
+            .transpose()?;
         Ok(Self(CoreOption {
             iface,
-            max_inflight,
+            send_buffer_bytes,
             init_arrays_on_open,
             heartbeat_interval: None,
         }))
@@ -100,8 +104,8 @@ impl TransportOption {
     }
 
     #[getter]
-    fn max_inflight(&self) -> usize {
-        self.0.max_inflight
+    fn send_buffer_bytes(&self) -> Option<usize> {
+        self.0.send_buffer_bytes.map(NonZeroUsize::get)
     }
 
     #[getter]

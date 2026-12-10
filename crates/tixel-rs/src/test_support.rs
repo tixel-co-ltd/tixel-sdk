@@ -168,13 +168,9 @@ impl Transport for ChainTransport {
     }
 }
 
-pub(crate) async fn open_chain(
-    units: usize,
-    max_inflight: usize,
-) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
     let chain = Rc::new(RefCell::new(Chain::new(units)));
     let option = TransportOption {
-        max_inflight,
         init_arrays_on_open: false,
         ..TransportOption::default()
     };

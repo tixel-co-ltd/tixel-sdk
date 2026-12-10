@@ -1,18 +1,17 @@
 use std::sync::Arc;
 
+use tixel_rs::protocol::ARRAY_PIPELINE_WINDOW;
 use tixel_rs::{Controller, Error, Frames, Geometry, InflightFrames, TransportOption};
 
 #[derive(Clone)]
 pub struct Client {
     controller: Arc<Controller>,
-    max_inflight: usize,
 }
 
 impl Client {
     pub async fn open(geometry: &Geometry, option: &TransportOption) -> Result<Self, Error> {
         Ok(Self {
             controller: Arc::new(Controller::open(geometry, option).await?),
-            max_inflight: option.max_inflight.max(1),
         })
     }
 
@@ -44,7 +43,7 @@ impl Client {
         let mut inflight = InflightFrames::default();
         let mut first_error = None;
         for frame in frames {
-            if inflight.len() >= self.max_inflight {
+            if inflight.len() >= ARRAY_PIPELINE_WINDOW {
                 let oldest = inflight
                     .collect_oldest(controller)
                     .await

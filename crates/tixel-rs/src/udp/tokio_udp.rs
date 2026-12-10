@@ -1,5 +1,6 @@
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
+use std::num::NonZeroUsize;
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, Socket, Type};
@@ -28,14 +29,27 @@ fn loopback_unit_port(addr: &Ipv6Addr) -> Option<u16> {
     (segments[..7] == LOOPBACK_UNIT_PREFIX).then_some(segments[7])
 }
 
+fn socket(send_buffer_bytes: Option<NonZeroUsize>) -> io::Result<Socket> {
+    let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
+    socket.set_only_v6(true)?;
+    socket.set_recv_buffer_size(RECV_BUFFER_SIZE)?;
+    socket.set_nonblocking(true)?;
+    if let Some(bytes) = send_buffer_bytes {
+        socket.set_send_buffer_size(bytes.get())?;
+        tracing::debug!(
+            requested = bytes,
+            granted = socket.send_buffer_size()?,
+            "send buffer set"
+        );
+    }
+    Ok(socket)
+}
+
 impl TokioUdpTransport {
-    pub(crate) fn open(scope_id: u32) -> io::Result<Self> {
-        let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
-        socket.set_only_v6(true)?;
+    pub(crate) fn open(scope_id: u32, send_buffer_bytes: Option<NonZeroUsize>) -> io::Result<Self> {
+        let socket = socket(send_buffer_bytes)?;
         socket.set_multicast_if_v6(scope_id)?;
         socket.set_multicast_hops_v6(1)?;
-        socket.set_recv_buffer_size(RECV_BUFFER_SIZE)?;
-        socket.set_nonblocking(true)?;
         socket.bind(&SocketAddr::from(SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0)).into())?;
         Ok(Self {
             socket: UdpSocket::from_std(socket.into())?,
@@ -44,11 +58,11 @@ impl TokioUdpTransport {
         })
     }
 
-    pub(crate) fn open_loopback(port: u16) -> io::Result<Self> {
-        let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
-        socket.set_only_v6(true)?;
-        socket.set_recv_buffer_size(RECV_BUFFER_SIZE)?;
-        socket.set_nonblocking(true)?;
+    pub(crate) fn open_loopback(
+        port: u16,
+        send_buffer_bytes: Option<NonZeroUsize>,
+    ) -> io::Result<Self> {
+        let socket = socket(send_buffer_bytes)?;
         socket.bind(&SocketAddr::from(SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)).into())?;
         Ok(Self {
             socket: UdpSocket::from_std(socket.into())?,
@@ -168,7 +182,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_loopback_transport_maps_units_to_ports_on_localhost() {
-        let transport = TokioUdpTransport::open_loopback(34997).unwrap();
+        let transport = TokioUdpTransport::open_loopback(34997, None).unwrap();
         let unit = SocketAddrV6::new(loopback_unit_addr(40123), TIXEL_UDP_PORT, 0, 0);
 
         assert_eq!(

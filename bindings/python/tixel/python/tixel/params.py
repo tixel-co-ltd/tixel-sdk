@@ -1,6 +1,5 @@
 from ._tixel import (
     BUFFER_SIZE_MIN,
-    DEFAULT_MAX_INFLIGHT,
     EMISSION_MAX_INDICES,
     MOD_BUFFER_SAMPLES,
     NUM_FOCI_MAX,
@@ -13,7 +12,6 @@ from ._tixel import (
 
 __all__ = [
     "BUFFER_SIZE_MIN",
-    "DEFAULT_MAX_INFLIGHT",
     "EMISSION_MAX_INDICES",
     "MOD_BUFFER_SAMPLES",
     "NUM_FOCI_MAX",

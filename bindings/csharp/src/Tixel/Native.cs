@@ -52,9 +52,6 @@ namespace Tixel
         internal static extern int tixel_transport_option_default(out TransportOptionNative option);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern UIntPtr tixel_params_default_max_inflight();
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern float tixel_foci_stm_option_default_sound_speed();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

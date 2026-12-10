@@ -1,4 +1,5 @@
 use std::ffi::c_char;
+use std::num::NonZeroUsize;
 
 use tixel_ffi_abi::{cstr_to_string, write_out};
 use tixel_rs::Interface;
@@ -11,14 +12,14 @@ pub(crate) const TIXEL_IFACE_LOOPBACK: u8 = 2;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct TixelTransportOption {
-    pub max_inflight: u64,
+    pub send_buffer_bytes: u64,
     pub init_arrays_on_open: bool,
 }
 
 impl From<&TransportOption> for TixelTransportOption {
     fn from(option: &TransportOption) -> Self {
         Self {
-            max_inflight: option.max_inflight as u64,
+            send_buffer_bytes: option.send_buffer_bytes.map_or(0, |b| b.get() as u64),
             init_arrays_on_open: option.init_arrays_on_open,
         }
     }
@@ -47,12 +48,15 @@ pub(crate) unsafe fn to_transport_option(
         }
         kind => return Err(format!("unknown iface kind: {kind}")),
     };
-    let count = |field: &str, value: u64| {
-        usize::try_from(value).map_err(|_| format!("{field} is out of range: {value}"))
-    };
+    let send_buffer_bytes = usize::try_from(option.send_buffer_bytes).map_err(|_| {
+        format!(
+            "send_buffer_bytes is out of range: {}",
+            option.send_buffer_bytes
+        )
+    })?;
     Ok(TransportOption {
         iface,
-        max_inflight: count("max_inflight", option.max_inflight)?,
+        send_buffer_bytes: NonZeroUsize::new(send_buffer_bytes),
         init_arrays_on_open: option.init_arrays_on_open,
         heartbeat_interval: None,
     })
@@ -78,7 +82,7 @@ mod tests {
 
     fn default_option() -> TixelTransportOption {
         let mut option = TixelTransportOption {
-            max_inflight: 0,
+            send_buffer_bytes: 1,
             init_arrays_on_open: false,
         };
         assert_eq!(
@@ -114,7 +118,7 @@ mod tests {
     #[test]
     fn every_field_reaches_the_rust_option() {
         let option = TixelTransportOption {
-            max_inflight: 5,
+            send_buffer_bytes: 5,
             init_arrays_on_open: false,
         };
         let converted =
@@ -123,7 +127,7 @@ mod tests {
             converted,
             TransportOption {
                 iface: Interface::Auto,
-                max_inflight: 5,
+                send_buffer_bytes: NonZeroUsize::new(5),
                 init_arrays_on_open: false,
                 heartbeat_interval: None,
             }
