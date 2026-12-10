@@ -122,7 +122,7 @@ impl Device {
             pattern_intensities: vec![[Intensity::MIN; CHANNELS]; NUM_BANKS * SAMPLES],
             pattern_configs: [PlaybackConfig::STATIC; NUM_BANKS],
             playback: PatternPlayback::new(),
-            modulation: vec![0; NUM_BANKS * MOD_BUF_SIZE],
+            modulation: vec![0xFF; NUM_BANKS * MOD_BUF_SIZE],
             modulation_configs: [PlaybackConfig::STATIC; NUM_BANKS],
             modulation_playback: ModulationPlayback::new(),
             silencer: SilencerSettings::DEFAULT,
@@ -584,7 +584,7 @@ impl Device {
             return Err(ErrorKind::InvalidSampleIndex);
         }
         let sample_len = size_of::<FocusWord>() * usize::from(config.num_foci);
-        if data.len() < sample_len * count {
+        if data.len() != sample_len * count {
             return Err(ErrorKind::InvalidPacketSize);
         }
         let base = usize::from(req.bank.as_u8()) * SAMPLES + index;
@@ -828,6 +828,74 @@ mod tests {
                 device.output()[0].pulse_width,
                 PWE_TABLE_DEFAULT[(level >> 8) as usize],
                 "wave {wave}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unwritten_modulation_bank_passes_the_pattern_through() {
+        let mut device = Device::new(1);
+        device.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
+        device.handle(Tag::ArrayWritePatternFused, &fused(64, 255));
+        let config = ConfigModulationRequest {
+            bank: tixel_protocol::ModulationBank::B1,
+            reserved: 0,
+            size: 1.into(),
+            divider: 0.into(),
+            rep: 0.into(),
+        };
+        assert_eq!(
+            device.handle(Tag::ArrayConfigModulation, config.as_bytes()),
+            ErrorKind::NoError
+        );
+        let change = ChangeModulationBankRequest {
+            bank: tixel_protocol::ModulationBank::B1,
+            transition_mode: TransitionMode::Immediate.to_wire(),
+        };
+        assert_eq!(
+            device.handle(Tag::ArrayChangeModulationBank, change.as_bytes()),
+            ErrorKind::NoError
+        );
+        device.tick();
+        assert_eq!(device.modulation_position(), (1, 0));
+        assert_eq!(device.output()[0].pulse_width, PWE_TABLE_DEFAULT[255]);
+    }
+
+    #[test]
+    fn a_foci_write_must_carry_exactly_count_samples() {
+        let mut device = Device::new(1);
+        let foci = ConfigFociPatternRequest {
+            num_foci: 1,
+            coord_shift: 0,
+            sound_speed: 1.into(),
+        };
+        assert_eq!(
+            device.handle(Tag::ArrayConfigFociPattern, foci.as_bytes()),
+            ErrorKind::NoError
+        );
+        assert_eq!(
+            device.handle(
+                Tag::ArrayConfigFociTransducers,
+                &[0; CHANNELS * size_of::<FocusWord>()]
+            ),
+            ErrorKind::NoError
+        );
+        let header = WritePatternFociRequest {
+            bank: PatternBank::B0,
+            count: 1,
+            index: 0.into(),
+        };
+        let word = [0u8; size_of::<FocusWord>()];
+        for (words, expected) in [
+            (1, ErrorKind::NoError),
+            (0, ErrorKind::InvalidPacketSize),
+            (2, ErrorKind::InvalidPacketSize),
+        ] {
+            let payload = [header.as_bytes(), &word.repeat(words)].concat();
+            assert_eq!(
+                device.handle(Tag::ArrayWritePatternFoci, &payload),
+                expected,
+                "{words} words"
             );
         }
     }
