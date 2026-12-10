@@ -42,4 +42,4 @@ commit_parsers = [
 filter_commits = true
 topo_order = false
 sort_commits = "oldest"
-tag_pattern = "v[0-9]*"
+tag_pattern = "^v[0-9]"

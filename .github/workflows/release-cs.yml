@@ -11,8 +11,26 @@ defaults:
     shell: bash
 
 jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Check the tag matches the package version
+        run: |
+          version="${GITHUB_REF_NAME#*v}"
+          if ! grep -q "<Version>$version</Version>" bindings/csharp/Directory.Build.props; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version in Directory.Build.props."
+            exit 1
+          fi
+
   native:
     name: native (${{ matrix.rid }})
+    needs: verify
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

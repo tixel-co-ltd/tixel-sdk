@@ -10,8 +10,27 @@ defaults:
     shell: bash
 
 jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: $/.github/actions/setup-rust
+      - name: Check the tag matches the workspace version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "tixel-rs") | .version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $version."
+            exit 1
+          fi
+
   release:
     name: release
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -31,6 +50,7 @@ jobs:
 
   crates:
     name: release-crates
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -38,13 +58,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/setup-rust
-      - name: Check the tag matches the workspace version
-        run: |
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "tixel-rs") | .version')
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version $version."
-            exit 1
-          fi
       - name: Verify the packages assemble
         run: cargo xtask rust publish --dry-run
       - uses: rust-lang/crates-io-auth-action@v1.0.6
