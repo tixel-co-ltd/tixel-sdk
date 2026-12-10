@@ -20,7 +20,7 @@ use tixel_rs_core::protocol::{
 };
 use zerocopy::FromBytes;
 
-use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution};
+use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution, ReleaseFailsafe};
 use crate::datagram::{Datagram, Frame, Frames};
 use crate::error::{Error, PayloadError, convert_hal};
 use crate::instruction::{
@@ -143,6 +143,7 @@ impl<T: Transport> Controller<T> {
             controller.wait_locked().await?;
             controller.init_arrays().await?;
             controller.send(Clear).await?;
+            controller.send(ReleaseFailsafe).await?;
         }
         Ok(controller)
     }
@@ -337,9 +338,11 @@ impl<T: Transport> Controller<T> {
     }
 
     pub async fn reset_arrays(&self) -> Result<(), Error> {
-        self.request(instruction::GatewayResetArray, NO_DEADLINE)
-            .await
-            .map(|_| ())
+        for unit in 0..self.units.len() {
+            self.request_to(unit, instruction::GatewayResetArray, NO_DEADLINE)
+                .await?;
+        }
+        Ok(())
     }
 
     pub async fn reboot(self) -> Result<(), Error> {
