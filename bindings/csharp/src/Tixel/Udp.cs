@@ -6,7 +6,6 @@ namespace Tixel
     [StructLayout(LayoutKind.Sequential)]
     internal struct TransportOptionNative
     {
-        public ulong RealignAttempts;
         public ulong MaxInflight;
         public byte InitArraysOnOpen;
     }
@@ -25,9 +24,6 @@ namespace Tixel
     {
         public Interface Iface { get; init; }
 
-        private readonly int? _realignAttempts;
-        public int RealignAttempts { get => _realignAttempts ?? (int)TransportOptionDefaults.Native.RealignAttempts; init => _realignAttempts = value; }
-
         private readonly int? _maxInflight;
         public int MaxInflight { get => _maxInflight ?? (int)TransportOptionDefaults.Native.MaxInflight; init => _maxInflight = value; }
 
@@ -36,7 +32,6 @@ namespace Tixel
 
         internal TransportOptionNative ToNative() => new TransportOptionNative
         {
-            RealignAttempts = RealignAttempts >= 0 ? (ulong)RealignAttempts : throw OptionNative.OutOfRange("realignAttempts"),
             MaxInflight = MaxInflight >= 0 ? (ulong)MaxInflight : throw OptionNative.OutOfRange("maxInflight"),
             InitArraysOnOpen = OptionNative.Flag(InitArraysOnOpen),
         };

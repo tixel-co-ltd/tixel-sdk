@@ -36,6 +36,10 @@ Next, edit `src/main.rs` as follows.
 
 <CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
 
+`Controller::open` waits until all the Units have established clock synchronization (PTP) before it returns.
+Right after open, send `Clear` to initialize the state, `Synchronize` to align the output between the Units, and `SetSilencer` to configure the silencer.
+The output is interrupted during `Synchronize`.
+
 Then run it.
 
 ```sh

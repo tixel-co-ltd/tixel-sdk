@@ -11,8 +11,9 @@ pub use operation::{
     ActivateModulationBank, ActivatePatternBank, Clear, ConfigFociPattern, ConfigFociTransducers,
     ConfigModulation, ConfigPattern, ConfigureFociGeometry, Distribution, FixedCompletionTime,
     FixedUpdateRate, Operation, PWE_TABLE_SIZE, ReleaseFailsafe, SetOutputMask, SetPhaseCorrection,
-    SetPulseWidthTable, SetSilencer, SilencerConfig, WriteFociBuffer, WriteModulationBuffer,
-    WritePatternFused, WritePatternIntensity, WritePatternPacked, WritePatternPhase,
+    SetPulseWidthTable, SetSilencer, SilencerConfig, Synchronize, WriteFociBuffer,
+    WriteModulationBuffer, WritePatternFused, WritePatternIntensity, WritePatternPacked,
+    WritePatternPhase,
 };
 pub use pattern::{Pattern, PatternEncoding};
 pub use stm::{FociStm, FociStmOption, PatternStm, PatternStmOption, StmIntensity};

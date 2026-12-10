@@ -11,7 +11,6 @@ namespace Tixel.Tests
         {
             var option = new TransportOption();
             Assert.Equal(Interface.Auto, option.Iface);
-            Assert.Equal(3, option.RealignAttempts);
             Assert.True(option.MaxInflight > 0);
             Assert.True(option.InitArraysOnOpen);
         }
@@ -29,8 +28,8 @@ namespace Tixel.Tests
         [Fact]
         public void InitializerKeepsTheOtherDefaults()
         {
-            var option = new TransportOption { RealignAttempts = 7 };
-            Assert.Equal(7, option.RealignAttempts);
+            var option = new TransportOption { MaxInflight = 7 };
+            Assert.Equal(7, option.MaxInflight);
             Assert.True(option.InitArraysOnOpen);
 
             var gs = new GsOption { Repeat = 5 };
@@ -136,7 +135,7 @@ namespace Tixel.Tests
         [Fact]
         public void TheDefaultValueCarriesTheRustDefaults()
         {
-            Assert.Equal(3, default(TransportOption).RealignAttempts);
+            Assert.True(default(TransportOption).InitArraysOnOpen);
             Assert.Equal((byte)0xFF, default(SineOption).Amplitude);
             Assert.Equal(100u, default(GsOption).Repeat);
         }

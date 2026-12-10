@@ -19,8 +19,8 @@ use tixel_rs::commands::{
     ConfigModulation, ConfigPattern, ConfigureFociGeometry, FixedCompletionTime, FixedUpdateRate,
     FociStm, FociStmOption, Modulation, PWE_TABLE_SIZE, Pattern, PatternEncoding, PatternStm,
     PatternStmOption, ReleaseFailsafe, SetOutputMask, SetPhaseCorrection, SetPulseWidthTable,
-    SetSilencer, WriteFociBuffer, WriteModulationBuffer, WritePatternFused, WritePatternIntensity,
-    WritePatternPacked, WritePatternPhase, each,
+    SetSilencer, Synchronize, WriteFociBuffer, WriteModulationBuffer, WritePatternFused,
+    WritePatternIntensity, WritePatternPacked, WritePatternPhase, each,
 };
 use tixel_rs::params::NUM_FOCI_MAX;
 use tixel_rs::udp::DEFAULT_MAX_INFLIGHT;
@@ -221,6 +221,7 @@ pub enum OwnedCommand {
     },
     Clear,
     ReleaseFailsafe,
+    Synchronize,
     ConfigureFociGeometry,
     SetSilencer(SetSilencer),
     SetOutputMask(SetOutputMask),
@@ -509,6 +510,11 @@ pub extern "C" fn tixel_op_clear() -> *mut OwnedCommand {
 #[unsafe(no_mangle)]
 pub extern "C" fn tixel_op_release_failsafe() -> *mut OwnedCommand {
     op(OwnedCommand::ReleaseFailsafe)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tixel_op_synchronize() -> *mut OwnedCommand {
+    op(OwnedCommand::Synchronize)
 }
 
 #[unsafe(no_mangle)]
@@ -912,6 +918,7 @@ impl OwnedCommand {
             .boxed(),
             OwnedCommand::Clear => Clear.boxed(),
             OwnedCommand::ReleaseFailsafe => ReleaseFailsafe.boxed(),
+            OwnedCommand::Synchronize => Synchronize.boxed(),
             OwnedCommand::ConfigureFociGeometry => ConfigureFociGeometry.boxed(),
             OwnedCommand::SetSilencer(command) => command.boxed(),
             OwnedCommand::SetOutputMask(command) => command.boxed(),
@@ -1110,10 +1117,9 @@ pub unsafe extern "C" fn tixel_firmware_config_default(out: *mut TixelFirmwareCo
 
 pub(crate) fn error_code(e: &Error) -> i32 {
     match e {
-        Error::DeviceError { .. }
-        | Error::UartError { .. }
-        | Error::InvalidResponse
-        | Error::Realign(_) => TIXEL_ERR_DEVICE,
+        Error::DeviceError { .. } | Error::UartError { .. } | Error::InvalidResponse => {
+            TIXEL_ERR_DEVICE
+        }
         Error::Network(_) => TIXEL_ERR_NETWORK,
         Error::Timeout => TIXEL_ERR_TIMEOUT,
         Error::InvalidPayload(_) | Error::InvalidUnitIndex(_) => TIXEL_ERR_INVALID_ARGUMENT,
@@ -1296,7 +1302,6 @@ macro_rules! client_unit_call {
 
 client_unit_call!(tixel_client_init_arrays, init_arrays);
 client_unit_call!(tixel_client_reset_arrays, reset_arrays);
-client_unit_call!(tixel_client_realign, realign);
 client_unit_call!(tixel_client_store_phase_correction, store_phase_correction);
 client_unit_call!(
     tixel_client_restore_phase_correction,

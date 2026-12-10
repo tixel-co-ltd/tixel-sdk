@@ -2,6 +2,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use anyhow::Result;
 
+use tixel_rs::commands::{Clear, SetSilencer, Synchronize};
 use tixel_rs::geometry::{Geometry, Point3, Tixel, UnitQuaternion, Vector3};
 use tixel_rs::{Controller, TransportOption};
 
@@ -37,10 +38,12 @@ async fn main() -> Result<()> {
     ]);
     // ANCHOR_END: rotation
 
-    // ANCHOR: realign
+    // ANCHOR: synchronize
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.realign().await?;
-    // ANCHOR_END: realign
+    controller.send(Clear).await?;
+    controller.send(Synchronize).await?;
+    controller.send(SetSilencer::default()).await?;
+    // ANCHOR_END: synchronize
 
     Ok(())
 }

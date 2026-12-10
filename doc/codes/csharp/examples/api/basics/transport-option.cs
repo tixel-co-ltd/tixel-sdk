@@ -8,14 +8,12 @@ internal static class Sample
     internal static void Run()
     {
         var iface = Interface.Auto;
-        var realignAttempts = 3;
         var maxInflight = 4;
         var initArraysOnOpen = true;
         // ANCHOR: api
         _ = new TransportOption
         {
             Iface = iface,
-            RealignAttempts = realignAttempts,
             MaxInflight = maxInflight,
             InitArraysOnOpen = initArraysOnOpen,
         };

@@ -1,6 +1,7 @@
 import asyncio
 
 from tixel import Client, TixelError, TransportOption
+from tixel.commands import Synchronize
 from tixel.geometry import Geometry, Tixel
 
 
@@ -8,12 +9,12 @@ async def main() -> None:
     geometry = Geometry([Tixel(), Tixel()])
     client = await Client.open(geometry, TransportOption())
 
-    # ANCHOR: realign
+    # ANCHOR: synchronize
     try:
-        await client.realign()
+        await client.send(Synchronize())
     except TixelError as e:
-        print(f"realign failed: {e}")
-    # ANCHOR_END: realign
+        print(f"synchronize failed: {e}")
+    # ANCHOR_END: synchronize
 
 
 asyncio.run(main())

@@ -45,7 +45,6 @@ impl<T: Into<Interface>> From<Option<T>> for Interface {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransportOption {
     pub iface: Interface,
-    pub realign_attempts: usize,
     pub max_inflight: usize,
     pub init_arrays_on_open: bool,
     pub heartbeat_interval: Option<Duration>,
@@ -55,7 +54,6 @@ impl Default for TransportOption {
     fn default() -> Self {
         Self {
             iface: Interface::Auto,
-            realign_attempts: 3,
             max_inflight: DEFAULT_MAX_INFLIGHT,
             init_arrays_on_open: true,
             heartbeat_interval: None,

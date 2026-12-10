@@ -13,16 +13,16 @@ internal static class Sample
         using var geometry = new Geometry(new[] { new TixelDevice(), new TixelDevice() });
         using var client = await Client.OpenAsync(geometry, new TransportOption());
 
-        // ANCHOR: realign
+        // ANCHOR: synchronize
         try
         {
-            await client.RealignAsync();
+            await client.SendAsync(new Synchronize());
         }
         catch (TixelException e)
         {
-            Console.WriteLine($"realign failed: {e.Message}");
+            Console.WriteLine($"synchronize failed: {e.Message}");
         }
-        // ANCHOR_END: realign
+        // ANCHOR_END: synchronize
         // HIDE
     }
 }

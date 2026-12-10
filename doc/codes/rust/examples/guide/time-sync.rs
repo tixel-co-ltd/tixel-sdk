@@ -1,7 +1,8 @@
 use anyhow::Result;
 
+use tixel_rs::commands::Synchronize;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, Error, RealignError, TransportOption};
+use tixel_rs::{Controller, TransportOption};
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<()> {
@@ -17,15 +18,9 @@ async fn main() -> Result<()> {
     }
     // ANCHOR_END: status
 
-    // ANCHOR: realign
-    match controller.realign().await {
-        Ok(()) => {}
-        Err(Error::Realign(RealignError::NotLocked { unit, state })) => {
-            println!("unit {unit} is not locked yet: {state:?}");
-        }
-        Err(e) => return Err(e.into()),
-    }
-    // ANCHOR_END: realign
+    // ANCHOR: synchronize
+    controller.send(Synchronize).await?;
+    // ANCHOR_END: synchronize
 
     Ok(())
 }

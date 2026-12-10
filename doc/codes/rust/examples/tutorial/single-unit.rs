@@ -1,4 +1,4 @@
-use tixel_rs::commands::{Modulation, Pattern, SetSilencer};
+use tixel_rs::commands::{Clear, Modulation, Pattern, SetSilencer, Synchronize};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::units::{Hz, m, mm, s};
 use tixel_rs::value::{Intensity, SamplingConfig};
@@ -9,6 +9,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let geometry = Geometry::new(vec![Tixel::default()]);
 
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
+    controller.send(Clear).await?;
+    controller.send(Synchronize).await?;
+    controller.send(SetSilencer::default()).await?;
 
     let target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let wavelength = tixel_rs_pattern::wavelength(340.0 * m / s);
@@ -26,7 +29,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     controller
         .send((
-            SetSilencer::default(),
             Pattern::new(&phases, Intensity::MAX),
             Modulation::new(config, &modulation),
         ))
