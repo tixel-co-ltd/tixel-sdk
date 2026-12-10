@@ -37,9 +37,7 @@ pub use foci::{
     MAX_COORD_SHIFT, MAX_FOCI, SOUND_SPEED_SCALE, WritePatternFociRequest, coord_shift_for,
 };
 pub use gateway_config::{GatewayConfigPayload, WATCHDOG_TIMEOUT_MS};
-pub use modulation::{
-    ConfigModulationRequest, MOD_DIVIDER_HOLD, MOD_DIVIDER_MIN, NUM_MOD_BANKS, is_mod_divider_valid,
-};
+pub use modulation::{ConfigModulationRequest, MOD_DIVIDER_HOLD, MOD_DIVIDER_MIN, NUM_MOD_BANKS};
 pub use output_mask::{
     OUTPUT_MASK_DEVICE_SIZE, OUTPUT_MASK_LANE_SIZE, OUTPUT_MASK_UNIT_SIZE, OUTPUT_MASK_UNITY,
 };
@@ -98,7 +96,6 @@ mod layout {
         assert_eq!(size_of::<ConfigModulationRequest>(), 8);
         assert_eq!(size_of::<ConfigSilencerRequest>(), 6);
         assert_eq!(size_of::<WriteBufRequest>(), 6);
-        assert_eq!(size_of::<WriteFirmwareBufRequest>(), 6);
         assert_eq!(size_of::<CheckFirmwareBufRequest>(), 4);
         assert_eq!(size_of::<FlashFirmwareRequest>(), 4);
         assert_eq!(size_of::<ReadFirmwareVersionResponse>(), 4);

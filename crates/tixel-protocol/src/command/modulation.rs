@@ -6,11 +6,6 @@ pub const NUM_MOD_BANKS: u8 = 2;
 pub const MOD_DIVIDER_MIN: u16 = 1;
 pub const MOD_DIVIDER_HOLD: u16 = 0;
 
-#[must_use]
-pub const fn is_mod_divider_valid(divider: u16) -> bool {
-    divider == MOD_DIVIDER_HOLD || divider >= MOD_DIVIDER_MIN
-}
-
 #[repr(C)]
 #[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 pub struct ConfigModulationRequest {
