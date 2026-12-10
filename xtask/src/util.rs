@@ -17,6 +17,11 @@ pub fn cargo(args: &[&str], dir: &Path) -> Result<(), DynError> {
 pub fn cargo_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> Result<(), DynError> {
     let mut cmd = Command::new("cargo");
     cmd.args(args).current_dir(dir);
+    for var in ["CC", "CXX"] {
+        if std::env::var(var).as_deref() == Ok("cl.exe") {
+            cmd.env_remove(var);
+        }
+    }
     for (k, v) in env {
         cmd.env(k, v);
     }
