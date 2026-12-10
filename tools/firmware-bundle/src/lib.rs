@@ -31,6 +31,8 @@ pub enum BundleError {
     BundleCrcMismatch { expected: u32, found: u32 },
     #[error("Section `{0}` references bytes outside the bundle")]
     SectionOutOfBounds(&'static str),
+    #[error("Section `{0}` is empty")]
+    EmptySection(&'static str),
     #[error("Bundle truncated: expected at least {expected} bytes, found {found}")]
     Truncated { expected: usize, found: usize },
 }
@@ -248,6 +250,9 @@ fn load_section(
     bytes: &[u8],
     body_len: usize,
 ) -> Result<FirmwareSection, BundleError> {
+    if meta.size == 0 {
+        return Err(BundleError::EmptySection(name));
+    }
     let start = meta.offset as usize;
     let end = start
         .checked_add(meta.size as usize)
@@ -312,6 +317,82 @@ mod tests {
         assert_eq!(parsed.gateway.as_ref().unwrap().binary.len(), 1024);
         assert_eq!(parsed.array.as_ref().unwrap().binary[0], 0xAA);
         assert_eq!(parsed.gateway.as_ref().unwrap().binary[0], 0xBB);
+    }
+
+    fn assemble(header: &HeaderJson, payload: &[u8]) -> Vec<u8> {
+        let json = serde_json::to_vec(header).unwrap();
+        let mut out = Vec::new();
+        out.extend_from_slice(MAGIC);
+        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+        out.extend_from_slice(&(json.len() as u32).to_le_bytes());
+        out.extend_from_slice(&json);
+        out.extend_from_slice(payload);
+        let crc = CRC32.checksum(&out);
+        out.extend_from_slice(&crc.to_le_bytes());
+        out
+    }
+
+    fn array_only(offset: u64, size: u64, crc32: u32) -> HeaderJson {
+        HeaderJson {
+            built_at: String::new(),
+            array: Some(SectionMeta {
+                version: VersionTriple::new(0, 1, 0),
+                offset,
+                size,
+                crc32,
+            }),
+            gateway: None,
+        }
+    }
+
+    #[test]
+    fn an_empty_section_is_rejected() {
+        let bundle = FirmwareBundle {
+            built_at: String::new(),
+            array: None,
+            gateway: Some(FirmwareSection {
+                version: VersionTriple::new(0, 1, 0),
+                binary: Vec::new(),
+            }),
+        };
+        assert!(matches!(
+            FirmwareBundle::from_bytes(&bundle.to_bytes().unwrap()),
+            Err(BundleError::EmptySection("gateway"))
+        ));
+    }
+
+    #[test]
+    fn a_section_running_past_the_body_is_rejected() {
+        let bytes = assemble(&array_only(12, 1 << 20, 0), &[0xAA; 16]);
+        assert!(matches!(
+            FirmwareBundle::from_bytes(&bytes),
+            Err(BundleError::SectionOutOfBounds("array"))
+        ));
+
+        let bytes = assemble(&array_only(u64::MAX, 16, 0), &[0xAA; 16]);
+        assert!(matches!(
+            FirmwareBundle::from_bytes(&bytes),
+            Err(BundleError::SectionOutOfBounds("array"))
+        ));
+    }
+
+    #[test]
+    fn a_truncated_bundle_is_rejected() {
+        let bytes = FirmwareBundle::default().to_bytes().unwrap();
+        assert!(matches!(
+            FirmwareBundle::from_bytes(&bytes[..15]),
+            Err(BundleError::Truncated {
+                expected: 16,
+                found: 15
+            })
+        ));
+
+        let mut bytes = assemble(&HeaderJson::default(), &[]);
+        bytes[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(matches!(
+            FirmwareBundle::from_bytes(&bytes),
+            Err(BundleError::Truncated { .. })
+        ));
     }
 
     #[test]
