@@ -29,11 +29,12 @@ internal static class Sample
             while (!cts.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(100));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
                 try
                 {
-                    await client.ReadFirmwareVersionAsync();
+                    await client.ReadFirmwareVersionAsync(timeout.Token);
                 }
-                catch (TixelException e)
+                catch (Exception e) when (e is TixelException or OperationCanceledException)
                 {
                     Console.WriteLine($"keepalive failed: {e.Message}");
                 }
