@@ -6,6 +6,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 description = "Internal cross-cdylib C ABI contracts shared by tixel FFI crates."
+publish = false
 
 [dependencies]
 tixel-rs-core.workspace = true
