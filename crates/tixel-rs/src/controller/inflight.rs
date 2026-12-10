@@ -58,7 +58,6 @@ struct Round<I> {
     windowed: bool,
     keep: bool,
     expires_at: Option<I>,
-    wait: Duration,
 }
 
 pub(crate) enum Collected {
@@ -107,7 +106,6 @@ impl<T: Transport> Rounds<T> {
         windowed: bool,
         keep: bool,
         expires_at: Option<T::Instant>,
-        wait: Duration,
     ) {
         if windowed {
             for &unit in &units {
@@ -123,15 +121,11 @@ impl<T: Transport> Rounds<T> {
             windowed,
             keep,
             expires_at,
-            wait,
         });
     }
 
-    pub(crate) fn wait(&self, msg_id: u16) -> Option<Duration> {
-        self.rounds
-            .iter()
-            .find(|r| r.msg_id == msg_id)
-            .map(|r| r.wait)
+    pub(crate) fn is_open(&self, msg_id: u16) -> bool {
+        self.rounds.iter().any(|r| r.msg_id == msg_id)
     }
 
     pub(crate) fn hold(&mut self, msg_id: u16) {

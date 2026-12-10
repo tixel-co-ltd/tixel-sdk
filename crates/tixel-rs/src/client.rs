@@ -5,13 +5,17 @@ use core::time::Duration;
 use tokio::task::JoinHandle;
 
 use tixel_rs_core::geometry::Geometry;
-use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, FirmwareVersion};
+use tixel_rs_core::protocol::FirmwareVersion;
 
 use crate::commands::Command;
-use crate::controller::{Controller, InflightFrames};
+use crate::controller::Controller;
 use crate::datagram::Frames;
 use crate::error::Error;
+use crate::instruction::ReadFirmwareVersion;
+use crate::transport::Transport;
 use crate::udp::TransportOption;
+
+const HEARTBEAT_MIN_DEADLINE: Duration = Duration::from_millis(100);
 
 pub struct Client {
     controller: Arc<Controller>,
@@ -29,23 +33,7 @@ impl Client {
     fn new(controller: Arc<Controller>, heartbeat_interval: Option<Duration>) -> Self {
         let heartbeat = heartbeat_interval.map(|period| {
             let controller = Arc::clone(&controller);
-            tokio::spawn(async move {
-                let mut interval = (period != Duration::ZERO).then(|| {
-                    let mut interval = tokio::time::interval(period);
-                    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-                    interval
-                });
-                loop {
-                    if let Some(interval) = &mut interval {
-                        interval.tick().await;
-                    } else {
-                        tokio::task::yield_now().await;
-                    }
-                    if let Err(e) = controller.read_firmware_version().await {
-                        tracing::warn!("sending a heartbeat failed: {e}");
-                    }
-                }
-            })
+            tokio::spawn(async move { heartbeat(&controller, period).await })
         });
         Self {
             controller,
@@ -80,41 +68,32 @@ impl Client {
         cmd: C,
     ) -> impl Future<Output = Result<(), Error>> + use<'_, C> {
         let frames = Frames::encode(self.controller.geometry(), cmd);
-        async move {
-            let frames = frames?;
-            let controller = &*self.controller;
-            let mut inflight = InflightFrames::default();
-            let mut first_error = None;
-            for frame in &frames {
-                if inflight.len() >= ARRAY_PIPELINE_WINDOW {
-                    let oldest = inflight
-                        .collect_oldest(controller)
-                        .await
-                        .and_then(|r| r.expect("inflight is full").check());
-                    if let Err(e) = oldest {
-                        first_error = Some(e);
-                        break;
-                    }
-                }
-                match controller.send_frame(frame).await {
-                    Ok(msg_id) => inflight.push(msg_id),
-                    Err(e) => {
-                        first_error = Some(e);
-                        break;
-                    }
-                }
-            }
-            while let Some(oldest) = inflight.collect_oldest(controller).await.transpose() {
-                if let Err(e) = oldest.and_then(|r| r.check()) {
-                    first_error.get_or_insert(e);
-                }
-            }
-            first_error.map_or(Ok(()), Err)
-        }
+        async move { self.controller.send_frames_streaming(&frames?).await }
     }
 
     pub async fn read_firmware_version(&mut self) -> Result<Vec<FirmwareVersion>, Error> {
         self.controller.read_firmware_version().await
+    }
+}
+
+async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
+    let mut interval = (period != Duration::ZERO).then(|| {
+        let mut interval = tokio::time::interval(period);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        interval
+    });
+    loop {
+        if let Some(interval) = &mut interval {
+            interval.tick().await;
+        } else {
+            tokio::task::yield_now().await;
+        }
+        if let Err(e) = controller
+            .request(ReadFirmwareVersion, period.max(HEARTBEAT_MIN_DEADLINE))
+            .await
+        {
+            tracing::warn!("sending a heartbeat failed: {e}");
+        }
     }
 }
 
@@ -123,5 +102,31 @@ impl Drop for Client {
         if let Some(heartbeat) = &self.heartbeat {
             heartbeat.abort();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::protocol::Tag;
+
+    use crate::test_support::open_chain;
+
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lost_heartbeat_reply_does_not_stop_the_next_beat() {
+        let (controller, chain) = open_chain(1).await;
+        chain.borrow_mut().silent[0] = true;
+        let period = Duration::from_millis(100);
+
+        let _ = tokio::time::timeout(period * 3 + period / 2, heartbeat(&controller, period)).await;
+
+        let beats = chain
+            .borrow()
+            .sent
+            .iter()
+            .filter(|&&(tag, _)| tag == Tag::ReadFirmwareVersion)
+            .count();
+        assert_eq!(beats, 4);
     }
 }

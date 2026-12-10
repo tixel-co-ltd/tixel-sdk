@@ -15,7 +15,9 @@ use core::time::Duration;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use tixel_rs_core::geometry::Geometry;
-use tixel_rs_core::protocol::{ErrorKind, FirmwareVersion, MAX_PAYLOAD_SIZE, Tag, TixelHeader};
+use tixel_rs_core::protocol::{
+    ARRAY_PIPELINE_WINDOW, ErrorKind, FirmwareVersion, MAX_PAYLOAD_SIZE, Tag, TixelHeader,
+};
 use zerocopy::FromBytes;
 
 use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution};
@@ -93,14 +95,23 @@ impl<T: Transport> Drop for Release<'_, T> {
 }
 
 struct Abandon<'a, T: Transport> {
-    rounds: &'a Lock<Rounds<T>>,
+    controller: &'a Controller<T>,
     msg_id: Option<u16>,
+    transmitted: bool,
 }
 
 impl<T: Transport> Drop for Abandon<'_, T> {
     fn drop(&mut self) {
-        if let Some(msg_id) = self.msg_id {
-            self.rounds.lock().abandon(msg_id);
+        let Some(msg_id) = self.msg_id else {
+            return;
+        };
+        if self.transmitted {
+            drop(Release {
+                controller: self.controller,
+                msg_id,
+            });
+        } else {
+            self.controller.rounds.lock().abandon(msg_id);
         }
     }
 }
@@ -168,30 +179,52 @@ impl<T: Transport> Controller<T> {
         cmd: C,
     ) -> impl Future<Output = Result<(), Error>> + use<'_, C, T> {
         let frames = Frames::encode(&self.geometry, cmd);
-        async move {
-            for frame in &frames? {
-                let msg_id = self.send_frame(frame).await?;
-                self.collect(msg_id).await?.check()?;
+        async move { self.send_frames(&frames?).await }
+    }
+
+    pub async fn send_frames(&self, frames: &Frames) -> Result<(), Error> {
+        for frame in frames {
+            let msg_id = self.send_frame(frame).await?;
+            self.collect(msg_id).await?.check()?;
+        }
+        Ok(())
+    }
+
+    pub async fn send_frames_streaming(&self, frames: &Frames) -> Result<(), Error> {
+        let mut inflight = InflightFrames::default();
+        let sent = async {
+            for frame in frames {
+                let keep = if frame_tag(frame) == Tag::ArrayRealign {
+                    0
+                } else {
+                    ARRAY_PIPELINE_WINDOW - 1
+                };
+                while inflight.len() > keep {
+                    inflight
+                        .collect_oldest(self)
+                        .await?
+                        .expect("inflight is not empty")
+                        .check()?;
+                }
+                inflight.push(self.send_frame(frame).await?);
             }
             Ok(())
         }
+        .await;
+        let mut first_error = sent.err();
+        while let Some(oldest) = inflight.collect_oldest(self).await.transpose() {
+            if let Err(e) = oldest.and_then(|r| r.check()) {
+                first_error.get_or_insert(e);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 
     pub async fn send_frame(&self, frame: Frame<'_>) -> Result<u16, Error> {
-        let (tag, payloads) = match frame.distribution() {
-            Distribution::Broadcast => {
-                let datagram = &frame.datagrams()[0];
-                (datagram.tag, Payloads::Broadcast(datagram.payload()))
-            }
-            Distribution::PerDevice => {
-                let datagrams = frame.datagrams();
-                let tag = datagrams
-                    .iter()
-                    .map(|d| d.tag)
-                    .max_by_key(|tag| (tag.is_exclusive(), tag.is_array_forward()))
-                    .unwrap_or(Tag::Echo);
-                (tag, Payloads::PerUnit(datagrams))
-            }
+        let tag = frame_tag(frame);
+        let payloads = match frame.distribution() {
+            Distribution::Broadcast => Payloads::Broadcast(frame.datagrams()[0].payload()),
+            Distribution::PerDevice => Payloads::PerUnit(frame.datagrams()),
         };
         if tag == Tag::ArrayRealign {
             self.synchronize().await?;
@@ -203,8 +236,7 @@ impl<T: Transport> Controller<T> {
     }
 
     pub async fn collect(&self, msg_id: u16) -> Result<Response, Error> {
-        let timeout = self.rounds.lock().wait(msg_id).unwrap_or(NO_DEADLINE);
-        let replies = self.collect_round(msg_id, timeout).await?;
+        let replies = self.collect_round(msg_id, NO_DEADLINE).await?;
         Ok(Response {
             results: replies
                 .iter()
@@ -492,17 +524,23 @@ impl<T: Transport> Controller<T> {
             Payloads::Broadcast(_) | Payloads::PerUnit(_) => (0..self.units.len()).collect(),
         };
         let windowed = tag.is_array_forward();
+        let exclusive = tag.is_exclusive();
         let open = |rounds: &mut Rounds<T>| {
-            if windowed && !rounds.has_room(tag.is_exclusive()) {
+            if (windowed || exclusive) && !rounds.has_room(exclusive) {
                 return None;
             }
-            let msg_id = self.msg_id.fetch_add(1, Ordering::Relaxed);
+            let msg_id = loop {
+                let msg_id = self.msg_id.fetch_add(1, Ordering::Relaxed);
+                if !rounds.is_open(msg_id) {
+                    break msg_id;
+                }
+            };
             if windowed || keep {
                 let expires_at = Some(T::after(
                     self.channel.transport().now(),
                     timeout.max(ROUND_TTL),
                 ));
-                rounds.open(msg_id, units.clone(), windowed, keep, expires_at, timeout);
+                rounds.open(msg_id, units.clone(), windowed, keep, expires_at);
             }
             Some(msg_id)
         };
@@ -511,15 +549,23 @@ impl<T: Transport> Controller<T> {
             None => unreachable!("waiting without a deadline only ends with a msg_id"),
         };
         let mut abandon = Abandon {
-            rounds: &self.rounds,
+            controller: self,
             msg_id: Some(msg_id),
+            transmitted: false,
         };
-        self.transmit(msg_id, tag, payloads).await?;
+        self.transmit(msg_id, tag, payloads, &mut abandon.transmitted)
+            .await?;
         abandon.msg_id = None;
         Ok(msg_id)
     }
 
-    async fn transmit(&self, msg_id: u16, tag: Tag, payloads: Payloads<'_>) -> Result<(), Error> {
+    async fn transmit(
+        &self,
+        msg_id: u16,
+        tag: Tag,
+        payloads: Payloads<'_>,
+        transmitted: &mut bool,
+    ) -> Result<(), Error> {
         let frame = |payload: &[u8]| build_frame(msg_id, tag, |buf| buf.put_slice(payload));
         match payloads {
             Payloads::Broadcast(payload) => {
@@ -543,6 +589,7 @@ impl<T: Transport> Controller<T> {
                     self.channel
                         .send(self.channel.unicast_dst(entry.addr), &frame)
                         .await?;
+                    *transmitted = true;
                 }
             }
         }
@@ -626,6 +673,18 @@ impl<T: Transport> Controller<T> {
             }
             readable.await?;
         }
+    }
+}
+
+fn frame_tag(frame: Frame<'_>) -> Tag {
+    match frame.distribution() {
+        Distribution::Broadcast => frame.datagrams()[0].tag,
+        Distribution::PerDevice => frame
+            .datagrams()
+            .iter()
+            .map(|d| d.tag)
+            .max_by_key(|tag| (tag.is_exclusive(), tag.is_array_forward()))
+            .unwrap_or(Tag::Echo),
     }
 }
 
@@ -918,5 +977,98 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn a_msg_id_still_waiting_for_a_reply_is_skipped_when_the_counter_wraps() {
+        let (controller, chain) = open_chain(1).await;
+        chain.borrow_mut().silent[0] = true;
+        let stuck = controller.dispatch(ArrayHeartbeat).await.unwrap();
+        chain.borrow_mut().silent[0] = false;
+
+        for _ in 0..u16::MAX {
+            controller.dispatch(Echo::new(Bytes::new())).await.unwrap();
+        }
+        let next = controller.dispatch(ArrayHeartbeat).await.unwrap();
+
+        assert_eq!(next, stuck.wrapping_add(1));
+    }
+
+    #[tokio::test]
+    async fn a_gateway_exclusive_round_waits_for_the_window_to_drain() {
+        let (controller, chain) = open_chain(1).await;
+        chain.borrow_mut().unanswered_frames = 1;
+        let opened_at = chain.borrow().now_ns;
+
+        controller.dispatch(ArrayHeartbeat).await.unwrap();
+        controller
+            .send(crate::commands::ReleaseFailsafe)
+            .await
+            .unwrap();
+
+        let (tag, at) = chain.borrow().sent[1];
+        assert_eq!(
+            (tag, at - opened_at),
+            (Tag::ReleaseFailsafe, ROUND_TTL.as_nanos() as u64)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_frame_dropped_after_reaching_some_units_keeps_its_slot_until_the_round_ttl() {
+        let (controller, chain) = open_chain(2).await;
+        let frames = crate::Frames::encode(
+            controller.geometry(),
+            crate::commands::ConfigureFociGeometry,
+        )
+        .unwrap();
+        let opened_at = chain.borrow().now_ns;
+        chain.borrow_mut().sends_before_stall = Some(1);
+
+        {
+            let send = pin!(controller.send_frame(frames.frame(0).unwrap()));
+            let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+            assert!(send.poll(&mut cx).is_pending());
+        }
+        chain.borrow_mut().sends_before_stall = None;
+
+        assert!(!controller.rounds.lock().has_room(true));
+        assert_eq!(
+            controller.rounds.lock().next_expiry(),
+            Some(opened_at + ROUND_TTL.as_nanos() as u64)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_frame_dropped_before_reaching_any_unit_frees_its_slot_at_once() {
+        let (controller, chain) = open_chain(2).await;
+        let frames = crate::Frames::encode(
+            controller.geometry(),
+            crate::commands::ConfigureFociGeometry,
+        )
+        .unwrap();
+        chain.borrow_mut().sends_before_stall = Some(0);
+
+        {
+            let send = pin!(controller.send_frame(frames.frame(0).unwrap()));
+            let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+            assert!(send.poll(&mut cx).is_pending());
+        }
+
+        assert!(controller.rounds.lock().has_room(true));
+    }
+
+    #[tokio::test]
+    async fn streaming_collects_the_frames_in_flight_before_a_synchronize() {
+        let (controller, chain) = open_chain(1).await;
+        chain.borrow_mut().free_run_polls = 60;
+        let frames = crate::Frames::encode(
+            controller.geometry(),
+            (crate::commands::Clear, crate::commands::Synchronize),
+        )
+        .unwrap();
+
+        controller.send_frames_streaming(&frames).await.unwrap();
+
+        assert!(chain.borrow().now_ns > ROUND_TTL.as_nanos() as u64);
     }
 }
