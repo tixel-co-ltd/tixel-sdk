@@ -7,7 +7,7 @@ mod phase_correction;
 mod pulse_width;
 mod silencer;
 
-pub use control::{Clear, ConfigureFociGeometry, ReleaseFailsafe};
+pub use control::{Clear, ConfigureFociGeometry, ReleaseFailsafe, Synchronize};
 pub use foci::{ConfigFociPattern, ConfigFociTransducers, WriteFociBuffer};
 pub(crate) use foci::{num_foci, quantize};
 pub use modulation::{ActivateModulationBank, ConfigModulation, WriteModulationBuffer};

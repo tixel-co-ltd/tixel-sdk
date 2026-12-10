@@ -2,7 +2,7 @@ import asyncio
 import math
 
 from tixel import Client, TransportOption
-from tixel.commands import FociStm, FociStmOption, Pattern
+from tixel.commands import Clear, FociStm, FociStmOption, Pattern, SetSilencer, Synchronize
 from tixel.geometry import Geometry, Tixel, offset
 from tixel.units import Hz, mm
 from tixel.value import ControlPoints, Intensity, PatternBank, SamplingConfig
@@ -12,6 +12,9 @@ from tixel_pattern import IntensityBuffer
 async def main() -> None:
     geometry = Geometry([Tixel()])
     with await Client.open(geometry, TransportOption()) as client:
+        await client.send(Clear())
+        await client.send(Synchronize())
+        await client.send(SetSilencer())
         center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm)
 
         def circle(radius: float) -> list[ControlPoints]:

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tixel_rs::Error;
-use tixel_rs::commands::{FixedCompletionTime, Modulation, Pattern, SetSilencer};
+use tixel_rs::commands::{FixedCompletionTime, Modulation, Pattern, SetSilencer, Synchronize};
 use tixel_rs::common::ULTRASOUND_PERIOD;
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::protocol::ErrorKind;
@@ -71,7 +71,7 @@ async fn waves_that_pass_inside_the_controller_are_recorded() {
     let emulator = Emulator::new(Geometry::new(vec![Tixel::default()]));
     let record = emulator
         .record(async |r| {
-            r.controller().realign().await?;
+            r.controller().send(Synchronize).await?;
             Ok(())
         })
         .await

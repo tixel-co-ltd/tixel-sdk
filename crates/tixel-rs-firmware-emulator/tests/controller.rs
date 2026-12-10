@@ -4,7 +4,7 @@ use tixel_protocol::{
     ALL_NODES, ConfigPatternRequest, ErrorKind, GatewayConfigPayload, LANES_PER_UNIT,
     PATTERN_DATA_SIZE, PatternBank, Tag, TixelHeader,
 };
-use tixel_rs::commands::{Modulation, Pattern, SetSilencer, each};
+use tixel_rs::commands::{Modulation, Pattern, SetSilencer, Synchronize, each};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::value::{Phase, SamplingConfig};
 use tixel_rs::{Controller, Transport, TransportOption};
@@ -120,7 +120,7 @@ async fn each_drives_only_the_assigned_unit() {
 async fn the_realign_sequence_completes() {
     let (controller, transport) = open(2).await;
     transport.advance(Duration::from_millis(1), |_| {});
-    controller.realign().await.unwrap();
+    controller.send(Synchronize).await.unwrap();
     transport.with_chain(|chain| {
         let waves = chain.units()[0].devices()[0].wave_count();
         assert!(waves < 40_000, "{waves}");

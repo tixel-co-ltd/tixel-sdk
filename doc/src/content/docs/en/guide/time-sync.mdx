@@ -20,3 +20,4 @@ The Units exchange the PTP messages over Ethernet automatically, separately from
 
 Unit 0 (the Unit closest to the PC) is the time reference, and the other Units keep adjusting their clocks to it.
 A Unit that is synchronized to the reference is said to be "locked".
+`Controller::open` waits until all the Units are locked before it returns.

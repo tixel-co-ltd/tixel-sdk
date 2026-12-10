@@ -11,7 +11,6 @@ pub(crate) const TIXEL_IFACE_LOOPBACK: u8 = 2;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct TixelTransportOption {
-    pub realign_attempts: u64,
     pub max_inflight: u64,
     pub init_arrays_on_open: bool,
 }
@@ -19,7 +18,6 @@ pub struct TixelTransportOption {
 impl From<&TransportOption> for TixelTransportOption {
     fn from(option: &TransportOption) -> Self {
         Self {
-            realign_attempts: option.realign_attempts as u64,
             max_inflight: option.max_inflight as u64,
             init_arrays_on_open: option.init_arrays_on_open,
         }
@@ -54,7 +52,6 @@ pub(crate) unsafe fn to_transport_option(
     };
     Ok(TransportOption {
         iface,
-        realign_attempts: count("realign_attempts", option.realign_attempts)?,
         max_inflight: count("max_inflight", option.max_inflight)?,
         init_arrays_on_open: option.init_arrays_on_open,
         heartbeat_interval: None,
@@ -81,7 +78,6 @@ mod tests {
 
     fn default_option() -> TixelTransportOption {
         let mut option = TixelTransportOption {
-            realign_attempts: 0,
             max_inflight: 0,
             init_arrays_on_open: false,
         };
@@ -118,7 +114,6 @@ mod tests {
     #[test]
     fn every_field_reaches_the_rust_option() {
         let option = TixelTransportOption {
-            realign_attempts: 4,
             max_inflight: 5,
             init_arrays_on_open: false,
         };
@@ -128,7 +123,6 @@ mod tests {
             converted,
             TransportOption {
                 iface: Interface::Auto,
-                realign_attempts: 4,
                 max_inflight: 5,
                 init_arrays_on_open: false,
                 heartbeat_interval: None,

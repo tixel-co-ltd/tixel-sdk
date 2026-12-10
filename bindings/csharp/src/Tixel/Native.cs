@@ -70,6 +70,9 @@ namespace Tixel
         internal static extern IntPtr tixel_op_release_failsafe();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr tixel_op_synchronize();
+
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr tixel_op_configure_foci_geometry();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -155,9 +158,6 @@ namespace Tixel
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_reset_arrays(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_realign(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_store_phase_correction(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);

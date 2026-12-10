@@ -3,11 +3,13 @@ use std::collections::VecDeque;
 use std::future::{Future, poll_fn, ready};
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::pin::pin;
+use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use tixel_protocol::{
-    ALL_NODES, DownstreamFlagsResponse, TIXEL_UDP_PORT, Tag, TixelHeader, UnitInfoResponse,
+    ALL_NODES, DownstreamFlagsResponse, SyncState, SyncStatus, TIXEL_UDP_PORT, Tag, TixelHeader,
+    UnitInfoResponse,
 };
 use tixel_rs::commands::Pattern;
 use tixel_rs::geometry::{Geometry, Tixel};
@@ -20,6 +22,7 @@ const UNIT: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 1);
 struct OneUnitLoopback {
     now_ns: Cell<u64>,
     replies: RefCell<VecDeque<Vec<u8>>>,
+    free_run_polls: Rc<Cell<u32>>,
 }
 
 impl Transport for OneUnitLoopback {
@@ -58,6 +61,28 @@ impl Transport for OneUnitLoopback {
             Tag::ReadUnitInfo => UnitInfoResponse::new(0, false, false, false, 0)
                 .as_bytes()
                 .to_vec(),
+            Tag::ReadSyncStatus => SyncStatus {
+                state: match self.free_run_polls.get() {
+                    0 => SyncState::Locked,
+                    n => {
+                        self.free_run_polls.set(n - 1);
+                        SyncState::FreeRun
+                    }
+                },
+                stopped_by_sync_loss: false,
+                enable_late_periods: 0,
+                enable_seq: 0,
+                lock_streak: 0.into(),
+                phase_err_ticks: 0.into(),
+                pps_edge_count: 0.into(),
+                holdover_seconds: 0.into(),
+                sync_loss_stops: 0.into(),
+                phc_sec: 0.into(),
+                phc_ns: 0.into(),
+                timed_enable_missed: 0.into(),
+            }
+            .as_bytes()
+            .to_vec(),
             _ => Vec::new(),
         };
         self.replies
@@ -123,6 +148,23 @@ fn a_controller_runs_on_a_user_transport_without_a_runtime() {
     assert_eq!(controller.units().len(), 1);
     assert_eq!(controller.units()[0].addr, UNIT);
     assert_eq!(controller.stats()[0].timeouts, 0);
+}
+
+#[test]
+fn open_waits_until_every_unit_locks_to_ptp() {
+    let geometry = Geometry::new(vec![Tixel::default()]);
+    let transport = OneUnitLoopback::default();
+    let free_run_polls = Rc::clone(&transport.free_run_polls);
+    free_run_polls.set(3);
+
+    run_to_completion(Controller::open_with(
+        &geometry,
+        transport,
+        &TransportOption::default(),
+    ))
+    .unwrap();
+
+    assert_eq!(free_run_polls.get(), 0);
 }
 
 #[test]

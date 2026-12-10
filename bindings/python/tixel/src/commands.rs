@@ -10,7 +10,7 @@ use tixel_rs::commands::{
     Clear as CoreClear, ConfigureFociGeometry as CoreConfigureFociGeometry, Expansion,
     FixedCompletionTime, FixedUpdateRate, PWE_TABLE_SIZE, ReleaseFailsafe as CoreReleaseFailsafe,
     SetOutputMask, SetPhaseCorrection, SetPulseWidthTable as CoreSetPulseWidthTable, SetSilencer,
-    SilencerConfig,
+    SilencerConfig, Synchronize as CoreSynchronize,
 };
 use tixel_rs::value::PulseWidth as CorePulseWidth;
 
@@ -33,6 +33,7 @@ macro_rules! simple_command {
 
 simple_command!("Clear", Clear, CoreClear);
 simple_command!("ReleaseFailsafe", ReleaseFailsafe, CoreReleaseFailsafe);
+simple_command!("Synchronize", Synchronize, CoreSynchronize);
 simple_command!(
     "ConfigureFociGeometry",
     ConfigureFociGeometry,
@@ -272,6 +273,7 @@ impl PulseWidth {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Clear>()?;
     m.add_class::<ReleaseFailsafe>()?;
+    m.add_class::<Synchronize>()?;
     m.add_class::<ConfigureFociGeometry>()?;
     m.add_class::<FixedCompletionTimePy>()?;
     m.add_class::<FixedUpdateRatePy>()?;

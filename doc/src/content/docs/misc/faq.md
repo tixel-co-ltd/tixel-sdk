@@ -38,7 +38,7 @@ Unit はプログラムの終了後も直前の出力を続けます.
 ## 複数の Unit の出力がずれている
 
 Unit の電源を別々に入れた場合などには, Unit 間で Modulation や STM の再生位置がずれます.
-`Controller::realign` で揃え直してください ([複数 Unit](/tixel-sdk/getting-started/tutorial/multiple-unit/#unit-間の同期) 参照).
+`Synchronize` を送って揃え直してください ([複数 Unit](/tixel-sdk/getting-started/tutorial/multiple-unit/#unit-間の同期) 参照).
 
 ## Silencer の設定でエラーになる
 

@@ -16,6 +16,9 @@ pub struct ReleaseFailsafe;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConfigureFociGeometry;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Synchronize;
+
 struct ArrayClear;
 
 impl sealed::Sealed for ArrayClear {}
@@ -43,6 +46,18 @@ impl sealed::Sealed for ReleaseFailsafe {}
 impl Operation for ReleaseFailsafe {
     fn tag(&self) -> Tag {
         Tag::ReleaseFailsafe
+    }
+
+    fn encode(&self, _device: &Device, _out: &mut BytesMut) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+impl sealed::Sealed for Synchronize {}
+
+impl Operation for Synchronize {
+    fn tag(&self) -> Tag {
+        Tag::ArrayRealign
     }
 
     fn encode(&self, _device: &Device, _out: &mut BytesMut) -> Result<(), Error> {

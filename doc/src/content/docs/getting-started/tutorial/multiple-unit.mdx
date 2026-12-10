@@ -43,13 +43,12 @@ Unit の回転は `Tixel::new` の第 2 引数 (`UnitQuaternion`) で指定し�
 
 ## Unit 間の同期
 
-Unit 間の出力は自動で同期されます.
-ただし, 一部の Unit だけ電源を入れ直した場合などは, Unit 間で変調などの再生位置がずれたままになります.
-この場合は `Controller::realign` で揃え直します.
+Unit 間の出力は, open の後に `Synchronize` を送って揃えます.
 
-<CodeTabs rust={excerpt(sample, "realign")} python={excerpt(pySample, "realign")} csharp={excerpt(csSample, "realign")} />
+<CodeTabs rust={excerpt(sample, "synchronize")} python={excerpt(pySample, "synchronize")} csharp={excerpt(csSample, "synchronize")} />
 
-電源投入直後は, Unit 間の同期が確立するまで `realign` できません (`RealignError::NotLocked`).
-また, `realign` の間は出力が途切れます.
+一部の Unit だけ電源を入れ直した場合などは, Unit 間で変調などの再生位置がずれます.
+この場合も `Synchronize` を送り直して揃えます.
+`Synchronize` の間は出力が途切れます.
 
 時刻同期の詳細は [時刻同期](/tixel-sdk/guide/time-sync/) を参照してください.

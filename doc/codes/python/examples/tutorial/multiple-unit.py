@@ -2,6 +2,7 @@ import asyncio
 import math
 
 from tixel import Client, TransportOption
+from tixel.commands import Clear, SetSilencer, Synchronize
 from tixel.geometry import Geometry, Tixel
 
 
@@ -36,10 +37,12 @@ async def main() -> None:
     )
     # ANCHOR_END: rotation
 
-    # ANCHOR: realign
+    # ANCHOR: synchronize
     client = await Client.open(geometry, TransportOption())
-    await client.realign()
-    # ANCHOR_END: realign
+    await client.send(Clear())
+    await client.send(Synchronize())
+    await client.send(SetSilencer())
+    # ANCHOR_END: synchronize
 
 
 asyncio.run(main())
