@@ -25,5 +25,8 @@
   "allowScripts": {
     "sharp": true,
     "esbuild": true
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }
