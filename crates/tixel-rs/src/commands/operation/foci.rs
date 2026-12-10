@@ -49,7 +49,7 @@ impl Operation for ConfigFociPattern {
         let sound_speed = tixel_rs_core::nalgebra::ComplexField::round(
             self.sound_speed.m_s() * SOUND_SPEED_SCALE,
         );
-        if sound_speed < 1.0 || sound_speed > f32::from(u16::MAX) {
+        if !(1.0..=f32::from(u16::MAX)).contains(&sound_speed) {
             return Err(PayloadError::SoundSpeedOutOfRange {
                 mm_per_s: self.sound_speed.mm_s(),
             }
@@ -228,4 +228,33 @@ const FOCI_UART_PAYLOAD_LIMIT: usize = 124;
 pub(crate) const fn samples_per_frame(num_foci: usize) -> usize {
     (FOCI_UART_PAYLOAD_LIMIT - size_of::<WritePatternFociRequest>())
         / (size_of::<FocusWord>() * num_foci)
+}
+
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::geometry::Geometry;
+
+    use super::*;
+    use crate::datagram::Frames;
+
+    #[test]
+    fn a_sound_speed_that_is_not_a_number_is_rejected() {
+        let geometry = Geometry::new(alloc::vec![Tixel::default()]);
+
+        let encoded = Frames::encode(
+            &geometry,
+            ConfigFociPattern {
+                num_foci: 1,
+                coord_shift: 0,
+                sound_speed: Velocity::from_m_s(f32::NAN),
+            },
+        );
+
+        assert!(matches!(
+            encoded,
+            Err(Error::InvalidPayload(
+                PayloadError::SoundSpeedOutOfRange { .. }
+            ))
+        ));
+    }
 }

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::task::Poll;
 use std::time::Duration;
 
-use tixel_protocol::{DownstreamFlagsResponse, UnitInfoResponse};
+use tixel_protocol::{DownstreamFlagsResponse, SyncState, SyncStatus, UnitInfoResponse};
 use tixel_rs_core::geometry::{Geometry, Tixel};
 use tixel_rs_core::protocol::{ALL_NODES, ErrorKind, TIXEL_UDP_PORT, Tag, TixelHeader};
 use zerocopy::{FromBytes, IntoBytes};
@@ -22,7 +22,10 @@ pub(crate) struct Chain {
     pub(crate) errors: Vec<ErrorKind>,
     pub(crate) silent: Vec<bool>,
     pub(crate) unanswered_frames: usize,
+    pub(crate) free_run_polls: usize,
+    pub(crate) sends_before_stall: Option<usize>,
     pub(crate) sent: Vec<(Tag, u64)>,
+    enable_seq: u8,
     queue: VecDeque<(Ipv6Addr, Vec<u8>)>,
 }
 
@@ -31,6 +34,29 @@ pub(crate) fn unit_addr(unit: usize) -> Ipv6Addr {
 }
 
 impl Chain {
+    fn sync_status(&mut self) -> SyncStatus {
+        let state = if self.free_run_polls > 0 {
+            self.free_run_polls -= 1;
+            SyncState::FreeRun
+        } else {
+            SyncState::Locked
+        };
+        SyncStatus {
+            state,
+            stopped_by_sync_loss: false,
+            enable_late_periods: 0,
+            enable_seq: self.enable_seq,
+            lock_streak: 0.into(),
+            phase_err_ticks: 0.into(),
+            pps_edge_count: 0.into(),
+            holdover_seconds: 0.into(),
+            sync_loss_stops: 0.into(),
+            phc_sec: 0.into(),
+            phc_ns: 0.into(),
+            timed_enable_missed: 0.into(),
+        }
+    }
+
     fn new(units: usize) -> Self {
         Self {
             now_ns: 0,
@@ -38,7 +64,10 @@ impl Chain {
             errors: vec![ErrorKind::NoError; units],
             silent: vec![false; units],
             unanswered_frames: 0,
+            free_run_polls: 0,
+            sends_before_stall: None,
             sent: Vec::new(),
+            enable_seq: 0,
             queue: VecDeque::new(),
         }
     }
@@ -84,6 +113,18 @@ impl Chain {
                     self.unanswered_frames -= 1;
                     return;
                 }
+                let status;
+                let body = match tag {
+                    Tag::EnableSync => {
+                        self.enable_seq = self.enable_seq.wrapping_add(1);
+                        body
+                    }
+                    Tag::ReadSyncStatus => {
+                        status = self.sync_status();
+                        status.as_bytes()
+                    }
+                    _ => body,
+                };
                 let targets: Vec<usize> = match target {
                     Some(unit) => vec![unit],
                     None if dst == ALL_NODES => (0..units).collect(),
@@ -136,8 +177,16 @@ impl Transport for ChainTransport {
         dst: SocketAddrV6,
         datagram: &[u8],
     ) -> impl Future<Output = Result<(), Infallible>> {
-        self.0.borrow_mut().on_send(*dst.ip(), datagram);
-        ready(Ok(()))
+        poll_fn(move |_| {
+            let mut chain = self.0.borrow_mut();
+            match &mut chain.sends_before_stall {
+                Some(0) => return Poll::Pending,
+                Some(n) => *n -= 1,
+                None => {}
+            }
+            chain.on_send(*dst.ip(), datagram);
+            Poll::Ready(Ok(()))
+        })
     }
 
     fn try_recv_from(
