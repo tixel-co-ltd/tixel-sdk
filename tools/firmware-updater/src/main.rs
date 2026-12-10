@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use tixel_firmware_bundle::{FirmwareBundle, FirmwareSection, VersionTriple};
 use tixel_rs::instruction::Instruction;
 use tixel_rs::value::{LoopBehavior, PatternBank};
 use tixel_rs::{Controller, Geometry, geometry::Tixel, instruction};
-use tixel_rs::{Interface, TransportOption};
+use tixel_rs::{Interface, Transport, TransportOption};
 use tixel_rs_core::protocol::FirmwareVersion;
 
 const FIRMWARE_BUF_SIZE: usize = 4 * 1024;
@@ -28,23 +29,32 @@ const CHUNK_RETRY_DELAY: Duration = Duration::from_secs(1);
 const DRIVE_SETTLE_DELAY: Duration = Duration::from_millis(50);
 const UPDATE_FIRMWARE_TIMEOUT: Duration = Duration::from_secs(60);
 const GATEWAY_FLASH_TIMEOUT: Duration = Duration::from_secs(5);
+const ARRAY_REVERT_WAIT: Duration = Duration::from_secs(10);
 
 fn retry_delay(attempt: usize) -> Duration {
     (RETRY_DELAY_BASE * 2u32.saturating_pow(attempt as u32)).min(RETRY_DELAY_MAX)
 }
 
-async fn send_with_retry<I>(
-    driver: &Controller,
+async fn send_with_retry<L, I>(
+    driver: &Controller<L>,
     make_instruction: impl Fn() -> I,
     timeout: Duration,
     label: &str,
 ) -> Result<Vec<<<I as Instruction>::Response as tixel_rs::instruction::Response>::Output>>
 where
+    L: Transport,
     I: Instruction,
+{
+    retry(label, || driver.request(make_instruction(), timeout)).await
+}
+
+async fn retry<O, F>(label: &str, mut send: impl FnMut() -> F) -> Result<O>
+where
+    F: Future<Output = Result<O, tixel_rs::Error>>,
 {
     let mut last_err: Option<tixel_rs::Error> = None;
     for attempt in 0..=RETRY_COUNT {
-        match driver.request(make_instruction(), timeout).await {
+        match send().await {
             Ok(out) => return Ok(out),
             Err(e) => {
                 eprintln!(
@@ -98,6 +108,14 @@ struct Cli {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Cli::parse();
+    if let Some(unit) = args.unit
+        && unit >= args.units
+    {
+        bail!(
+            "--unit {unit} is out of range for a chain of {} unit(s)",
+            args.units
+        );
+    }
     let bundle =
         FirmwareBundle::read(std::fs::File::open(&args.bundle).with_context(|| {
             format!("failed to open firmware bundle: {}", args.bundle.display())
@@ -112,22 +130,40 @@ async fn main() -> Result<()> {
         ..Default::default()
     };
     let geometry = Geometry::new(vec![Tixel::default(); args.units]);
-    let driver = Controller::open(&geometry, &option)
-        .await
-        .context("failed to open UDP link")?;
+    let open = || async {
+        Controller::open(&geometry, &option)
+            .await
+            .context("failed to open UDP link")
+    };
 
     if args.check {
-        return check(&driver, &bundle).await;
+        return check(&open().await?, &bundle).await;
     }
 
+    run(open, &bundle, args.force, args.unit).await
+}
+
+async fn run<L, O, F>(
+    open: O,
+    bundle: &FirmwareBundle,
+    force: bool,
+    only_unit: Option<usize>,
+) -> Result<()>
+where
+    L: Transport,
+    O: Fn() -> F,
+    F: Future<Output = Result<Controller<L>>>,
+{
+    let driver = open().await?;
+
     if let Some(section) = &bundle.array {
-        update_array(&driver, section, args.force).await?;
+        update_array(&driver, section, force).await?;
     } else {
         println!("Bundle does not contain an Array section, skipping Array update.");
     }
 
     if let Some(section) = &bundle.gateway {
-        update_gateway(&driver, section, args.force, args.unit).await?;
+        update_gateway(driver, &open, section, force, only_unit).await?;
     } else {
         println!("Bundle does not contain a Gateway section, skipping Gateway update.");
     }
@@ -135,7 +171,14 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn check(driver: &Controller, bundle: &FirmwareBundle) -> Result<()> {
+fn all_match<'a>(
+    mut versions: impl Iterator<Item = &'a FirmwareVersion>,
+    target: VersionTriple,
+) -> bool {
+    versions.all(|v| triple_eq(*v, target))
+}
+
+async fn check<L: Transport>(driver: &Controller<L>, bundle: &FirmwareBundle) -> Result<()> {
     if let Some(section) = &bundle.gateway {
         println!(
             "bundle Gateway = {}",
@@ -177,7 +220,11 @@ async fn check(driver: &Controller, bundle: &FirmwareBundle) -> Result<()> {
     Ok(())
 }
 
-async fn update_array(driver: &Controller, section: &FirmwareSection, force: bool) -> Result<()> {
+async fn update_array<L: Transport>(
+    driver: &Controller<L>,
+    section: &FirmwareSection,
+    force: bool,
+) -> Result<()> {
     let target_version: FirmwareVersion = section.version.into();
     println!(
         "Target Array firmware version: {}.{}.{}",
@@ -190,17 +237,6 @@ async fn update_array(driver: &Controller, section: &FirmwareSection, force: boo
         || instruction::ArrayInit,
         ARRAY_INIT_TIMEOUT,
         "ArrayInit",
-    )
-    .await?;
-
-    silence_array(driver).await?;
-
-    println!("Committing any pending firmware update (recovery from prior interrupted run)");
-    send_with_retry(
-        driver,
-        || instruction::ArrayCommitFirmwareUpdate,
-        ARRAY_FLASH_TIMEOUT,
-        "ArrayCommitFirmwareUpdate (pre-update recovery)",
     )
     .await?;
 
@@ -220,43 +256,33 @@ async fn update_array(driver: &Controller, section: &FirmwareSection, force: boo
         }
     }
 
-    let already_up_to_date = current
-        .iter()
-        .all(|versions| versions.iter().all(|v| triple_eq(*v, section.version)));
-    if already_up_to_date && !force {
-        println!("All Array Modules already match the bundle version; nothing to do.");
-        return Ok(());
+    let already_up_to_date = all_match(current.iter().flatten(), section.version);
+    if !already_up_to_date {
+        revert_arrays(driver).await?;
     }
-    if already_up_to_date && force {
+
+    silence_array(driver).await?;
+
+    if already_up_to_date {
+        println!(
+            "Every Array Module runs the bundle version; committing it in case a prior run \
+             stopped before the commit"
+        );
+        send_with_retry(
+            driver,
+            || instruction::ArrayCommitFirmwareUpdate,
+            ARRAY_FLASH_TIMEOUT,
+            "ArrayCommitFirmwareUpdate (pre-update recovery)",
+        )
+        .await?;
+        if !force {
+            println!("All Array Modules already match the bundle version; nothing to do.");
+            return Ok(());
+        }
         println!("--force given; updating despite version match.");
     }
 
-    let mut padded = section.binary.clone();
-    let pad = (FIRMWARE_BUF_SIZE - (padded.len() % FIRMWARE_BUF_SIZE)) % FIRMWARE_BUF_SIZE;
-    if pad > 0 {
-        padded.extend(std::iter::repeat_n(PAD_BYTE, pad));
-    }
-    assert!(padded.len().is_multiple_of(FIRMWARE_BUF_SIZE));
-
-    let total_chunks = padded.len() / FIRMWARE_BUF_SIZE;
-    println!(
-        "Flashing {} bytes in {} 4KB chunk(s)",
-        padded.len(),
-        total_chunks
-    );
-
-    for (chunk_idx, chunk) in padded.chunks(FIRMWARE_BUF_SIZE).enumerate() {
-        let flash_offset = (chunk_idx * FIRMWARE_BUF_SIZE) as u32;
-        flash_chunk::<ArrayTarget>(driver, chunk_idx, total_chunks, chunk, flash_offset)
-            .await
-            .with_context(|| array_flash_recovery_hint(chunk_idx, total_chunks, flash_offset))?;
-        println!(
-            "  Chunk {}/{} flashed at offset {:#08x}",
-            chunk_idx + 1,
-            total_chunks,
-            flash_offset
-        );
-    }
+    flash_image::<ArrayTarget, L>(driver, &section.binary).await?;
 
     println!(
         "Marking firmware as updated and triggering lane reset (waits up to ~5s for re-enumeration)"
@@ -267,8 +293,9 @@ async fn update_array(driver: &Controller, section: &FirmwareSection, force: boo
         .context(
             "ArrayUpdateFirmware failed. Every chunk was staged, so the Array Modules may have \
              rebooted into the new firmware without being marked booted; they revert to the old \
-             firmware on the next reset. Re-run tixel-firmware-updater --force: it commits the pending \
-             update first and then re-flashes if needed.",
+             firmware on the next reset. Re-run tixel-firmware-updater --force: it commits the \
+             pending update only when every Array Module reports the bundle version, and otherwise \
+             resets them back to the old firmware and re-flashes.",
         )?;
 
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -288,11 +315,11 @@ async fn update_array(driver: &Controller, section: &FirmwareSection, force: boo
             );
         }
     }
-    if !new_versions
-        .iter()
-        .all(|versions| versions.iter().all(|v| triple_eq(*v, section.version)))
-    {
-        bail!("Firmware version mismatch after update; refusing to commit.");
+    if !all_match(new_versions.iter().flatten(), section.version) {
+        bail!(
+            "Firmware version mismatch after update; refusing to commit. The next reset reverts \
+             the Array Modules to the old firmware, and a re-run resets them before flashing."
+        );
     }
 
     println!("Committing new firmware (mark_booted)");
@@ -308,7 +335,30 @@ async fn update_array(driver: &Controller, section: &FirmwareSection, force: boo
     Ok(())
 }
 
-async fn silence_array(driver: &Controller) -> Result<()> {
+async fn revert_arrays<L: Transport>(driver: &Controller<L>) -> Result<()> {
+    println!(
+        "Not every Array Module runs the bundle version; resetting every lane so that an \
+         uncommitted image reverts before flashing"
+    );
+    send_with_retry(
+        driver,
+        || instruction::GatewayResetArray,
+        ARRAY_FLASH_TIMEOUT,
+        "GatewayResetArray (revert)",
+    )
+    .await?;
+    tokio::time::sleep(ARRAY_REVERT_WAIT).await;
+    send_with_retry(
+        driver,
+        || instruction::ArrayInit,
+        ARRAY_INIT_TIMEOUT,
+        "ArrayInit (after revert)",
+    )
+    .await?;
+    Ok(())
+}
+
+async fn silence_array<L: Transport>(driver: &Controller<L>) -> Result<()> {
     println!("Silencing emission and stopping sync_u before flashing");
     let silent = Bytes::from(vec![0u8; Tixel::NUM_TRANSDUCERS]);
     send_with_retry(
@@ -381,6 +431,7 @@ trait FlashTarget {
     fn write_buf(offset: u32, data: Bytes) -> Self::WriteBuf;
     fn check_buf(expected_crc: u32) -> Self::CheckBuf;
     fn flash(offset: u32) -> Self::Flash;
+    fn recovery_hint(chunk_idx: usize, total_chunks: usize, flash_offset: u32) -> String;
 }
 
 struct ArrayTarget;
@@ -404,6 +455,20 @@ impl FlashTarget for ArrayTarget {
 
     fn flash(offset: u32) -> Self::Flash {
         instruction::ArrayFlashFirmware::new(offset)
+    }
+
+    fn recovery_hint(chunk_idx: usize, total_chunks: usize, flash_offset: u32) -> String {
+        format!(
+            "Array flashing stopped at chunk {}/{} (DFU offset {flash_offset:#08x}); {} chunk(s) \
+             were staged. ArrayUpdateFirmware was never sent, so the Array Modules still run the \
+             old firmware and no recovery flash is required — just re-run tixel-firmware-updater \
+             --force to restart from chunk 1. If it keeps stopping around the same chunk, this is \
+             errata 5 (UART daisy-chain stalls while driving, see specs/hardware-design.md): power \
+             the Units down, reseat the half-bridge board connectors, and retry.",
+            chunk_idx + 1,
+            total_chunks,
+            chunk_idx
+        )
     }
 }
 
@@ -429,9 +494,56 @@ impl FlashTarget for GatewayTarget {
     fn flash(offset: u32) -> Self::Flash {
         instruction::GatewayFlashFirmware::new(offset)
     }
+
+    fn recovery_hint(chunk_idx: usize, total_chunks: usize, flash_offset: u32) -> String {
+        format!(
+            "Gateway flashing stopped at chunk {}/{} (DFU offset {flash_offset:#08x}); {} chunk(s) \
+             were staged. GatewayUpdateFirmware was never sent, so every Gateway still runs the \
+             old firmware — re-run tixel-firmware-updater --force to restart from chunk 1.",
+            chunk_idx + 1,
+            total_chunks,
+            chunk_idx
+        )
+    }
 }
 
-async fn write_chunk_to_ram<T: FlashTarget>(driver: &Controller, chunk: &[u8]) -> Result<()> {
+fn padded(binary: &[u8]) -> Vec<u8> {
+    let mut padded = binary.to_vec();
+    padded.resize(binary.len().next_multiple_of(FIRMWARE_BUF_SIZE), PAD_BYTE);
+    padded
+}
+
+async fn flash_image<T: FlashTarget, L: Transport>(
+    driver: &Controller<L>,
+    binary: &[u8],
+) -> Result<()> {
+    let padded = padded(binary);
+    let total_chunks = padded.len() / FIRMWARE_BUF_SIZE;
+    println!(
+        "Flashing {}: {} bytes in {} 4KB chunk(s)",
+        T::NAME,
+        padded.len(),
+        total_chunks
+    );
+    for (chunk_idx, chunk) in padded.chunks(FIRMWARE_BUF_SIZE).enumerate() {
+        let flash_offset = (chunk_idx * FIRMWARE_BUF_SIZE) as u32;
+        flash_chunk::<T, L>(driver, chunk_idx, total_chunks, chunk, flash_offset)
+            .await
+            .with_context(|| T::recovery_hint(chunk_idx, total_chunks, flash_offset))?;
+        println!(
+            "  Chunk {}/{} flashed at offset {:#08x}",
+            chunk_idx + 1,
+            total_chunks,
+            flash_offset
+        );
+    }
+    Ok(())
+}
+
+async fn write_chunk_to_ram<T: FlashTarget, L: Transport>(
+    driver: &Controller<L>,
+    chunk: &[u8],
+) -> Result<()> {
     let mut offset: u32 = 0;
     while (offset as usize) < chunk.len() {
         let end = (offset as usize + T::MAX_RAM_CHUNK).min(chunk.len());
@@ -448,8 +560,8 @@ async fn write_chunk_to_ram<T: FlashTarget>(driver: &Controller, chunk: &[u8]) -
     Ok(())
 }
 
-async fn flash_chunk<T: FlashTarget>(
-    driver: &Controller,
+async fn flash_chunk<T: FlashTarget, L: Transport>(
+    driver: &Controller<L>,
     chunk_idx: usize,
     total_chunks: usize,
     chunk: &[u8],
@@ -459,7 +571,7 @@ async fn flash_chunk<T: FlashTarget>(
     let mut last_err: Option<anyhow::Error> = None;
     for pass in 0..=CHUNK_RETRY_COUNT {
         let attempt = async {
-            write_chunk_to_ram::<T>(driver, chunk).await?;
+            write_chunk_to_ram::<T, L>(driver, chunk).await?;
             send_with_retry(
                 driver,
                 || T::check_buf(expected_crc),
@@ -504,45 +616,30 @@ async fn flash_chunk<T: FlashTarget>(
     })
 }
 
-fn array_flash_recovery_hint(chunk_idx: usize, total_chunks: usize, flash_offset: u32) -> String {
-    format!(
-        "Array flashing stopped at chunk {}/{} (DFU offset {flash_offset:#08x}); {} chunk(s) were \
-         staged. ArrayUpdateFirmware was never sent, so the Array Modules still run the old \
-         firmware and no recovery flash is required — just re-run tixel-firmware-updater --force to \
-         restart from chunk 1. If it keeps stopping around the same chunk, this is errata 5 \
-         (UART daisy-chain stalls while driving, see specs/hardware-design.md): power the Units \
-         down, reseat the half-bridge board connectors, and retry.",
-        chunk_idx + 1,
-        total_chunks,
-        chunk_idx
-    )
-}
-
 const GATEWAY_RESET_INITIAL_WAIT: Duration = Duration::from_secs(10);
 const GATEWAY_REVIVE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const GATEWAY_REVIVE_TOTAL_BUDGET: Duration = Duration::from_secs(60);
 
-async fn update_gateway(
-    driver: &Controller,
+async fn update_gateway<L, O, F>(
+    driver: Controller<L>,
+    open: &O,
     section: &FirmwareSection,
     force: bool,
     only_unit: Option<usize>,
-) -> Result<()> {
+) -> Result<()>
+where
+    L: Transport,
+    O: Fn() -> F,
+    F: Future<Output = Result<Controller<L>>>,
+{
     let target_version: FirmwareVersion = section.version.into();
     println!(
         "Target Gateway firmware version: {}.{}.{}",
         target_version.major, target_version.minor, target_version.patch
     );
 
-    println!(
-        "Committing any pending Gateway firmware update (recovery from prior interrupted run)"
-    );
-    let _ = driver
-        .request(instruction::GatewayCommitFirmwareUpdate, SEND_TIMEOUT)
-        .await;
-
     let current = send_with_retry(
-        driver,
+        &driver,
         || instruction::ReadFirmwareVersion,
         SEND_TIMEOUT,
         "ReadFirmwareVersion (Gateway pre-update)",
@@ -555,65 +652,50 @@ async fn update_gateway(
         );
     }
 
-    let already_up_to_date = current.iter().all(|v| triple_eq(*v, section.version));
-    if already_up_to_date && !force {
-        println!("All Gateways already match the bundle version; nothing to do.");
-        return Ok(());
-    }
-    if already_up_to_date && force {
-        println!("--force given; updating despite version match.");
-    }
-
-    let mut padded = section.binary.clone();
-    let pad = (FIRMWARE_BUF_SIZE - (padded.len() % FIRMWARE_BUF_SIZE)) % FIRMWARE_BUF_SIZE;
-    if pad > 0 {
-        padded.extend(std::iter::repeat_n(PAD_BYTE, pad));
-    }
-    assert!(padded.len().is_multiple_of(FIRMWARE_BUF_SIZE));
-
-    let total_chunks = padded.len() / FIRMWARE_BUF_SIZE;
-    println!(
-        "Flashing Gateway: {} bytes in {} 4KB chunk(s) (broadcast — all Units in parallel)",
-        padded.len(),
-        total_chunks
-    );
-
-    for (chunk_idx, chunk) in padded.chunks(FIRMWARE_BUF_SIZE).enumerate() {
-        let flash_offset = (chunk_idx * FIRMWARE_BUF_SIZE) as u32;
-        flash_chunk::<GatewayTarget>(driver, chunk_idx, total_chunks, chunk, flash_offset)
-            .await
-            .with_context(|| {
-                format!(
-                    "Gateway flashing stopped at chunk {}/{} (DFU offset {flash_offset:#08x}); \
-                     {} chunk(s) were staged. GatewayUpdateFirmware was never sent, so every \
-                     Gateway still runs the old firmware — re-run tixel-firmware-updater --force to \
-                     restart from chunk 1.",
-                    chunk_idx + 1,
-                    total_chunks,
-                    chunk_idx
-                )
-            })?;
+    let driver = if all_match(current.iter(), section.version) {
         println!(
-            "  Chunk {}/{} flashed at offset {:#08x}",
-            chunk_idx + 1,
-            total_chunks,
-            flash_offset
+            "Every Gateway runs the bundle version; committing it in case a prior run stopped \
+             before the commit"
         );
-    }
+        send_with_retry(
+            &driver,
+            || instruction::GatewayCommitFirmwareUpdate,
+            GATEWAY_FLASH_TIMEOUT,
+            "GatewayCommitFirmwareUpdate (pre-update recovery)",
+        )
+        .await?;
+        if !force {
+            println!("All Gateways already match the bundle version; nothing to do.");
+            return Ok(());
+        }
+        println!("--force given; updating despite version match.");
+        driver
+    } else {
+        println!(
+            "Not every Gateway runs the bundle version; rebooting every unit downstream-first so \
+             that an uncommitted image reverts before flashing"
+        );
+        for unit_idx in (0..driver.units().len()).rev() {
+            reboot_unit(&driver, unit_idx, instruction::GatewayReboot).await?;
+        }
+        drop(driver);
+        open()
+            .await
+            .context("re-enumeration after the revert reboot failed")?
+    };
+
+    flash_image::<GatewayTarget, L>(&driver, &section.binary).await?;
 
     let unit_count = driver.units().len();
     match only_unit {
         Some(unit_idx) => {
-            if unit_idx >= unit_count {
-                bail!("--unit {unit_idx} is out of range for a chain of {unit_count} unit(s)");
-            }
             println!("Reset phase: unit {unit_idx} only");
-            update_gateway_one_unit(driver, unit_idx, section).await?;
+            update_gateway_one_unit(&driver, unit_idx, section).await?;
         }
         None => {
             println!("Reset phase: unicast downstream-first across {unit_count} unit(s)");
             for unit_idx in (0..unit_count).rev() {
-                update_gateway_one_unit(driver, unit_idx, section).await?;
+                update_gateway_one_unit(&driver, unit_idx, section).await?;
             }
         }
     }
@@ -627,84 +709,62 @@ async fn update_gateway(
     Ok(())
 }
 
-async fn update_gateway_one_unit(
-    driver: &Controller,
+async fn update_gateway_one_unit<L: Transport>(
+    driver: &Controller<L>,
     unit_idx: usize,
     section: &FirmwareSection,
 ) -> Result<()> {
-    println!("  [unit {unit_idx}] sending GatewayUpdateFirmware (sys_reset will follow)");
-    driver
-        .request_to(
-            unit_idx,
-            instruction::GatewayUpdateFirmware,
-            UPDATE_FIRMWARE_TIMEOUT,
-        )
-        .await
-        .with_context(|| format!("GatewayUpdateFirmware (unit {unit_idx}) failed"))?;
-
-    tokio::time::sleep(GATEWAY_RESET_INITIAL_WAIT).await;
-
-    println!("  [unit {unit_idx}] polling for revival via ReadFirmwareVersion");
-    let new_version = poll_unit_alive(driver, unit_idx).await?;
+    let new_version = reboot_unit(driver, unit_idx, instruction::GatewayUpdateFirmware).await?;
     println!(
         "  [unit {unit_idx}] post-update Gateway version = {}.{}.{}",
         new_version.major, new_version.minor, new_version.patch
     );
     if !triple_eq(new_version, section.version) {
-        bail!("Gateway firmware version mismatch on unit {unit_idx}; refusing to commit.");
+        bail!(
+            "Gateway firmware version mismatch on unit {unit_idx}; refusing to commit. The next \
+             reset reverts it to the old firmware, and a re-run reboots it before flashing."
+        );
     }
 
     println!("  [unit {unit_idx}] committing new firmware (mark_booted)");
-    send_to_with_retry(
-        driver,
-        unit_idx,
-        || instruction::GatewayCommitFirmwareUpdate,
-        GATEWAY_FLASH_TIMEOUT,
+    retry(
         &format!("GatewayCommitFirmwareUpdate (unit {unit_idx})"),
+        || {
+            driver.request_to(
+                unit_idx,
+                instruction::GatewayCommitFirmwareUpdate,
+                GATEWAY_FLASH_TIMEOUT,
+            )
+        },
     )
     .await?;
     Ok(())
 }
 
-async fn send_to_with_retry<I>(
-    driver: &Controller,
+async fn reboot_unit<L: Transport, I: Instruction>(
+    driver: &Controller<L>,
     unit_idx: usize,
-    make_instruction: impl Fn() -> I,
-    timeout: Duration,
-    label: &str,
-) -> Result<<<I as Instruction>::Response as tixel_rs::instruction::Response>::Output>
-where
-    I: Instruction,
-{
-    let mut last_err: Option<tixel_rs::Error> = None;
-    for attempt in 0..=RETRY_COUNT {
-        match driver
-            .request_to(unit_idx, make_instruction(), timeout)
-            .await
-        {
-            Ok(out) => return Ok(out),
-            Err(e) => {
-                eprintln!(
-                    "  [{label}] attempt {}/{} failed: {}",
-                    attempt + 1,
-                    RETRY_COUNT + 1,
-                    e
-                );
-                last_err = Some(e);
-                if attempt < RETRY_COUNT {
-                    tokio::time::sleep(retry_delay(attempt)).await;
-                }
-            }
-        }
-    }
-    Err(anyhow!(
-        "{label} failed after {} attempts: {}",
-        RETRY_COUNT + 1,
-        last_err.expect("retry loop must have produced an error")
-    ))
+    reboot: I,
+) -> Result<FirmwareVersion> {
+    println!(
+        "  [unit {unit_idx}] sending {:?} (sys_reset will follow)",
+        I::tag()
+    );
+    driver
+        .request_to(unit_idx, reboot, UPDATE_FIRMWARE_TIMEOUT)
+        .await
+        .with_context(|| format!("{:?} (unit {unit_idx}) failed", I::tag()))?;
+
+    tokio::time::sleep(GATEWAY_RESET_INITIAL_WAIT).await;
+
+    println!("  [unit {unit_idx}] polling for revival via ReadFirmwareVersion");
+    poll_unit_alive(driver, unit_idx).await
 }
 
-async fn poll_unit_alive(driver: &Controller, unit_idx: usize) -> Result<FirmwareVersion> {
+async fn poll_unit_alive<L: Transport>(
+    driver: &Controller<L>,
+    unit_idx: usize,
+) -> Result<FirmwareVersion> {
     let deadline = std::time::Instant::now() + GATEWAY_REVIVE_TOTAL_BUDGET;
     let mut attempt = 0usize;
     loop {
@@ -738,4 +798,241 @@ async fn poll_unit_alive(driver: &Controller, unit_idx: usize) -> Result<Firmwar
 
 fn triple_eq(v: FirmwareVersion, t: VersionTriple) -> bool {
     v.major == t.major && v.minor == t.minor && v.patch == t.patch
+}
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+    use std::net::SocketAddrV6;
+    use std::sync::{Arc, Mutex};
+
+    use tixel_rs_core::protocol::{Tag, TixelHeader};
+    use tixel_rs_firmware_emulator::{EMULATOR_FIRMWARE_VERSION, EmulatorTransport, unit_addr};
+
+    use super::*;
+
+    const UNITS: usize = 2;
+
+    type Sent = Arc<Mutex<Vec<(Option<usize>, Tag, Vec<u8>)>>>;
+
+    #[derive(Clone)]
+    struct Recorder {
+        inner: EmulatorTransport,
+        sent: Sent,
+    }
+
+    impl Transport for Recorder {
+        type Instant = u64;
+        type Error = Infallible;
+
+        fn now(&self) -> u64 {
+            self.inner.now()
+        }
+
+        fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
+            EmulatorTransport::signed_nanos_between(earlier, later)
+        }
+
+        fn after(instant: u64, duration: Duration) -> u64 {
+            EmulatorTransport::after(instant, duration)
+        }
+
+        fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
+            self.inner.sleep_until(deadline)
+        }
+
+        fn all_devices_dst(&self) -> SocketAddrV6 {
+            self.inner.all_devices_dst()
+        }
+
+        fn send_to(
+            &self,
+            dst: SocketAddrV6,
+            datagram: &[u8],
+        ) -> impl Future<Output = Result<(), Infallible>> {
+            let unit = (0..UNITS).find(|&unit| unit_addr(unit) == *dst.ip());
+            let tag = Tag::from(datagram[std::mem::offset_of!(TixelHeader, tag)]);
+            let payload = datagram[size_of::<TixelHeader>()..].to_vec();
+            self.sent.lock().unwrap().push((unit, tag, payload));
+            self.inner.send_to(dst, datagram)
+        }
+
+        fn try_recv_from(
+            &self,
+            buf: &mut [u8],
+        ) -> Result<Option<(usize, SocketAddrV6, u64)>, Infallible> {
+            self.inner.try_recv_from(buf)
+        }
+
+        fn readable(&self) -> impl Future<Output = Result<(), Infallible>> {
+            self.inner.readable()
+        }
+    }
+
+    fn section(version: VersionTriple) -> Option<FirmwareSection> {
+        Some(FirmwareSection {
+            version,
+            binary: vec![0x5A; FIRMWARE_BUF_SIZE + 1],
+        })
+    }
+
+    fn running() -> VersionTriple {
+        EMULATOR_FIRMWARE_VERSION.into()
+    }
+
+    fn other() -> VersionTriple {
+        let v = running();
+        VersionTriple::new(v.major, v.minor, v.patch.wrapping_add(1))
+    }
+
+    async fn run_on_emulator(bundle: FirmwareBundle, force: bool) -> (Result<()>, Vec<String>) {
+        let recorder = Recorder {
+            inner: EmulatorTransport::new(UNITS),
+            sent: Sent::default(),
+        };
+        let geometry = Geometry::new(vec![Tixel::default(); UNITS]);
+        let option = TransportOption {
+            init_arrays_on_open: false,
+            ..Default::default()
+        };
+        let open = || async {
+            Controller::open_with(&geometry, recorder.clone(), &option)
+                .await
+                .context("open")
+        };
+        let result = run(open, &bundle, force, None).await;
+        let steps = recorder
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(unit, tag, payload)| {
+                let target = unit.map_or("*".to_string(), |unit| unit.to_string());
+                match tag {
+                    Tag::ArrayFlashFirmware | Tag::GatewayFlashFirmware => {
+                        let offset = u32::from_le_bytes(payload[..4].try_into().unwrap());
+                        Some(format!("{tag:?}@{offset:#x}"))
+                    }
+                    Tag::ArrayUpdateFirmware
+                    | Tag::ArrayCommitFirmwareUpdate
+                    | Tag::GatewayUpdateFirmware
+                    | Tag::GatewayCommitFirmwareUpdate
+                    | Tag::GatewayResetArray
+                    | Tag::GatewayReboot => Some(format!("{tag:?}->{target}")),
+                    _ => None,
+                }
+            })
+            .collect();
+        (result, steps)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_matching_bundle_is_committed_first_and_then_reflashed_in_order_when_forced() {
+        let bundle = FirmwareBundle {
+            built_at: String::new(),
+            array: section(running()),
+            gateway: section(running()),
+        };
+
+        let (result, steps) = run_on_emulator(bundle, true).await;
+
+        result.unwrap();
+        assert_eq!(
+            steps,
+            [
+                "ArrayCommitFirmwareUpdate->*",
+                "ArrayFlashFirmware@0x0",
+                "ArrayFlashFirmware@0x1000",
+                "ArrayUpdateFirmware->*",
+                "ArrayCommitFirmwareUpdate->*",
+                "GatewayCommitFirmwareUpdate->*",
+                "GatewayFlashFirmware@0x0",
+                "GatewayFlashFirmware@0x1000",
+                "GatewayUpdateFirmware->1",
+                "GatewayCommitFirmwareUpdate->1",
+                "GatewayUpdateFirmware->0",
+                "GatewayCommitFirmwareUpdate->0",
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_matching_bundle_is_only_committed_without_force() {
+        let bundle = FirmwareBundle {
+            built_at: String::new(),
+            array: section(running()),
+            gateway: section(running()),
+        };
+
+        let (result, steps) = run_on_emulator(bundle, false).await;
+
+        result.unwrap();
+        assert_eq!(
+            steps,
+            [
+                "ArrayCommitFirmwareUpdate->*",
+                "GatewayCommitFirmwareUpdate->*"
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mismatched_array_is_reset_before_flashing_and_never_committed() {
+        let bundle = FirmwareBundle {
+            built_at: String::new(),
+            array: section(other()),
+            gateway: None,
+        };
+
+        let (result, steps) = run_on_emulator(bundle, true).await;
+
+        assert!(
+            format!("{:#}", result.unwrap_err()).contains("refusing to commit"),
+            "the emulator keeps reporting its own version"
+        );
+        assert_eq!(
+            steps,
+            [
+                "GatewayResetArray->*",
+                "ArrayFlashFirmware@0x0",
+                "ArrayFlashFirmware@0x1000",
+                "ArrayUpdateFirmware->*",
+            ]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mismatched_gateway_is_rebooted_downstream_first_and_never_committed() {
+        let bundle = FirmwareBundle {
+            built_at: String::new(),
+            array: None,
+            gateway: section(other()),
+        };
+
+        let (result, steps) = run_on_emulator(bundle, false).await;
+
+        assert!(format!("{:#}", result.unwrap_err()).contains("refusing to commit"));
+        assert_eq!(
+            steps,
+            [
+                "GatewayReboot->1",
+                "GatewayReboot->0",
+                "GatewayFlashFirmware@0x0",
+                "GatewayFlashFirmware@0x1000",
+                "GatewayUpdateFirmware->1",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_image_is_padded_to_whole_chunks_with_erased_bytes() {
+        assert_eq!(padded(&[1; FIRMWARE_BUF_SIZE]).len(), FIRMWARE_BUF_SIZE);
+        let image = padded(&[1; FIRMWARE_BUF_SIZE + 1]);
+        assert_eq!(image.len(), 2 * FIRMWARE_BUF_SIZE);
+        assert!(
+            image[FIRMWARE_BUF_SIZE + 1..]
+                .iter()
+                .all(|&b| b == PAD_BYTE)
+        );
+    }
 }

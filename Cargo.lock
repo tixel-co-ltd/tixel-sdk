@@ -749,7 +749,6 @@ name = "tixel-examples"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "bytes",
  "tixel-rs",
  "tixel-rs-modulation",
  "tixel-rs-pattern",
@@ -778,6 +777,7 @@ dependencies = [
  "tixel-firmware-bundle",
  "tixel-rs",
  "tixel-rs-core",
+ "tixel-rs-firmware-emulator",
  "tokio",
 ]
 
