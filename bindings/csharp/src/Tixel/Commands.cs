@@ -195,6 +195,11 @@ namespace Tixel
         IntPtr ICommand.CreateOp(Geometry geometry) => NativeClient.tixel_op_release_failsafe();
     }
 
+    public sealed class Synchronize : ICommand
+    {
+        IntPtr ICommand.CreateOp(Geometry geometry) => NativeClient.tixel_op_synchronize();
+    }
+
     public sealed class ConfigureFociGeometry : ICommand
     {
         IntPtr ICommand.CreateOp(Geometry geometry) => NativeClient.tixel_op_configure_foci_geometry();

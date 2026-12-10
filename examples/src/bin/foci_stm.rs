@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use std::num::NonZeroU16;
 
-use tixel_rs::commands::{FociStm, FociStmOption, Pattern, SetSilencer};
+use tixel_rs::commands::{Clear, FociStm, FociStmOption, Pattern, SetSilencer, Synchronize};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::units::mm;
 use tixel_rs::value::{ControlPoints, Intensity, SamplingConfig};
@@ -27,6 +27,8 @@ async fn main() -> Result<()> {
 
     let geometry = Geometry::new(vec![Tixel::default(); units]);
     let client = Controller::open(&geometry, &link).await?;
+    client.send(Clear).await?;
+    client.send(Synchronize).await?;
 
     println!("devices: {}", client.num_devices());
 

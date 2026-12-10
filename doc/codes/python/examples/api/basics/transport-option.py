@@ -3,13 +3,11 @@ import sys
 from tixel import Interface, TransportOption
 
 iface = Interface.Auto
-realign_attempts = 3
 max_inflight = 4
 init_arrays_on_open = True
 # ANCHOR: api
 TransportOption(
     iface=iface,
-    realign_attempts=realign_attempts,
     max_inflight=max_inflight,
     init_arrays_on_open=init_arrays_on_open,
 )

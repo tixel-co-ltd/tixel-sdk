@@ -207,12 +207,6 @@ impl Client {
         })
     }
 
-    fn realign<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().realign().await
-        })
-    }
-
     fn store_phase_correction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.unit_call(py, move |client| async move {
             client.controller().store_phase_correction().await

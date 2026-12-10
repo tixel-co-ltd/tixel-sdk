@@ -145,9 +145,6 @@ namespace Tixel
         public Task ResetArraysAsync(CancellationToken cancellationToken = default) =>
             UnitCallAsync(NativeClient.tixel_client_reset_arrays, cancellationToken);
 
-        public Task RealignAsync(CancellationToken cancellationToken = default) =>
-            UnitCallAsync(NativeClient.tixel_client_realign, cancellationToken);
-
         public Task StorePhaseCorrectionAsync(CancellationToken cancellationToken = default) =>
             UnitCallAsync(NativeClient.tixel_client_store_phase_correction, cancellationToken);
 

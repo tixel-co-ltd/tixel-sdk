@@ -43,13 +43,12 @@ For example, placing the second Unit in the +z direction and rotating it by 90°
 
 ## Synchronization Between Units
 
-The output of the Units is synchronized automatically.
-However, if only some of the Units are power-cycled, for example, the playback positions of modulation and so on stay misaligned between the Units.
-In that case, realign them with `Controller::realign`.
+Align the output of the Units by sending `Synchronize` after open.
 
-<CodeTabs rust={excerpt(sample, "realign")} python={excerpt(pySample, "realign")} csharp={excerpt(csSample, "realign")} />
+<CodeTabs rust={excerpt(sample, "synchronize")} python={excerpt(pySample, "synchronize")} csharp={excerpt(csSample, "synchronize")} />
 
-Right after power-on, `realign` is not possible until the Units are synchronized (`RealignError::NotLocked`).
-The output is interrupted during `realign`.
+If only some of the Units are power-cycled, for example, the playback positions of modulation and so on become misaligned between the Units.
+In that case, send `Synchronize` again to align them.
+The output is interrupted during `Synchronize`.
 
 See [Time Synchronization](/tixel-sdk/en/guide/time-sync/) for details on clock synchronization.

@@ -20,7 +20,7 @@ use zerocopy::FromBytes;
 
 use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution};
 use crate::datagram::{Datagram, Frame, Frames};
-use crate::error::{Error, PayloadError, RealignError, convert_hal};
+use crate::error::{Error, PayloadError, convert_hal};
 use crate::instruction::{
     self, FaultInfo, FirmwareConfig, Instruction, LaneFaultInfo, LaneHeartbeat,
     LanePhaseCorrection, LaneRelayDiag, LaneSyncDiag, Response as InstructionResponse, RxFrame,
@@ -35,11 +35,22 @@ use crate::udp::{Channel, RECV_BUFFER_BYTES, TransportOption, build_frame};
 use inflight::{Collected, ROUND_TTL, Rounds, earlier};
 
 const ENABLE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const LOCK_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const ENABLE_LAND_TIMEOUT: Duration = Duration::from_millis(2_000);
 const ENABLE_EDGE_SPREAD_LIMIT: Duration = Duration::from_millis(500);
 const ENABLE_AT_BUSY_BACKOFF: Duration = Duration::from_millis(20);
 const ENABLE_AT_ATTEMPTS: usize = 3;
 const NO_DEADLINE: Duration = Duration::ZERO;
+
+#[derive(Debug, thiserror::Error)]
+enum Misalignment {
+    #[error("unit {unit} did not restart sync_u within the enable window")]
+    EnableMissed { unit: usize },
+    #[error("unit {unit} restarted sync_u {periods} carrier period(s) late")]
+    Late { unit: usize, periods: u8 },
+    #[error("units restarted sync_u on different PPS edges ({spread_ms} ms apart)")]
+    EdgeSpread { spread_ms: u128 },
+}
 
 #[cfg(feature = "std")]
 pub struct Controller<T: Transport = TokioUdpTransport> {
@@ -121,6 +132,7 @@ impl<T: Transport> Controller<T> {
             option: option.clone(),
         };
         if option.init_arrays_on_open {
+            controller.wait_locked().await?;
             controller.init_arrays().await?;
             controller.send(Clear).await?;
         }
@@ -188,6 +200,12 @@ impl<T: Transport> Controller<T> {
                 (tag, Payloads::PerUnit(datagrams))
             }
         };
+        if tag == Tag::ArrayRealign {
+            self.synchronize().await?;
+            return self
+                .start_round(Tag::Echo, Payloads::Broadcast(&[]), true, NO_DEADLINE)
+                .await;
+        }
         self.start_round(tag, payloads, true, NO_DEADLINE).await
     }
 
@@ -324,46 +342,53 @@ impl<T: Transport> Controller<T> {
             .map(|_| ())
     }
 
-    pub async fn realign(&self) -> Result<(), Error> {
-        for (unit, status) in self.read_sync_status().await?.iter().enumerate() {
-            if status.state != SyncState::Locked {
-                return Err(RealignError::NotLocked {
-                    unit,
-                    state: status.state,
-                }
-                .into());
+    async fn wait_locked(&self) -> Result<(), Error> {
+        let mut logged = false;
+        while let Some(unit) = self
+            .read_sync_status()
+            .await?
+            .iter()
+            .position(|s| s.state != SyncState::Locked)
+        {
+            if !logged {
+                tracing::info!(unit, "waiting for the units to lock to PTP");
+                logged = true;
             }
+            self.channel.transport().sleep(LOCK_POLL_INTERVAL).await;
         }
-        let mut last = None;
-        for _ in 0..self.option.realign_attempts.max(1) {
-            match self.realign_once().await? {
-                None => return Ok(()),
-                Some(failure) => last = Some(failure),
-            }
-        }
-        Err(last.expect("at least one attempt runs").into())
+        Ok(())
     }
 
-    async fn realign_once(&self) -> Result<Option<RealignError>, Error> {
+    async fn synchronize(&self) -> Result<(), Error> {
+        loop {
+            self.wait_locked().await?;
+            match self.realign_once().await? {
+                None => return Ok(()),
+                Some(failure) => tracing::warn!("retrying synchronize: {failure}"),
+            }
+        }
+    }
+
+    async fn realign_once(&self) -> Result<Option<Misalignment>, Error> {
         self.set_sync_enabled(false).await?;
         self.realign_arrays().await?;
         let before = self.read_sync_status().await?;
         self.set_sync_enabled(true).await?;
         let (landed, status) = self.await_sync_enable(&before).await?;
         if let Some(unit) = landed.iter().position(Option::is_none) {
-            return Ok(Some(RealignError::EnableMissed { unit }));
+            return Ok(Some(Misalignment::EnableMissed { unit }));
         }
         if let Some((unit, periods)) = status.iter().enumerate().find_map(|(unit, s)| {
             (s.enable_late_periods != 0).then_some((unit, s.enable_late_periods))
         }) {
-            return Ok(Some(RealignError::Late { unit, periods }));
+            return Ok(Some(Misalignment::Late { unit, periods }));
         }
         let spread_ns = match (landed.iter().flatten().min(), landed.iter().flatten().max()) {
             (Some(first), Some(last)) => last - first,
             _ => 0,
         };
         if spread_ns > ENABLE_EDGE_SPREAD_LIMIT.as_nanos() as i128 {
-            return Ok(Some(RealignError::EdgeSpread {
+            return Ok(Some(Misalignment::EdgeSpread {
                 spread_ms: (spread_ns / 1_000_000) as u128,
             }));
         }

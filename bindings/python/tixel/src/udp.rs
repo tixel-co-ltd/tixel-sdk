@@ -75,13 +75,11 @@ impl TransportOption {
     #[new]
     #[pyo3(signature = (
         iface = CoreOption::default().iface,
-        realign_attempts = CoreOption::default().realign_attempts,
         max_inflight = CoreOption::default().max_inflight,
         init_arrays_on_open = CoreOption::default().init_arrays_on_open,
     ))]
     fn new(
         #[pyo3(from_py_with = extract_iface)] iface: CoreInterface,
-        realign_attempts: usize,
         max_inflight: usize,
         init_arrays_on_open: bool,
     ) -> PyResult<Self> {
@@ -90,7 +88,6 @@ impl TransportOption {
         }
         Ok(Self(CoreOption {
             iface,
-            realign_attempts,
             max_inflight,
             init_arrays_on_open,
             heartbeat_interval: None,
@@ -100,11 +97,6 @@ impl TransportOption {
     #[getter]
     fn iface(&self) -> Interface {
         Interface(self.0.iface.clone())
-    }
-
-    #[getter]
-    fn realign_attempts(&self) -> usize {
-        self.0.realign_attempts
     }
 
     #[getter]

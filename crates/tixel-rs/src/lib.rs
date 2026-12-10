@@ -24,7 +24,7 @@ pub use tixel_rs_core::{common, geometry, nalgebra, params, protocol, units, val
 pub use client::Client;
 pub use controller::{Controller, InflightFrames, InitError, Response, UnitEntry, UnitStats};
 pub use datagram::{Datagram, Frame, FrameIter, Frames};
-pub use error::{Error, PayloadError, RealignError, SilencerAxis};
+pub use error::{Error, PayloadError, SilencerAxis};
 pub use instruction::FirmwareConfig;
 pub use tixel_rs_core::{
     Angle, Device, ErrorKind, FirmwareVersion, Freq, Geometry, Length, Point3, Quaternion, Tixel,

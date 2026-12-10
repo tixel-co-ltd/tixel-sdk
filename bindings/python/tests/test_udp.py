@@ -55,9 +55,8 @@ def test_fields_round_trip() -> None:
     assert tixel.TransportOption(iface="eth1").iface == tixel.Interface.Name("eth1")
     assert tixel.TransportOption(iface="loopback:5000").iface == tixel.Interface.Loopback(5000)
     assert tixel.TransportOption(max_inflight=3).max_inflight == 3
-    assert tixel.TransportOption(realign_attempts=2).realign_attempts == 2
     assert tixel.TransportOption(init_arrays_on_open=False).init_arrays_on_open is False
-    for removed in ("send_buffer_bytes", "sync_on_open", "heartbeat_interval"):
+    for removed in ("send_buffer_bytes", "sync_on_open", "heartbeat_interval", "realign_attempts"):
         with pytest.raises(TypeError):
             loose(tixel.TransportOption)(**{removed: 1})
 
@@ -76,7 +75,7 @@ def test_the_interface_selects_where_to_connect() -> None:
 
 
 def test_the_client_hides_the_low_level_socket() -> None:
-    for name in ("send", "send_streaming", "read_firmware_version", "init_arrays", "realign", "set_config"):
+    for name in ("send", "send_streaming", "read_firmware_version", "init_arrays", "set_config"):
         assert callable(getattr(tixel.Client, name, None))
     for removed in ("send_frame", "recv", "close", "read_state"):
         assert not hasattr(tixel.Client, removed)

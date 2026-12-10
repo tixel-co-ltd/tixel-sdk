@@ -23,7 +23,6 @@ For the host-side prerequisites (firewall and so on), see [Host Network Setup](/
 | Field                 | Type        | Default  | Description                                                                                   |
 | --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
 | `iface`               | `Interface` | `Auto`   | Where to connect                                                                              |
-| `realign_attempts`    | `usize`     | 3        | Maximum number of attempts of `realign`                                                       |
 | `max_inflight`        | `usize`     | 4        | Maximum number of sends that `send_streaming` keeps outstanding without a response           |
 | `init_arrays_on_open` | `bool`      | `true`   | Whether `open` initializes the Units and sends [`Clear`](/tixel-sdk/en/api/command/clear/)     |
 | `heartbeat_interval`  | `Option<Duration>` | `None` | Interval at which the `Client` sends keep-alives. `None` sends none (see [failsafe](/tixel-sdk/en/guide/failsafe/). Rust only) |

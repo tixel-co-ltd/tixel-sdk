@@ -23,9 +23,8 @@ Tixel とは IPv6 リンクローカルの UDP で通信します.
 | フィールド            | 型          | 既定値   | 説明                                                                                          |
 | --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
 | `iface`               | `Interface` | `Auto`   | 接続先                                                                                        |
-| `realign_attempts`    | `usize`     | 3        | `realign` の再試行回数の上限                                                                  |
 | `max_inflight`        | `usize`     | 4        | `send_streaming` で応答を待たずに送れる数の上限                                               |
-| `init_arrays_on_open` | `bool`      | `true`   | `open` 時に Unit を初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送るか                 |
+| `init_arrays_on_open` | `bool`      | `true`   | `open` 時に全 Unit の PTP ロックを待ってから Unit を初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送るか                 |
 | `heartbeat_interval`  | `Option<Duration>` | `None` | `Client` が生存確認を送る間隔. `None` で送らない ([フェイルセーフ](/tixel-sdk/guide/failsafe/) 参照. Rust のみ) |
 
 基本的に `iface` 以外を変更することは推奨しません.

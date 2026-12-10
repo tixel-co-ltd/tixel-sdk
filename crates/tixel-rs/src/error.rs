@@ -2,7 +2,6 @@ use alloc::vec::Vec;
 use core::time::Duration;
 
 use crate::instruction::HalError;
-use crate::instruction::SyncState;
 use crate::udp::UdpError;
 use tixel_rs_core::params::{EMISSION_MAX_INDICES, MOD_BUFFER_SAMPLES, NUM_FOCI_MAX};
 use tixel_rs_core::protocol::{ErrorKind, MAX_PAYLOAD_SIZE};
@@ -28,21 +27,6 @@ pub enum Error {
     InvalidResponse,
     #[error("unit {0} does not exist")]
     InvalidUnitIndex(usize),
-    #[error("realign could not align the units: {0}")]
-    Realign(#[from] RealignError),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[non_exhaustive]
-pub enum RealignError {
-    #[error("unit {unit} is {state:?}; realign needs a servo locked to PPS")]
-    NotLocked { unit: usize, state: SyncState },
-    #[error("unit {unit} did not restart sync_u within the enable window")]
-    EnableMissed { unit: usize },
-    #[error("unit {unit} restarted sync_u {periods} carrier period(s) late")]
-    Late { unit: usize, periods: u8 },
-    #[error("units restarted sync_u on different PPS edges ({spread_ms} ms apart)")]
-    EdgeSpread { spread_ms: u128 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

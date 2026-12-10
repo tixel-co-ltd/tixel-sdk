@@ -38,7 +38,7 @@ To prepare for host crashes and the like, set up the [failsafe](/tixel-sdk/en/gu
 ## The outputs of multiple Units are misaligned
 
 For example when the Units were powered on separately, the playback positions of Modulation and STM drift apart between Units.
-Realign them with `Controller::realign` (see [Multiple Units](/tixel-sdk/en/getting-started/tutorial/multiple-unit/#synchronization-between-units)).
+Send `Synchronize` to align them again (see [Multiple Units](/tixel-sdk/en/getting-started/tutorial/multiple-unit/#synchronization-between-units)).
 
 ## The Silencer setting results in an error
 
