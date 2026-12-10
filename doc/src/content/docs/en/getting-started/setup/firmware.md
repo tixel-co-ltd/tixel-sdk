@@ -17,6 +17,7 @@ Complete the [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/) 
 
 The firmware is updated with the **Firmware** tab of the GUI console tixel-console.
 To install tixel-console, open the newest `console-v*` entry on the [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) and run the install command shown there.
+Download the firmware bundle (`.txlfw`) from the `firmware-v*` entry on the same [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) whose version matches the SDK you use.
 
 ## Steps
 

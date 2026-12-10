@@ -17,6 +17,7 @@ Tixel Unit を正しく動作させるには, SDK に対応したバージョン
 
 ファームウェアの更新には, GUI コンソール tixel-console の **Firmware** タブを使います.
 tixel-console は, [リリースページ](https://github.com/tixel-co-ltd/tixel-sdk/releases) の最新の `console-v*` を開き, 記載されているインストールコマンドを実行してインストールします.
+ファームウェアのバンドル (`.txlfw`) は, 同じ [リリースページ](https://github.com/tixel-co-ltd/tixel-sdk/releases) の `firmware-v*` から, 使用している SDK と同じバージョンのものをダウンロードします.
 
 ## 手順
 
