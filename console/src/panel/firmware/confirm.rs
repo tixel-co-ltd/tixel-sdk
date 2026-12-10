@@ -100,9 +100,14 @@ pub(super) fn outcome(logs: &[String]) -> Result<Versions, String> {
 
 impl Confirm {
     fn changes(&self, current: &Current) -> Option<&str> {
-        self.versions
-            .target(current.part)
-            .filter(|target| self.force || *target != current.version)
+        let target = self.versions.target(current.part)?;
+        (self.force
+            || self
+                .versions
+                .current
+                .iter()
+                .any(|other| other.part == current.part && other.version != target))
+        .then_some(target)
     }
 
     pub(super) fn ui(&self, ui: &egui::Ui) -> Answer {
@@ -230,9 +235,18 @@ mod tests {
         assert!(outcome(&logs(&["bundle Array = 0.3.0", "[process finished]"])).is_err());
     }
 
+    fn changes(confirm: &Confirm) -> Vec<Option<String>> {
+        confirm
+            .versions
+            .current
+            .iter()
+            .map(|c| confirm.changes(c).map(str::to_string))
+            .collect()
+    }
+
     #[test]
-    fn a_device_on_the_bundle_version_is_unchanged_unless_forced() {
-        let mut confirm = Confirm {
+    fn every_device_of_a_part_is_rewritten_once_one_of_them_differs() {
+        let confirm = Confirm {
             versions: parse(&logs(&[
                 "bundle Array = 0.3.0",
                 "unit 0 dev 0: Array now = 0.3.0",
@@ -241,19 +255,33 @@ mod tests {
             ])),
             force: false,
         };
-        let changes = |confirm: &Confirm| {
-            confirm
-                .versions
-                .current
-                .iter()
-                .map(|c| confirm.changes(c).map(str::to_string))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(changes(&confirm), [None, Some("0.3.0".to_string()), None]);
-        confirm.force = true;
         assert_eq!(
             changes(&confirm),
             [Some("0.3.0".to_string()), Some("0.3.0".to_string()), None]
+        );
+    }
+
+    #[test]
+    fn a_part_on_the_bundle_version_is_unchanged_unless_forced() {
+        let mut confirm = Confirm {
+            versions: parse(&logs(&[
+                "bundle Array = 0.3.0",
+                "bundle Gateway = 0.1.0",
+                "unit 0 dev 0: Array now = 0.3.0",
+                "unit 0 dev 1: Array now = 0.3.0",
+                "unit 0: Gateway now = 0.0.9",
+            ])),
+            force: false,
+        };
+        assert_eq!(changes(&confirm), [None, None, Some("0.1.0".to_string())]);
+        confirm.force = true;
+        assert_eq!(
+            changes(&confirm),
+            [
+                Some("0.3.0".to_string()),
+                Some("0.3.0".to_string()),
+                Some("0.1.0".to_string())
+            ]
         );
     }
 
