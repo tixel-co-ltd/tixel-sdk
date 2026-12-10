@@ -86,7 +86,8 @@ pub fn extract_direction(obj: &Bound<'_, PyAny>) -> PyResult<UnitVector3<f32>> {
             "expected a length-3 array-like (numpy array, list, or tuple) of a direction vector",
         )
     })?;
-    Ok(UnitVector3::new_normalize(Vector3::new(x, y, z)))
+    UnitVector3::try_new(Vector3::new(x, y, z), 1.0e-6)
+        .ok_or_else(|| crate::error::invalid_argument("a direction vector must not be zero"))
 }
 
 pub fn extract_sampling_config(obj: &Bound<'_, PyAny>) -> PyResult<SamplingConfig> {

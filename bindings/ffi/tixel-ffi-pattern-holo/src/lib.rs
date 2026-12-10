@@ -2,8 +2,8 @@ use std::ffi::c_char;
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use tixel_ffi_abi::{
-    IntensityBuffer, PhaseBuffer, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, handle_mut, handle_ref,
-    slice_ref, write_cstr, write_out,
+    IntensityBuffer, PhaseBuffer, TIXEL_ERR_INVALID_ARGUMENT, finish, first_error, handle_mut,
+    handle_ref, slice_ref, write_cstr, write_out,
 };
 use tixel_rs_core::geometry::{Tixel, TransducerMask};
 use tixel_rs_core::value::Intensity;
@@ -42,20 +42,6 @@ pub extern "C" fn tixel_holo_amplitude_from_db(value: f32) -> f32 {
     (value * dB).pascal()
 }
 
-unsafe fn finish(
-    result: Result<(), tixel_rs_pattern_holo::HoloError>,
-    out_err: *mut c_char,
-    out_err_len: usize,
-) -> i32 {
-    match result {
-        Ok(()) => TIXEL_OK,
-        Err(e) => {
-            unsafe { write_cstr(out_err, out_err_len, &e.to_string()) };
-            TIXEL_ERR_INVALID_ARGUMENT
-        }
-    }
-}
-
 fn from_directivity(d: Directivity) -> u8 {
     match d {
         Directivity::Sphere => 0,
@@ -75,14 +61,6 @@ fn from_constraint(c: IntensityConstraint) -> TixelIntensityConstraint {
         max,
         multiply,
     }
-}
-
-fn first_error(codes: &[i32]) -> i32 {
-    codes
-        .iter()
-        .copied()
-        .find(|&code| code != TIXEL_OK)
-        .unwrap_or(TIXEL_OK)
 }
 
 #[unsafe(no_mangle)]
@@ -481,7 +459,7 @@ tixel_ffi_abi::export_abi_version!();
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tixel_ffi_abi::Buffer;
+    use tixel_ffi_abi::{Buffer, TIXEL_OK};
 
     fn geometry() -> Geometry {
         Geometry::new(vec![Tixel::default()])

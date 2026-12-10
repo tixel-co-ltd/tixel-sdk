@@ -553,7 +553,7 @@ namespace Tixel
         {
             if (NativePattern.tixel_pattern_plane(geometry.Handle, Coords.DirArray(dir), wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("plane failed (buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("plane failed (dir must be non-zero and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
 
@@ -563,7 +563,7 @@ namespace Tixel
                 Coords.PointArray(position),
                 Coords.DirArray(dir), wavelength.Mm, out var p) != 0)
             {
-                throw new TixelException("plane_transducer failed", TixelErrorCode.InvalidArgument);
+                throw new TixelException("plane_transducer failed (dir must be non-zero)", TixelErrorCode.InvalidArgument);
             }
             return new Phase(p);
         }
@@ -572,7 +572,7 @@ namespace Tixel
         {
             if (NativePattern.tixel_pattern_bessel(geometry.Handle, Coords.PointArray(apex), Coords.DirArray(dir), theta.Rad, wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("bessel failed (buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("bessel failed (dir must be non-zero and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
 
@@ -583,7 +583,7 @@ namespace Tixel
                 Coords.PointArray(apex),
                 Coords.DirArray(dir), theta.Rad, wavelength.Mm, out var p) != 0)
             {
-                throw new TixelException("bessel_transducer failed", TixelErrorCode.InvalidArgument);
+                throw new TixelException("bessel_transducer failed (dir must be non-zero)", TixelErrorCode.InvalidArgument);
             }
             return new Phase(p);
         }
@@ -593,7 +593,7 @@ namespace Tixel
             if (NativePattern.tixel_pattern_laguerre_gaussian_phase(geometry.Handle, Coords.PointArray(target), Coords.DirArray(axis),
                 option.P, option.L, option.Waist.Mm, wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("laguerre_gaussian_phase failed (waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("laguerre_gaussian_phase failed (axis must be non-zero, p must be at most 16, waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
 
@@ -604,7 +604,7 @@ namespace Tixel
                 Coords.PointArray(target),
                 Coords.DirArray(axis), option.P, option.L, option.Waist.Mm, wavelength.Mm, out var p) != 0)
             {
-                throw new TixelException("laguerre_gaussian_phase_transducer failed (waist must be a positive finite length)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("laguerre_gaussian_phase_transducer failed (axis must be non-zero, p must be at most 16 and waist must be a positive finite length)", TixelErrorCode.InvalidArgument);
             }
             return new Phase(p);
         }
@@ -614,7 +614,7 @@ namespace Tixel
             if (NativePattern.tixel_pattern_laguerre_gaussian_intensity(geometry.Handle, Coords.PointArray(target), Coords.DirArray(axis),
                 option.P, option.L, option.Waist.Mm, wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("laguerre_gaussian_intensity failed (waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("laguerre_gaussian_intensity failed (axis must be non-zero, p must be at most 16, waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
 
@@ -623,7 +623,7 @@ namespace Tixel
             if (NativePattern.tixel_pattern_hermite_gaussian_phase(geometry.Handle, Coords.PointArray(target), Coords.DirArray(axis), Coords.DirArray(xDir),
                 option.M, option.N, option.Waist.Mm, wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("hermite_gaussian_phase failed (waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("hermite_gaussian_phase failed (axis and x_dir must be non-zero, m and n must be at most 16, waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
 
@@ -635,7 +635,7 @@ namespace Tixel
                 Coords.DirArray(axis),
                 Coords.DirArray(xDir), option.M, option.N, option.Waist.Mm, wavelength.Mm, out var p) != 0)
             {
-                throw new TixelException("hermite_gaussian_phase_transducer failed (waist must be a positive finite length)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("hermite_gaussian_phase_transducer failed (axis and x_dir must be non-zero, m and n must be at most 16 and waist must be a positive finite length)", TixelErrorCode.InvalidArgument);
             }
             return new Phase(p);
         }
@@ -645,7 +645,7 @@ namespace Tixel
             if (NativePattern.tixel_pattern_hermite_gaussian_intensity(geometry.Handle, Coords.PointArray(target), Coords.DirArray(axis), Coords.DirArray(xDir),
                 option.M, option.N, option.Waist.Mm, wavelength.Mm, dst.Handle) != 0)
             {
-                throw new TixelException("hermite_gaussian_intensity failed (waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
+                throw new TixelException("hermite_gaussian_intensity failed (axis and x_dir must be non-zero, m and n must be at most 16, waist must be a positive finite length and buffer device count must match geometry)", TixelErrorCode.InvalidArgument);
             }
         }
     }

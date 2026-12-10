@@ -1,33 +1,27 @@
-use core::f32::consts::PI;
-
-use crate::each::fill_each_transducer;
-use tixel_rs_core::common::units::rad;
 use tixel_rs_core::common::{Angle, Length};
-use tixel_rs_core::geometry::{Geometry, Point3, UnitQuaternion, UnitVector3, Vector3};
+use tixel_rs_core::geometry::{Geometry, Point3, UnitVector3};
 use tixel_rs_core::value::Phase;
 
-fn rotation(dir: UnitVector3<f32>) -> UnitQuaternion<f32> {
-    let v = Vector3::new(dir.y, -dir.x, 0.0);
-    let theta_v = v.norm().asin();
-    v.try_normalize(1.0e-6)
-        .map_or_else(UnitQuaternion::identity, |v| {
-            UnitQuaternion::new(v * -theta_v)
-        })
-}
+use crate::each::fill_each_transducer;
+use crate::focus::propagation_phase;
 
+#[inline]
 fn bessel_phase(
     position: Point3<f32>,
     apex: Point3<f32>,
-    rot: &UnitQuaternion<f32>,
-    theta: Angle,
+    direction: UnitVector3<f32>,
+    (sin, cos): (f32, f32),
     wavelength: Length,
 ) -> Phase {
-    let r = rot * (position - apex);
-    let dist = theta.rad().cos() * r.xy().norm() - theta.rad().sin() * r.z;
-    Phase::from(-dist / wavelength.mm() * 2.0 * PI * rad)
+    let r = position - apex;
+    let z = direction.dot(&r);
+    let rho = (r - direction.into_inner() * z).norm();
+    let dist = cos * rho - sin * z;
+    Phase::from(propagation_phase(dist, wavelength))
 }
 
 #[must_use]
+#[inline]
 pub fn bessel_transducer(
     position: Point3<f32>,
     apex: Point3<f32>,
@@ -35,7 +29,7 @@ pub fn bessel_transducer(
     theta: Angle,
     wavelength: Length,
 ) -> Phase {
-    bessel_phase(position, apex, &rotation(direction), theta, wavelength)
+    bessel_phase(position, apex, direction, theta.rad().sin_cos(), wavelength)
 }
 
 pub fn bessel(
@@ -46,18 +40,146 @@ pub fn bessel(
     wavelength: Length,
     dst: &mut [Vec<Phase>],
 ) {
-    let rot = rotation(direction);
+    let sin_cos = theta.rad().sin_cos();
     fill_each_transducer(geometry, dst, |pos| {
-        bessel_phase(pos, apex, &rot, theta, wavelength)
+        bessel_phase(pos, apex, direction, sin_cos, wavelength)
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use tixel_rs_core::geometry::{Device, Tixel};
+    use core::f32::consts::PI;
+
+    use tixel_rs_core::common::units::rad;
+    use tixel_rs_core::geometry::{Device, Tixel, UnitQuaternion, Vector3};
     use tixel_rs_core::units::{deg, mm};
 
     use super::*;
+
+    fn non_z_directions() -> [UnitVector3<f32>; 5] {
+        [
+            Vector3::new(0.3, 0.0, 1.0),
+            Vector3::new(0.1, -0.2, 1.0),
+            Vector3::new(1.0, 0.5, 0.0),
+            Vector3::new(-0.4, 0.7, -1.0),
+            Vector3::new(0.0, 0.0, -1.0),
+        ]
+        .map(UnitVector3::new_normalize)
+    }
+
+    fn perpendicular_basis(dir: UnitVector3<f32>) -> (Vector3<f32>, Vector3<f32>) {
+        let seed = if dir.x.abs() < 0.9 {
+            Vector3::x()
+        } else {
+            Vector3::y()
+        };
+        let u = dir.cross(&seed).normalize();
+        let v = dir.cross(&u);
+        (u, v)
+    }
+
+    fn assert_phase_close(actual: Phase, expected: Phase) {
+        let diff = actual.0.wrapping_sub(expected.0);
+        assert!(
+            diff.min(diff.wrapping_neg()) <= 1,
+            "{actual:?} != {expected:?}"
+        );
+    }
+
+    #[test]
+    fn reversing_direction_negates_axial_phase() {
+        let lambda = 8.5 * mm;
+        let apex = Point3::origin();
+        let pos = Point3::new(0.0, 0.0, 10.0);
+        let theta = Angle::from_rad(0.3);
+
+        let forward = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, 1.0));
+        let backward = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, -1.0));
+        assert_eq!(
+            bessel_transducer(pos, apex, forward, theta, lambda),
+            Phase(0x59)
+        );
+        assert_eq!(
+            bessel_transducer(pos, apex, backward, theta, lambda),
+            Phase(0xA7)
+        );
+    }
+
+    #[test]
+    fn off_axis_point_matches_known_phase() {
+        let lambda = 8.5 * mm;
+        let apex = Point3::origin();
+        let pos = Point3::new(30.0, 40.0, 10.0);
+        let dir = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, 1.0));
+        let theta = Angle::from_rad(0.3);
+
+        assert_eq!(
+            bessel_transducer(pos, apex, dir, theta, lambda),
+            Phase(0xBA)
+        );
+    }
+
+    #[test]
+    fn points_on_axis_have_zero_radius() {
+        let lambda = 8.5 * mm;
+        let apex = Point3::new(10.0, 20.0, 150.0);
+        let theta = Angle::from_rad(0.3);
+
+        for dir in non_z_directions() {
+            for along in [-40.0f32, -5.0, 0.0, 12.5, 80.0] {
+                let pos = apex + dir.into_inner() * along;
+                let expected =
+                    Phase::from(theta.rad().sin() * along / lambda.mm() * 2.0 * PI * rad);
+                assert_phase_close(bessel_transducer(pos, apex, dir, theta, lambda), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn phase_is_symmetric_around_direction() {
+        let lambda = 8.5 * mm;
+        let apex = Point3::new(10.0, 20.0, 150.0);
+        let theta = Angle::from_rad(0.3);
+
+        for dir in non_z_directions() {
+            let (u, v) = perpendicular_basis(dir);
+            for (radius, along) in [(15.0f32, -60.0f32), (42.0, 30.0), (97.0, -140.0)] {
+                let at = |azimuth: f32| {
+                    let pos = apex
+                        + u * (radius * azimuth.cos())
+                        + v * (radius * azimuth.sin())
+                        + dir.into_inner() * along;
+                    bessel_transducer(pos, apex, dir, theta, lambda)
+                };
+                let reference = at(0.0);
+                for step in 1..12u8 {
+                    assert_phase_close(at(f32::from(step) * PI / 6.0), reference);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rotating_whole_setup_keeps_phase() {
+        let dev: Device = Tixel::default().into();
+        let lambda = 8.5 * mm;
+        let local_apex = Point3::new(10.0, 20.0, 150.0);
+        let world_apex = Point3::new(-35.0, 60.0, 90.0);
+        let theta = Angle::from_rad(0.3);
+        let z_axis = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, 1.0));
+
+        for dir in non_z_directions() {
+            let (u, v) = perpendicular_basis(dir);
+            for &local in dev.positions() {
+                let r = local - local_apex;
+                let world = world_apex + u * r.x + v * r.y + dir.into_inner() * r.z;
+                assert_phase_close(
+                    bessel_transducer(world, world_apex, dir, theta, lambda),
+                    bessel_transducer(local, local_apex, z_axis, theta, lambda),
+                );
+            }
+        }
+    }
 
     #[test]
     fn bessel_along_z_matches_axicon_formula() {
@@ -76,22 +198,58 @@ mod tests {
     }
 
     #[test]
-    fn geometry_level_matches_transducer_level() {
-        let geo = Geometry::new(vec![Tixel::default()]);
+    fn downward_beam_below_its_apex_advances_the_phase() {
         let lambda = 8.5 * mm;
-        let apex = Point3::new(90.0, 70.0, 0.0);
-        let dir = UnitVector3::new_normalize(Vector3::new(0.2, 0.1, 1.0));
-        let theta = 20.0 * deg;
+        let apex = Point3::new(0.0, 0.0, 10.0);
+        let theta = 13.0 * deg;
+        let down = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, -1.0));
+        let expected = Phase::from(theta.rad().sin() * 10.0 / lambda.mm() * 2.0 * PI * rad);
+        assert_phase_close(
+            bessel_transducer(Point3::origin(), apex, down, theta, lambda),
+            expected,
+        );
+        assert_ne!(
+            bessel_transducer(Point3::origin(), apex, down, theta, lambda),
+            bessel_transducer(Point3::origin(), apex, Vector3::z_axis(), theta, lambda),
+        );
+    }
+
+    #[test]
+    fn bessel_zero_half_cone_angle_is_radial() {
+        let dev: Device = Tixel::default().into();
+        let lambda = 8.5 * mm;
+        let apex = Point3::new(0.0, 0.0, 200.0);
+        let dir = UnitVector3::new_normalize(Vector3::new(0.0, 0.0, 1.0));
+        let theta = Angle::ZERO;
+
+        let pos = dev.position(1);
+        let p = bessel_transducer(pos, apex, dir, theta, lambda);
+        let r = pos - apex;
+        let rho = (r.x * r.x + r.y * r.y).sqrt();
+        assert!(rho > 0.0);
+        let expected = Phase::from(-rho / lambda.mm() * 2.0 * PI * rad);
+        assert_eq!(p, expected);
+    }
+
+    #[test]
+    fn geometry_level_matches_transducer_level() {
+        let geo = Geometry::new(vec![
+            Tixel::default(),
+            Tixel::new(Point3::new(200.0, 0.0, 0.0), UnitQuaternion::identity()),
+        ]);
+        let lambda = 8.5 * mm;
+        let apex = Point3::new(30.0, 40.0, 120.0);
+        let dir = UnitVector3::new_normalize(Vector3::new(0.2, 0.3, 1.0));
+        let theta = Angle::from_rad(0.5);
 
         let mut phases = geo.phase_buffer();
         bessel(&geo, apex, dir, theta, lambda, &mut phases);
-        for (actual, dev) in phases.iter().zip(&geo) {
-            let expected: Vec<_> = dev
-                .positions()
-                .iter()
-                .map(|&pos| bessel_transducer(pos, apex, dir, theta, lambda))
-                .collect();
-            assert_eq!(*actual, expected);
+        assert_eq!(phases.len(), geo.num_devices());
+        for (slot, dev) in phases.iter().zip(&geo) {
+            assert_eq!(slot.len(), dev.num_transducers());
+            for (&phase, &pos) in slot.iter().zip(dev.positions()) {
+                assert_eq!(phase, bessel_transducer(pos, apex, dir, theta, lambda));
+            }
         }
     }
 }

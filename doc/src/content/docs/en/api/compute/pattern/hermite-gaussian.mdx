@@ -40,8 +40,8 @@ As with [laguerre_gaussian](/tixel-sdk/en/api/compute/pattern/laguerre-gaussian/
 
 | Field   | Type     | Description                                                              |
 | ------- | -------- | ------------------------------------------------------------------------ |
-| `m`     | `u32`    | Mode index along `x_dir`                                                 |
-| `n`     | `u32`    | Mode index along the orthogonal direction                                |
+| `m`     | `u32`    | Mode index along `x_dir` (at most `MAX_GAUSSIAN_ORDER` = 16; panics otherwise) |
+| `n`     | `u32`    | Mode index along the orthogonal direction (at most `MAX_GAUSSIAN_ORDER` = 16; panics otherwise) |
 | `waist` | `Length` | Beam waist radius <Math tex="w_0" /> (positive and finite; panics otherwise) |
 
 ## Example
