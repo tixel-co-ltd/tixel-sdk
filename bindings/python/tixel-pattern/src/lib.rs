@@ -276,6 +276,17 @@ fn check_waist(waist: Length) -> PyResult<()> {
     }
 }
 
+fn check_order(name: &str, order: u32) -> PyResult<()> {
+    if order <= tixel_rs_pattern::MAX_GAUSSIAN_ORDER {
+        Ok(())
+    } else {
+        Err(invalid_argument(format!(
+            "{name} must be at most {}, got {order}",
+            tixel_rs_pattern::MAX_GAUSSIAN_ORDER
+        )))
+    }
+}
+
 fn check_slots<T>(geometry: &tixel_rs_core::Geometry, dst: &[Vec<T>]) -> PyResult<()> {
     if dst.len() == geometry.num_devices() {
         Ok(())
@@ -295,6 +306,7 @@ pub struct LaguerreGaussianOption(tixel_rs_pattern::LaguerreGaussianOption);
 impl LaguerreGaussianOption {
     fn checked(&self) -> PyResult<tixel_rs_pattern::LaguerreGaussianOption> {
         check_waist(self.0.waist)?;
+        check_order("p", self.0.p)?;
         Ok(self.0)
     }
 }
@@ -334,6 +346,8 @@ pub struct HermiteGaussianOption(tixel_rs_pattern::HermiteGaussianOption);
 impl HermiteGaussianOption {
     fn checked(&self) -> PyResult<tixel_rs_pattern::HermiteGaussianOption> {
         check_waist(self.0.waist)?;
+        check_order("m", self.0.m)?;
+        check_order("n", self.0.n)?;
         Ok(self.0)
     }
 }

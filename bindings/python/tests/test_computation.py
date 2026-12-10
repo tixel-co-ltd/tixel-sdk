@@ -77,6 +77,10 @@ def test_pattern_focus_plane_bessel_write_phase() -> None:
     assert len(phases) == geo.num_devices()
     with pytest.raises(TypeError):
         pattern.focus(geo, center, wavelength, loose(intensities))
+    with pytest.raises(ValueError, match="zero"):
+        pattern.plane(geo, [0.0, 0.0, 0.0], wavelength, phases)
+    with pytest.raises(ValueError, match="zero"):
+        pattern.bessel_transducer(center, center, np.zeros(3), 0.3 * rad, wavelength)
 
 
 def test_pattern_masked_holo() -> None:
@@ -163,6 +167,13 @@ def test_pattern_laguerre_hermite_gaussian() -> None:
         pattern.hermite_gaussian_phase_transducer(target, target, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], nan_waist, wavelength)
     with pytest.raises(TypeError, match="Length"):
         pattern.LaguerreGaussianOption(p=0, l=1, waist=loose(10.0))
+    with pytest.raises(tixel.InvalidArgumentError, match="p must be at most 16"):
+        pattern.laguerre_gaussian_phase(
+            geo, target, [0.0, 0.0, 1.0], pattern.LaguerreGaussianOption(p=17, l=0, waist=10.0 * mm), wavelength, lg
+        )
+    with pytest.raises(tixel.InvalidArgumentError, match="n must be at most 16"):
+        huge_n = pattern.HermiteGaussianOption(m=0, n=2**32 - 1, waist=10.0 * mm)
+        pattern.hermite_gaussian_phase_transducer(target, target, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], huge_n, wavelength)
     with pytest.raises(TypeError, match="Length"):
         pattern.focus(geo, target, loose(8.5), focused)
 

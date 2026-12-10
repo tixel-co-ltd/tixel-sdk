@@ -4,7 +4,7 @@ use tixel_rs_core::geometry::{Geometry, Point3, UnitVector3};
 use tixel_rs_core::value::{Intensity, Phase};
 
 use crate::each::fill_each_transducer;
-use crate::gaussian::{GaussianBeam, azimuth_basis, laguerre, write_intensity};
+use crate::gaussian::{GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, laguerre, write_intensity};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LaguerreGaussianOption {
@@ -26,6 +26,10 @@ impl LaguerreGaussianMode {
         option: LaguerreGaussianOption,
         wavelength: Length,
     ) -> Self {
+        assert!(
+            option.p <= MAX_GAUSSIAN_ORDER,
+            "p must be at most {MAX_GAUSSIAN_ORDER}"
+        );
         Self {
             beam: GaussianBeam::new(target, axis, azimuth_basis(axis), option.waist, wavelength),
             p: option.p,
@@ -300,6 +304,30 @@ mod tests {
         };
         let pattern = single_device_intensity(Tixel::default(), target, Vector3::z_axis(), opt);
         assert_eq!(pattern.iter().max().copied(), Some(Intensity::MAX));
+    }
+
+    #[test]
+    fn the_highest_order_stays_finite_and_terminates() {
+        let target = Point3::new(0.0, 0.0, 150.0);
+        let mode = LaguerreGaussianMode::new(
+            target,
+            Vector3::z_axis(),
+            option(MAX_GAUSSIAN_ORDER, 3),
+            LAMBDA,
+        );
+        assert!(mode.log_amplitude(Point3::new(5.0, 0.0, 0.0)).is_finite());
+    }
+
+    #[test]
+    #[should_panic(expected = "p must be at most 16")]
+    fn an_order_above_the_limit_is_rejected() {
+        let _ = laguerre_gaussian_phase_transducer(
+            Point3::origin(),
+            Point3::new(0.0, 0.0, 150.0),
+            Vector3::z_axis(),
+            option(MAX_GAUSSIAN_ORDER + 1, 0),
+            LAMBDA,
+        );
     }
 
     #[test]

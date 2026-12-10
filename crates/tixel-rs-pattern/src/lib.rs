@@ -9,6 +9,7 @@ mod wavelength;
 
 pub use bessel::{bessel, bessel_transducer};
 pub use focus::{focus, focus_transducer};
+pub use gaussian::MAX_GAUSSIAN_ORDER;
 pub use hermite_gaussian::{
     HermiteGaussianOption, hermite_gaussian_intensity, hermite_gaussian_phase,
     hermite_gaussian_phase_transducer,

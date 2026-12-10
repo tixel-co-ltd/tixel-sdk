@@ -13,7 +13,7 @@ unsafe fn point(p: *const f32) -> Option<Point3<f32>> {
 
 unsafe fn unit_vector(p: *const f32) -> Option<UnitVector3<f32>> {
     let p = unsafe { slice_ref(p, 3) }?;
-    Some(UnitVector3::new_normalize(Vector3::new(p[0], p[1], p[2])))
+    UnitVector3::try_new(Vector3::new(p[0], p[1], p[2]), 1.0e-6)
 }
 
 #[unsafe(no_mangle)]
@@ -384,6 +384,7 @@ fn laguerre_gaussian_option(
     l: i32,
     waist_mm: f32,
 ) -> Option<tixel_rs_pattern::LaguerreGaussianOption> {
+    (p <= tixel_rs_pattern::MAX_GAUSSIAN_ORDER).then_some(())?;
     Some(tixel_rs_pattern::LaguerreGaussianOption {
         p,
         l,
@@ -396,6 +397,7 @@ fn hermite_gaussian_option(
     n: u32,
     waist_mm: f32,
 ) -> Option<tixel_rs_pattern::HermiteGaussianOption> {
+    (m.max(n) <= tixel_rs_pattern::MAX_GAUSSIAN_ORDER).then_some(())?;
     Some(tixel_rs_pattern::HermiteGaussianOption {
         m,
         n,
@@ -762,6 +764,80 @@ mod tests {
         assert_eq!(-1, unsafe {
             tixel_pattern_focus(&raw const geometry, target.as_ptr(), 8.5, &raw mut short)
         });
+    }
+
+    #[test]
+    fn a_zero_direction_is_rejected() {
+        let geometry = geometry();
+        let zero = [0.0_f32; 3];
+        let point = [0.0_f32, 0.0, 150.0];
+        let mut buffer = phases(&geometry, Phase(0x5A));
+        let mut out = 0u8;
+        assert_eq!(-1, unsafe {
+            tixel_pattern_plane(&raw const geometry, zero.as_ptr(), 8.5, &raw mut buffer)
+        });
+        assert_eq!(-1, unsafe {
+            tixel_pattern_bessel(
+                &raw const geometry,
+                point.as_ptr(),
+                zero.as_ptr(),
+                0.3,
+                8.5,
+                &raw mut buffer,
+            )
+        });
+        assert_eq!(-1, unsafe {
+            tixel_pattern_bessel_transducer(
+                point.as_ptr(),
+                point.as_ptr(),
+                zero.as_ptr(),
+                0.3,
+                8.5,
+                &raw mut out,
+            )
+        });
+        assert!(buffer.0.iter().flatten().all(|&p| p == Phase(0x5A)));
+    }
+
+    #[test]
+    fn gaussian_orders_above_the_limit_are_rejected() {
+        let target = [0.0_f32, 0.0, 150.0];
+        let axis = [0.0_f32, 0.0, 1.0];
+        let x_dir = [1.0_f32, 0.0, 0.0];
+        let max = tixel_rs_pattern::MAX_GAUSSIAN_ORDER;
+        let lg = |p| {
+            let mut out = 0u8;
+            unsafe {
+                tixel_pattern_laguerre_gaussian_phase_transducer(
+                    target.as_ptr(),
+                    target.as_ptr(),
+                    axis.as_ptr(),
+                    p,
+                    1,
+                    10.0,
+                    8.5,
+                    &raw mut out,
+                )
+            }
+        };
+        let hg = |m, n| {
+            let mut out = 0u8;
+            unsafe {
+                tixel_pattern_hermite_gaussian_phase_transducer(
+                    target.as_ptr(),
+                    target.as_ptr(),
+                    axis.as_ptr(),
+                    x_dir.as_ptr(),
+                    m,
+                    n,
+                    10.0,
+                    8.5,
+                    &raw mut out,
+                )
+            }
+        };
+        assert_eq!((0, -1, -1), (lg(max), lg(max + 1), lg(u32::MAX)));
+        assert_eq!((0, -1, -1), (hg(max, max), hg(max + 1, 0), hg(0, u32::MAX)));
     }
 
     #[test]

@@ -11,8 +11,8 @@ use tixel_binding_rt::{Client, Runtime, new_runtime};
 use tixel_ffi_abi::{
     CompletionCallback, CompletionCtx, IntensityBuffer, ModulationBuffer, PhaseBuffer, TIXEL_ERR,
     TIXEL_ERR_DEVICE, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_ERR_NETWORK, TIXEL_ERR_TIMEOUT, TIXEL_OK,
-    TixelFirmwareVersion, drop_handle, handle_mut, handle_ref, into_handle, slice_ref, take_handle,
-    to_ns, write_cstr, write_out,
+    TixelFirmwareVersion, drop_handle, first_error, handle_mut, handle_ref, into_handle, slice_ref,
+    take_handle, to_ns, to_sampling_config, write_cstr, write_out,
 };
 use tixel_rs::commands::{
     ActivateModulationBank, ActivatePatternBank, BoxedCommand, Clear, Command, ConfigFociPattern,
@@ -109,10 +109,6 @@ unsafe fn clone_buffer<T: Clone>(buffer: *const tixel_ffi_abi::Buffer<T>) -> Opt
     unsafe { handle_ref(buffer) }.map(|buffer| buffer.0.clone())
 }
 
-fn to_sampling_config(divide: u16) -> Option<SamplingConfig> {
-    NonZeroU16::new(divide).map(SamplingConfig::new)
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn tixel_foci_stm_option_default_sound_speed() -> f32 {
     FociStmOption::default().sound_speed.m_s()
@@ -125,15 +121,11 @@ pub unsafe extern "C" fn tixel_silencer_default_completion_time(
     out_strict_mode: *mut bool,
 ) -> i32 {
     let default = FixedCompletionTime::default();
-    let codes = [
+    first_error(&[
         unsafe { write_out(out_intensity_ns, to_ns(default.intensity)) },
         unsafe { write_out(out_phase_ns, to_ns(default.phase)) },
         unsafe { write_out(out_strict_mode, default.strict_mode) },
-    ];
-    codes
-        .into_iter()
-        .find(|&code| code != TIXEL_OK)
-        .unwrap_or(TIXEL_OK)
+    ])
 }
 
 pub enum OwnedCommand {

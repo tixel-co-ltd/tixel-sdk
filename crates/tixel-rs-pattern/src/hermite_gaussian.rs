@@ -6,7 +6,9 @@ use tixel_rs_core::geometry::{Geometry, Point3, UnitVector3};
 use tixel_rs_core::value::{Intensity, Phase};
 
 use crate::each::fill_each_transducer;
-use crate::gaussian::{AzimuthBasis, GaussianBeam, azimuth_basis, hermite, write_intensity};
+use crate::gaussian::{
+    AzimuthBasis, GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, hermite, write_intensity,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HermiteGaussianOption {
@@ -39,6 +41,10 @@ impl HermiteGaussianMode {
         option: HermiteGaussianOption,
         wavelength: Length,
     ) -> Self {
+        assert!(
+            option.m <= MAX_GAUSSIAN_ORDER && option.n <= MAX_GAUSSIAN_ORDER,
+            "m and n must be at most {MAX_GAUSSIAN_ORDER}"
+        );
         Self {
             beam: GaussianBeam::new(
                 target,
@@ -260,6 +266,36 @@ mod tests {
         let on_node = Point3::new(target.x, target.y + 20.0, 0.0);
         let log_amplitude = mode.log_amplitude(on_node);
         assert!(log_amplitude.is_infinite() && log_amplitude.is_sign_negative());
+    }
+
+    #[test]
+    fn the_highest_order_stays_finite_within_the_envelope() {
+        let target = Point3::new(0.0, 0.0, 150.0);
+        let mode = HermiteGaussianMode::new(
+            target,
+            Vector3::z_axis(),
+            Vector3::x_axis(),
+            option(MAX_GAUSSIAN_ORDER, MAX_GAUSSIAN_ORDER),
+            LAMBDA,
+        );
+        for (x, y) in [(0.0, 0.0), (3.0, 4.0), (160.0, 0.0), (115.0, 115.0)] {
+            let s = mode.beam.sample(Point3::new(x, y, 0.0));
+            let (polynomial, _) = mode.envelope(s.x, s.y, s.width_mm);
+            assert!(polynomial.is_finite());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "m and n must be at most 16")]
+    fn an_order_above_the_limit_is_rejected() {
+        let _ = hermite_gaussian_phase_transducer(
+            Point3::origin(),
+            Point3::new(0.0, 0.0, 150.0),
+            Vector3::z_axis(),
+            Vector3::x_axis(),
+            option(0, MAX_GAUSSIAN_ORDER + 1),
+            LAMBDA,
+        );
     }
 
     #[test]

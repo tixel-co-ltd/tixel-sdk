@@ -2,7 +2,7 @@ use std::ffi::{CString, c_char, c_void};
 use std::mem::ManuallyDrop;
 use std::ptr::NonNull;
 
-use tixel_rs_core::value::{Intensity, Phase};
+use tixel_rs_core::value::{Intensity, Phase, SamplingConfig};
 
 const fn parse_version_field(s: &str) -> u16 {
     let bytes = s.as_bytes();
@@ -150,17 +150,32 @@ pub unsafe fn into_handle_or_err<T, E: std::fmt::Display>(
     }
 }
 
-#[must_use]
-pub fn alloc_cstring(s: &str) -> *mut c_char {
-    let bytes: Vec<u8> = s.bytes().map(|b| if b == 0 { b' ' } else { b }).collect();
-
-    CString::new(bytes).unwrap_or_default().into_raw()
+pub unsafe fn finish<E: std::fmt::Display>(
+    result: Result<(), E>,
+    out_err: *mut c_char,
+    out_err_len: usize,
+) -> i32 {
+    match result {
+        Ok(()) => TIXEL_OK,
+        Err(e) => {
+            unsafe { write_cstr(out_err, out_err_len, &e.to_string()) };
+            TIXEL_ERR_INVALID_ARGUMENT
+        }
+    }
 }
 
-pub unsafe fn free_cstring(ptr: *mut c_char) {
-    if !ptr.is_null() {
-        drop(unsafe { CString::from_raw(ptr) });
-    }
+#[must_use]
+pub fn first_error(codes: &[i32]) -> i32 {
+    codes
+        .iter()
+        .copied()
+        .find(|&code| code != TIXEL_OK)
+        .unwrap_or(TIXEL_OK)
+}
+
+#[must_use]
+pub fn to_sampling_config(divide: u16) -> Option<SamplingConfig> {
+    std::num::NonZeroU16::new(divide).map(SamplingConfig::new)
 }
 
 pub type CompletionFn =

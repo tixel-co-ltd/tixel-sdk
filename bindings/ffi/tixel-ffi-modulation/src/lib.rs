@@ -1,28 +1,13 @@
 use std::ffi::c_char;
 
 use tixel_ffi_abi::{
-    ModulationBuffer, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, handle_mut, handle_ref,
-    into_handle, slice_mut, slice_ref, write_cstr, write_out,
+    ModulationBuffer, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, finish, first_error,
+    handle_mut, handle_ref, into_handle, slice_mut, slice_ref, to_sampling_config, write_cstr,
+    write_out,
 };
 use tixel_rs_core::Angle;
 use tixel_rs_core::units::Hz;
-use tixel_rs_core::value::SamplingConfig;
 use tixel_rs_modulation::{FourierOption, SineComponent, SineOption, SquareOption};
-
-fn to_sampling_config(divide: u16) -> Option<SamplingConfig> {
-    std::num::NonZeroU16::new(divide).map(SamplingConfig::new)
-}
-
-unsafe fn finish(
-    result: Result<(), tixel_rs_modulation::ModulationError>,
-    out_err: *mut c_char,
-    out_err_len: usize,
-) -> i32 {
-    match result {
-        Ok(()) => TIXEL_OK,
-        Err(e) => unsafe { invalid_argument(out_err, out_err_len, &e.to_string()) },
-    }
-}
 
 unsafe fn invalid_argument(out_err: *mut c_char, out_err_len: usize, message: &str) -> i32 {
     unsafe { write_cstr(out_err, out_err_len, message) };
@@ -187,14 +172,6 @@ impl From<TixelFourierOption> for FourierOption {
     }
 }
 
-fn first_error(codes: &[i32]) -> i32 {
-    codes
-        .iter()
-        .copied()
-        .find(|&code| code != TIXEL_OK)
-        .unwrap_or(TIXEL_OK)
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_modulation_sine_option_default(
     out_amplitude: *mut u8,
@@ -341,6 +318,7 @@ tixel_ffi_abi::export_abi_version!();
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tixel_rs_core::value::SamplingConfig;
 
     #[test]
     fn sine_requires_a_sampling_config_and_uses_it() {
