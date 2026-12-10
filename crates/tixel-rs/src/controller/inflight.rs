@@ -2,7 +2,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::time::Duration;
 
-use tixel_rs_core::protocol::{ErrorKind, TixelHeader};
+use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind, TixelHeader};
 
 use crate::error::Error;
 use crate::instruction::RxFrame;
@@ -91,12 +91,12 @@ impl<T: Transport> Rounds<T> {
             .count()
     }
 
-    pub(crate) fn has_room(&self, exclusive: bool, max_inflight: usize) -> bool {
+    pub(crate) fn has_room(&self, exclusive: bool) -> bool {
         let in_window = self.in_window();
         if exclusive {
             in_window == 0
         } else {
-            in_window < max_inflight.max(1)
+            in_window < ARRAY_PIPELINE_WINDOW
         }
     }
 

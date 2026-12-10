@@ -120,7 +120,6 @@ def test_amplitude_arithmetic_and_ordering() -> None:
 def test_constants_come_from_rust() -> None:
     assert params.ULTRASOUND_FREQ_HZ == 40000
     assert params.PORT > 0
-    assert params.DEFAULT_MAX_INFLIGHT > 0
 
 
 def test_tixel_defaults_to_the_origin_and_identity() -> None:
@@ -176,7 +175,7 @@ def test_none_is_not_a_default_for_rust_non_option_fields(build: Any) -> None:
 
 def test_option_defaults_and_equality() -> None:
     assert tixel.TransportOption() == tixel.TransportOption()
-    assert tixel.TransportOption() != tixel.TransportOption(max_inflight=1)
+    assert tixel.TransportOption() != tixel.TransportOption(send_buffer_bytes=1)
     assert FociStmOption() == FociStmOption(sound_speed=340 * m / s)
     assert FociStmOption() != FociStmOption(bank=PatternBank.B1)
     assert PatternStmOption() == PatternStmOption(encoding=tixel.value.PatternEncoding.Full)
@@ -257,8 +256,8 @@ def test_modulation_errors_are_invalid_arguments() -> None:
 def test_validations_the_rust_type_system_does_are_invalid_arguments() -> None:
     with pytest.raises(tixel.InvalidArgumentError, match="loop count"):
         LoopBehavior.Finite(0)
-    with pytest.raises(tixel.InvalidArgumentError, match="max_inflight"):
-        tixel.TransportOption(max_inflight=0)
+    with pytest.raises(tixel.InvalidArgumentError, match="send_buffer_bytes"):
+        tixel.TransportOption(send_buffer_bytes=0)
 
 
 def test_type_and_state_errors_stay_builtin() -> None:

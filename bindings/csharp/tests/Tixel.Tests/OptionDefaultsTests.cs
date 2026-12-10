@@ -11,7 +11,8 @@ namespace Tixel.Tests
         {
             var option = new TransportOption();
             Assert.Equal(Interface.Auto, option.Iface);
-            Assert.True(option.MaxInflight > 0);
+            Assert.Null(option.SendBufferBytes);
+            Assert.Equal(0ul, TransportOptionDefaults.Native.SendBufferBytes);
             Assert.True(option.InitArraysOnOpen);
         }
 
@@ -28,8 +29,8 @@ namespace Tixel.Tests
         [Fact]
         public void InitializerKeepsTheOtherDefaults()
         {
-            var option = new TransportOption { MaxInflight = 7 };
-            Assert.Equal(7, option.MaxInflight);
+            var option = new TransportOption { SendBufferBytes = 7 };
+            Assert.Equal(7, option.SendBufferBytes);
             Assert.True(option.InitArraysOnOpen);
 
             var gs = new GsOption { Repeat = 5 };

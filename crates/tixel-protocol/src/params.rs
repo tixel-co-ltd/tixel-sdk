@@ -6,6 +6,8 @@ pub const ALL_NODES: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
 
 pub const MAX_PAYLOAD_SIZE: usize = 1443;
 
+pub const ARRAY_PIPELINE_WINDOW: usize = 4;
+
 pub const LANES_PER_UNIT: usize = 4;
 
 pub const NUM_DEVICES_PER_LANE: usize = 5;

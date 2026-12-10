@@ -1,10 +1,9 @@
 use alloc::borrow::ToOwned;
 use alloc::string::String;
+use core::num::NonZeroUsize;
 use core::time::Duration;
 
 use tixel_rs_core::protocol::TIXEL_UDP_PORT;
-
-pub const DEFAULT_MAX_INFLIGHT: usize = 4;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -45,7 +44,7 @@ impl<T: Into<Interface>> From<Option<T>> for Interface {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransportOption {
     pub iface: Interface,
-    pub max_inflight: usize,
+    pub send_buffer_bytes: Option<NonZeroUsize>,
     pub init_arrays_on_open: bool,
     pub heartbeat_interval: Option<Duration>,
 }
@@ -54,7 +53,7 @@ impl Default for TransportOption {
     fn default() -> Self {
         Self {
             iface: Interface::Auto,
-            max_inflight: DEFAULT_MAX_INFLIGHT,
+            send_buffer_bytes: None,
             init_arrays_on_open: true,
             heartbeat_interval: None,
         }

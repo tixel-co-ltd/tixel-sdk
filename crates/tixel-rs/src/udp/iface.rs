@@ -7,7 +7,10 @@ use zerocopy::FromBytes;
 
 use crate::transport::Transport;
 
-use super::{Channel, Interface, RECV_BUFFER_BYTES, TokioUdpTransport, UdpError, build_frame};
+use super::{
+    Channel, Interface, RECV_BUFFER_BYTES, TokioUdpTransport, TransportOption, UdpError,
+    build_frame,
+};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 const PROBE_MSG_ID: u16 = 0xFFFF;
@@ -46,10 +49,13 @@ fn interface_exists(name: &str) -> bool {
         .unwrap_or(false)
 }
 
-pub(crate) async fn resolve(iface: &Interface) -> Result<TokioUdpTransport, UdpError> {
-    match iface {
-        Interface::Auto => autodetect().await,
-        Interface::Loopback(port) => Ok(TokioUdpTransport::open_loopback(*port)?),
+pub(crate) async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpError> {
+    let send_buffer_bytes = option.send_buffer_bytes;
+    match &option.iface {
+        Interface::Auto => autodetect(send_buffer_bytes).await,
+        Interface::Loopback(port) => {
+            Ok(TokioUdpTransport::open_loopback(*port, send_buffer_bytes)?)
+        }
         Interface::Name(name) => {
             let iface = link_local_interfaces()?
                 .into_iter()
@@ -58,15 +64,17 @@ pub(crate) async fn resolve(iface: &Interface) -> Result<TokioUdpTransport, UdpE
                     true => UdpError::NoLinkLocalAddress(name.clone()),
                     false => UdpError::InterfaceNotFound(name.clone()),
                 })?;
-            Ok(TokioUdpTransport::open(iface.scope_id)?)
+            Ok(TokioUdpTransport::open(iface.scope_id, send_buffer_bytes)?)
         }
     }
 }
 
-async fn autodetect() -> Result<TokioUdpTransport, UdpError> {
+async fn autodetect(
+    send_buffer_bytes: Option<core::num::NonZeroUsize>,
+) -> Result<TokioUdpTransport, UdpError> {
     let mut responded = Vec::new();
     for iface in link_local_interfaces()? {
-        let Ok(transport) = TokioUdpTransport::open(iface.scope_id) else {
+        let Ok(transport) = TokioUdpTransport::open(iface.scope_id, send_buffer_bytes) else {
             continue;
         };
         let channel = Channel::new(transport);

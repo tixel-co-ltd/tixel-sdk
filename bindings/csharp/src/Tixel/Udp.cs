@@ -6,7 +6,7 @@ namespace Tixel
     [StructLayout(LayoutKind.Sequential)]
     internal struct TransportOptionNative
     {
-        public ulong MaxInflight;
+        public ulong SendBufferBytes;
         public byte InitArraysOnOpen;
     }
 
@@ -24,15 +24,19 @@ namespace Tixel
     {
         public Interface Iface { get; init; }
 
-        private readonly int? _maxInflight;
-        public int MaxInflight { get => _maxInflight ?? (int)TransportOptionDefaults.Native.MaxInflight; init => _maxInflight = value; }
+        public int? SendBufferBytes { get; init; }
 
         private readonly bool? _initArraysOnOpen;
         public bool InitArraysOnOpen { get => _initArraysOnOpen ?? TransportOptionDefaults.Native.InitArraysOnOpen != 0; init => _initArraysOnOpen = value; }
 
         internal TransportOptionNative ToNative() => new TransportOptionNative
         {
-            MaxInflight = MaxInflight >= 0 ? (ulong)MaxInflight : throw OptionNative.OutOfRange("maxInflight"),
+            SendBufferBytes = SendBufferBytes switch
+            {
+                null => 0,
+                > 0 and var bytes => (ulong)bytes,
+                _ => throw OptionNative.OutOfRange("sendBufferBytes"),
+            },
             InitArraysOnOpen = OptionNative.Flag(InitArraysOnOpen),
         };
     }

@@ -45,7 +45,6 @@ _SingleCommand: TypeAlias = (
 )
 _Command: TypeAlias = _SingleCommand | Each | list[_Command]
 
-DEFAULT_MAX_INFLIGHT: int
 ULTRASOUND_PERIOD: Duration
 ULTRASOUND_FREQ_HZ: int
 MOD_BUFFER_SAMPLES: int
@@ -139,13 +138,13 @@ class TransportOption:
     def __new__(
         cls,
         iface: Interface | str = ...,
-        max_inflight: int = ...,
+        send_buffer_bytes: int | None = ...,
         init_arrays_on_open: bool = ...,
     ) -> TransportOption: ...
     @property
     def iface(self) -> Interface: ...
     @property
-    def max_inflight(self) -> int: ...
+    def send_buffer_bytes(self) -> int | None: ...
     @property
     def init_arrays_on_open(self) -> bool: ...
     def __eq__(self, other: object) -> bool: ...

@@ -45,18 +45,18 @@ def option(emu: tixel_emulator.UdpEmulator) -> tixel.TransportOption:
 def test_defaults_follow_the_spec() -> None:
     option = tixel.TransportOption()
     assert option.iface == tixel.Interface.Auto
-    assert option.max_inflight == tixel.params.DEFAULT_MAX_INFLIGHT
+    assert option.send_buffer_bytes is None
     assert option.init_arrays_on_open is True
-    with pytest.raises(tixel.InvalidArgumentError, match="max_inflight"):
-        tixel.TransportOption(max_inflight=0)
+    with pytest.raises(tixel.InvalidArgumentError, match="send_buffer_bytes"):
+        tixel.TransportOption(send_buffer_bytes=0)
 
 
 def test_fields_round_trip() -> None:
     assert tixel.TransportOption(iface="eth1").iface == tixel.Interface.Name("eth1")
     assert tixel.TransportOption(iface="loopback:5000").iface == tixel.Interface.Loopback(5000)
-    assert tixel.TransportOption(max_inflight=3).max_inflight == 3
+    assert tixel.TransportOption(send_buffer_bytes=8192).send_buffer_bytes == 8192
     assert tixel.TransportOption(init_arrays_on_open=False).init_arrays_on_open is False
-    for removed in ("send_buffer_bytes", "sync_on_open", "heartbeat_interval", "realign_attempts"):
+    for removed in ("max_inflight", "sync_on_open", "heartbeat_interval", "realign_attempts"):
         with pytest.raises(TypeError):
             loose(tixel.TransportOption)(**{removed: 1})
 
