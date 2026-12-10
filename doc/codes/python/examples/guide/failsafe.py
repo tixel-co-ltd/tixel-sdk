@@ -23,9 +23,9 @@ async def main() -> None:
         while True:
             await asyncio.sleep(0.1)
             try:
-                await client.read_firmware_version()
-            except TixelError as e:
-                print(f"keepalive failed: {e}")
+                await asyncio.wait_for(client.read_firmware_version(), timeout=0.1)
+            except (TixelError, TimeoutError) as e:
+                print(f"keepalive failed: {e!r}")
 
     keepalive = asyncio.create_task(keepalive_loop())
     # ANCHOR_END: keepalive
