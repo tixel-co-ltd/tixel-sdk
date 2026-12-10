@@ -52,6 +52,7 @@ jobs:
     name: release-crates
     needs: verify
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       id-token: write
       contents: read
