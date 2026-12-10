@@ -40,7 +40,7 @@ Writing both into the same buffer gives an LG beam with matching phase and inten
 
 | Field   | Type     | Description                                                              |
 | ------- | -------- | ------------------------------------------------------------------------ |
-| `p`     | `u32`    | Radial mode index                                                        |
+| `p`     | `u32`    | Radial mode index (at most `MAX_GAUSSIAN_ORDER` = 16; panics otherwise)  |
 | `l`     | `i32`    | Azimuthal mode index                                                     |
 | `waist` | `Length` | Beam waist radius <Math tex="w_0" /> (positive and finite; panics otherwise) |
 

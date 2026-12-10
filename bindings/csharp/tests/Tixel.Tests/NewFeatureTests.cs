@@ -99,6 +99,21 @@ namespace Tixel.Tests
         }
 
         [Fact]
+        public void ZeroDirectionsAndExcessiveOrdersAreRejected()
+        {
+            using var geometry = Fixture.SingleDevice();
+            var wavelength = Pattern.Wavelength(340 * m / s);
+            var target = geometry.Center + new Vector3(0f, 0f, 150f);
+            using var phases = geometry.PhaseBuffer();
+
+            Assert.Throws<TixelException>(() => Pattern.Plane(geometry, Vector3.Zero, wavelength, phases));
+            Assert.Throws<TixelException>(() => Pattern.BesselTransducer(target, target, Vector3.Zero, 0.3f * rad, wavelength));
+            Assert.Throws<TixelException>(() => Pattern.LaguerreGaussianPhase(geometry, target, Vector3.UnitZ, new LaguerreGaussianOption(17, 0, 10f * mm), wavelength, phases));
+            Assert.Throws<TixelException>(() => Pattern.HermiteGaussianPhaseTransducer(target, target, Vector3.UnitZ, Vector3.UnitX, new HermiteGaussianOption(0, uint.MaxValue, 10f * mm), wavelength));
+            Pattern.LaguerreGaussianPhase(geometry, target, Vector3.UnitZ, new LaguerreGaussianOption(16, 0, 10f * mm), wavelength, phases);
+        }
+
+        [Fact]
         public void BuffersStartAtZeroPhaseAndFullIntensity()
         {
             using var geometry = Fixture.SingleDevice();

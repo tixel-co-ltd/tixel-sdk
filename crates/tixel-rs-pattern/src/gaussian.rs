@@ -7,6 +7,8 @@ use tixel_rs_core::value::Intensity;
 use crate::each::assert_one_slot_per_device;
 use crate::focus::focus_phase;
 
+pub const MAX_GAUSSIAN_ORDER: u32 = 16;
+
 pub(crate) struct AzimuthBasis {
     pub(crate) u: Vector3<f32>,
     pub(crate) v: Vector3<f32>,
