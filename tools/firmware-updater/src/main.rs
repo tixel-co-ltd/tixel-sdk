@@ -1,3 +1,5 @@
+mod release;
+
 use std::future::Future;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -81,7 +83,28 @@ where
 #[command(name = "tixel-firmware-updater", about = "Tixel firmware updater")]
 struct Cli {
     /// Path to the firmware bundle file (.txlfw)
-    bundle: PathBuf,
+    #[arg(required_unless_present_any = ["version", "list"], conflicts_with = "version")]
+    bundle: Option<PathBuf>,
+
+    #[arg(
+        long,
+        help = "Download this firmware release (e.g. 0.1.0) from GitHub instead of a local bundle"
+    )]
+    version: Option<String>,
+
+    #[arg(
+        long,
+        requires = "version",
+        help = "Download the release again even if it is cached"
+    )]
+    force_download: bool,
+
+    #[arg(
+        long,
+        exclusive = true,
+        help = "Print the firmware versions released on GitHub, newest first"
+    )]
+    list: bool,
 
     /// Network interface name (e.g. enp7s0). Autodetected when omitted.
     #[arg(long)]
@@ -108,6 +131,12 @@ struct Cli {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Cli::parse();
+    if args.list {
+        for version in release::list()? {
+            println!("{version}");
+        }
+        return Ok(());
+    }
     if let Some(unit) = args.unit
         && unit >= args.units
     {
@@ -116,11 +145,16 @@ async fn main() -> Result<()> {
             args.units
         );
     }
-    let bundle =
-        FirmwareBundle::read(std::fs::File::open(&args.bundle).with_context(|| {
-            format!("failed to open firmware bundle: {}", args.bundle.display())
-        })?)
-        .with_context(|| format!("failed to parse firmware bundle: {}", args.bundle.display()))?;
+    let path = match (args.bundle, args.version) {
+        (Some(path), _) => path,
+        (None, Some(version)) => release::fetch(&version, args.force_download)?,
+        (None, None) => bail!("a bundle path or --version is required"),
+    };
+    let bundle = FirmwareBundle::read(
+        std::fs::File::open(&path)
+            .with_context(|| format!("failed to open firmware bundle: {}", path.display()))?,
+    )
+    .with_context(|| format!("failed to parse firmware bundle: {}", path.display()))?;
 
     println!("Loaded bundle: built_at=\"{}\"", bundle.built_at);
 
