@@ -17,16 +17,17 @@ Complete the [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/) 
 
 The firmware is updated with the **Firmware** tab of the GUI console tixel-console.
 To install tixel-console, open the newest `console-v*` entry on the [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) and run the install command shown there.
-Download the firmware bundle (`.txlfw`) from the `firmware-v*` entry on the same [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) whose version matches the SDK you use.
+tixel-console downloads the firmware from the `firmware-v*` entries on the same [releases page](https://github.com/tixel-co-ltd/tixel-sdk/releases) automatically.
+The download requires an internet connection.
 
 ## Steps
 
 1. Connect the Units to the PC with Ethernet cables and power them on
 1. Start tixel-console and open the **Firmware** tab
-1. Set **Bundle** to the `.txlfw` file
+1. Select the version that matches the SDK you use in **Version**
 1. Enter the number of connected Units in **Units**
 1. If needed, enter the name of the NIC the Units are attached to in **Interface** (detected automatically when left empty)
-1. Press **Update**. The current version of each Unit and the version in the bundle are shown; check them and press **Update**
+1. Press **Update**. The firmware is downloaded, and the current version of each Unit and the version to be written are shown; check them and press **Update**
 1. Progress is shown in the log at the bottom of the panel
 1. When it finishes, power-cycle all Units at the same time
 

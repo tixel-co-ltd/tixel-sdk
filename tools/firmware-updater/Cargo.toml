@@ -18,7 +18,9 @@ anyhow = { workspace = true }
 bytes = { workspace = true, features = ["std"] }
 clap = { workspace = true }
 crc = { workspace = true }
+serde_json = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }
+ureq = { workspace = true }
 
 [dev-dependencies]
 tixel-rs-firmware-emulator = { workspace = true }
