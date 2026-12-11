@@ -15,7 +15,9 @@ impl Chain {
     #[must_use]
     pub fn new(units: usize) -> Self {
         Self {
-            units: (0..units).map(|i| Unit::new(i + 1 < units)).collect(),
+            units: (0..units)
+                .map(|i| Unit::new(i as u32, i + 1 < units))
+                .collect(),
             elapsed_waves: 0,
         }
     }

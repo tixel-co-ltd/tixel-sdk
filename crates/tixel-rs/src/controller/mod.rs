@@ -14,6 +14,7 @@ use core::task::Poll;
 use core::time::Duration;
 
 use bytes::{BufMut, Bytes, BytesMut};
+use tixel_protocol::DeviceInfoResponse;
 use tixel_rs_core::geometry::Geometry;
 use tixel_rs_core::protocol::{
     ARRAY_PIPELINE_WINDOW, ErrorKind, FirmwareVersion, MAX_PAYLOAD_SIZE, Tag, TixelHeader,
@@ -22,6 +23,7 @@ use zerocopy::FromBytes;
 
 use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution, ReleaseFailsafe};
 use crate::datagram::{Datagram, Frame, Frames};
+use crate::device_info::{DeviceInfo, SerialNumber};
 use crate::error::{Error, PayloadError, convert_hal};
 use crate::instruction::{
     self, FirmwareConfig, Instruction, LaneHeartbeat, Response as InstructionResponse, RxFrame,
@@ -67,6 +69,43 @@ fn merge_firmware_versions(
             } else {
                 Err(Error::FirmwareVersionMismatch { device })
             }
+        })
+        .collect()
+}
+
+fn merge_device_info(
+    gateway: Vec<DeviceInfoResponse>,
+    arrays: &[Vec<instruction::LaneDeviceInfo>],
+) -> Result<Vec<DeviceInfo>, Error> {
+    gateway
+        .into_iter()
+        .zip(arrays)
+        .enumerate()
+        .map(|(device, (gateway, lanes))| {
+            if let Some(kind) = lanes
+                .iter()
+                .map(|lane| lane.status())
+                .find(|status| status.is_uart_error())
+            {
+                return Err(Error::device(device, kind));
+            }
+            let blocks =
+                lanes
+                    .iter()
+                    .flat_map(|lane| &lane.blocks)
+                    .map(|block| match block.status() {
+                        Some(ErrorKind::NoError) => block.body.bootloader_version(),
+                        _ => FirmwareVersion::UNKNOWN,
+                    });
+            let bootloader_version = core::iter::once(gateway.bootloader_version)
+                .chain(blocks)
+                .map(|v| (v != FirmwareVersion::UNKNOWN).then_some(v))
+                .collect::<Option<Vec<_>>>()
+                .and_then(|versions| versions.into_iter().min());
+            Ok(DeviceInfo {
+                serial_number: SerialNumber(gateway.uid),
+                bootloader_version,
+            })
         })
         .collect()
 }
@@ -288,6 +327,20 @@ impl<T: Transport> Controller<T> {
             .request(instruction::ArrayReadFirmwareVersion, NO_DEADLINE)
             .await?;
         merge_firmware_versions(gateway, &arrays)
+    }
+
+    pub async fn read_device_info(&self) -> Result<Vec<DeviceInfo>, Error> {
+        let mut gateway = Vec::with_capacity(self.units.len());
+        for unit in 0..self.units.len() {
+            gateway.push(
+                self.request_to(unit, instruction::ReadDeviceInfo, NO_DEADLINE)
+                    .await?,
+            );
+        }
+        let arrays = self
+            .request(instruction::ArrayReadDeviceInfo, NO_DEADLINE)
+            .await?;
+        merge_device_info(gateway, &arrays)
     }
 
     pub async fn heartbeat(&self) -> Result<Vec<Result<(), Error>>, Error> {
@@ -701,10 +754,82 @@ mod tests {
 
     use crate::instruction::{ArrayHeartbeat, ArrayInit, Echo};
     use crate::test_support::open_chain;
+    use tixel_protocol::{LANES_PER_UNIT, NUM_BLOCKS_PER_LANE};
+    use zerocopy::FromZeros;
 
     use super::*;
 
     const TIMEOUT: Duration = Duration::from_millis(100);
+
+    fn lanes(
+        version: impl Fn(usize) -> (ErrorKind, FirmwareVersion),
+    ) -> Vec<instruction::LaneDeviceInfo> {
+        (0..LANES_PER_UNIT)
+            .map(|lane| {
+                let mut slot = instruction::LaneDeviceInfo::new_zeroed();
+                slot.set_status(ErrorKind::NoError);
+                for (dev, block) in slot.blocks.iter_mut().enumerate() {
+                    let (status, v) = version(lane * NUM_BLOCKS_PER_LANE + dev);
+                    block.set_status(status);
+                    block.body = tixel_protocol::ArrayDeviceInfo::new(v, [dev as u8; 8]);
+                }
+                slot
+            })
+            .collect()
+    }
+
+    fn gateway(v: FirmwareVersion) -> DeviceInfoResponse {
+        DeviceInfoResponse {
+            bootloader_version: v,
+            uid: [0xAB; 12],
+        }
+    }
+
+    #[test]
+    fn a_device_reports_its_oldest_bootloader_and_the_gateway_uid_as_serial() {
+        let old = FirmwareVersion::new(0, 1, 0);
+        let new = FirmwareVersion::new(0, 2, 0);
+        let merged = merge_device_info(
+            vec![gateway(new)],
+            &[lanes(|i| {
+                (ErrorKind::NoError, if i == 13 { old } else { new })
+            })],
+        )
+        .unwrap();
+        assert_eq!(merged[0].bootloader_version, Some(old));
+        assert_eq!(merged[0].serial_number, SerialNumber([0xAB; 12]));
+        assert_eq!(
+            merged[0].serial_number.to_string(),
+            "abababababababababababab"
+        );
+    }
+
+    #[test]
+    fn a_device_with_any_unversioned_bootloader_reports_none() {
+        let v = FirmwareVersion::new(0, 1, 0);
+        for (gw, array) in [
+            (FirmwareVersion::UNKNOWN, (ErrorKind::NoError, v)),
+            (v, (ErrorKind::NoError, FirmwareVersion::UNKNOWN)),
+            (v, (ErrorKind::UnknownCommand, v)),
+        ] {
+            let merged = merge_device_info(vec![gateway(gw)], &[lanes(|_| array)]).unwrap();
+            assert_eq!(merged[0].bootloader_version, None);
+        }
+    }
+
+    #[test]
+    fn a_lane_transport_error_fails_the_device() {
+        let v = FirmwareVersion::new(0, 1, 0);
+        let mut array = lanes(|_| (ErrorKind::NoError, v));
+        array[2].set_status(ErrorKind::UartTimeout);
+        assert!(matches!(
+            merge_device_info(
+                vec![gateway(v), gateway(v)],
+                &[lanes(|_| (ErrorKind::NoError, v)), array]
+            ),
+            Err(Error::DeviceError { device: 1, .. })
+        ));
+    }
 
     #[test]
     fn a_device_reports_one_version_only_when_all_its_firmware_agrees() {

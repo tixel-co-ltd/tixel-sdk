@@ -12,6 +12,7 @@ pub enum Tag {
     ResetId = 0x06,
     ReadSyncStatus = 0x09,
     EnableSyncAt = 0x0A,
+    ReadDeviceInfo = 0x0B,
     GatewayWriteFirmwareBuf = 0x10,
     GatewayCheckFirmwareBuf = 0x11,
     GatewayFlashFirmware = 0x12,
@@ -61,6 +62,7 @@ pub enum Tag {
     ArrayRestorePhaseCorrection = 0x9F,
     ArrayChangeModulationBank = 0xA0,
     ArrayWritePatternFused = 0xA1,
+    ArrayReadDeviceInfo = 0xA2,
 
     Echo = 0xF0,
 
@@ -110,6 +112,8 @@ mod tests {
         assert!(Tag::ArrayRestorePhaseCorrection.is_array_forward());
         assert!(Tag::ArrayChangeModulationBank.is_array_forward());
         assert!(Tag::ArrayWritePatternFused.is_array_forward());
+        assert!(Tag::ArrayReadDeviceInfo.is_array_forward());
+        assert!(!Tag::ReadDeviceInfo.is_array_forward());
         assert!(!Tag::Echo.is_array_forward());
         assert!(!Tag::ReadFirmwareVersion.is_array_forward());
         assert!(!Tag::InternalDiag.is_array_forward());
@@ -147,6 +151,7 @@ mod tests {
             (Tag::ResetId, 0x06),
             (Tag::ReadSyncStatus, 0x09),
             (Tag::EnableSyncAt, 0x0A),
+            (Tag::ReadDeviceInfo, 0x0B),
             (Tag::GatewayWriteFirmwareBuf, 0x10),
             (Tag::GatewayCheckFirmwareBuf, 0x11),
             (Tag::GatewayFlashFirmware, 0x12),
@@ -194,6 +199,7 @@ mod tests {
             (Tag::ArrayRestorePhaseCorrection, 0x9F),
             (Tag::ArrayChangeModulationBank, 0xA0),
             (Tag::ArrayWritePatternFused, 0xA1),
+            (Tag::ArrayReadDeviceInfo, 0xA2),
             (Tag::Echo, 0xF0),
             (Tag::Unknown, 0xFF),
         ] {

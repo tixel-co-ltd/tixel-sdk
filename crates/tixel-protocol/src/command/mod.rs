@@ -1,5 +1,6 @@
 mod buf;
 mod clear;
+mod device_info;
 mod echo;
 mod fault;
 mod firmware;
@@ -20,6 +21,7 @@ pub use buf::{ARRAY_WRITE_BUF_MAX_CHUNK, GATEWAY_WRITE_BUF_MAX_CHUNK, WriteBufRe
 pub use clear::{
     CLEAR_DIAG_ALL, CLEAR_DIAG_FAULT, CLEAR_DIAG_RELAY, CLEAR_DIAG_SYNC, ClearDiagRequest,
 };
+pub use device_info::{ARRAY_UID_LEN, ArrayDeviceInfo, DeviceInfoResponse, GATEWAY_UID_LEN};
 pub use echo::{ARRAY_ECHO_DATA_MAX, ARRAY_ECHO_HEADER_LEN, ARRAY_ECHO_SLOT_MAX, ARRAY_ECHO_SLOTS};
 pub use fault::{
     BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_FLASH, BOOT_ERROR_INVALID_IMAGE, FAULT_FILE_BUF_LEN,
@@ -101,6 +103,8 @@ mod layout {
         assert_eq!(size_of::<FlashFirmwareRequest>(), 4);
         assert_eq!(size_of::<ReadFirmwareVersionResponse>(), 4);
         assert_eq!(size_of::<UnitInfoResponse>(), 6);
+        assert_eq!(size_of::<DeviceInfoResponse>(), 16);
+        assert_eq!(size_of::<ArrayDeviceInfo>(), 12);
         assert_eq!(size_of::<BumpMacSaltRequest>(), 1);
         assert_eq!(size_of::<DownstreamFlagsResponse>(), 1);
         assert_eq!(size_of::<ReadLastFaultResponse>(), 64);

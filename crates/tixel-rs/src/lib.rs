@@ -9,6 +9,7 @@ mod client;
 pub mod commands;
 mod controller;
 mod datagram;
+mod device_info;
 pub mod error;
 #[doc(hidden)]
 pub mod instruction;
@@ -28,6 +29,7 @@ pub use client::Client;
 pub use controller::UnitEntry;
 pub use controller::{Controller, DeviceStats, InflightFrames, InitError, Response};
 pub use datagram::{Datagram, Frame, FrameIter, Frames};
+pub use device_info::{DeviceInfo, SerialNumber};
 pub use error::{Error, ErrorKind, PayloadError, SilencerAxis};
 pub use instruction::FirmwareConfig;
 pub use tixel_rs_core::{

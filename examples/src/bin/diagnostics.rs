@@ -25,6 +25,19 @@ async fn main() -> Result<()> {
         println!("device {device}: firmware version = {fw}");
     }
 
+    for (device, info) in client.read_device_info().await?.iter().enumerate() {
+        match info.bootloader_version {
+            Some(v) => println!(
+                "device {device}: serial number = {}, bootloader version = {v}",
+                info.serial_number
+            ),
+            None => println!(
+                "device {device}: serial number = {}, bootloader version = unknown",
+                info.serial_number
+            ),
+        }
+    }
+
     for (device, health) in client.heartbeat().await?.iter().enumerate() {
         match health {
             Ok(()) => println!("device {device}: ok"),
