@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Rewrite the PowerShell install command and append the macOS note
+      - name: Retitle the release, rewrite the PowerShell install command and append the macOS note
         run: |
           body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)
           fixed=$(printf '%s' "$body" | sed -E 's/powershell -ExecutionPolicy Bypass -c "(.*)"$/\1/')
@@ -33,4 +33,4 @@ jobs:
           {
             printf '%s\n\n' "$fixed"
             cat .github/console-macos-note.md
-          } | gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file -
+          } | gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "tixel-console ${TAG#console-v}" --notes-file -
