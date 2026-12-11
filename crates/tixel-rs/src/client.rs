@@ -74,6 +74,10 @@ impl Client {
     pub async fn read_firmware_version(&mut self) -> Result<Vec<FirmwareVersion>, Error> {
         self.controller.read_firmware_version().await
     }
+
+    pub async fn read_device_info(&mut self) -> Result<Vec<crate::DeviceInfo>, Error> {
+        self.controller.read_device_info().await
+    }
 }
 
 async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {

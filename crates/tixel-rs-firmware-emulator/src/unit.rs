@@ -1,13 +1,14 @@
 use tixel_protocol::{
-    ARRAY_ECHO_SLOT_MAX, AssignIdRequest, BumpMacSaltRequest, CheckFirmwareBufRequest,
-    ClearDiagRequest, ConfigFociTransducersRequest, DownstreamFlagsResponse,
-    ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
-    ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion, FlashFirmwareRequest, FocusWord,
-    GatewayConfigPayload, LANES_PER_UNIT, MAX_FOCI, NUM_BLOCKS_PER_LANE, PATTERN_DATA_SIZE,
-    PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, ReadLastFaultResponse,
-    ReadPhaseCorrectionResponse, ReadRelayDiagResponse, ReadSyncDiagResponse, SyncState,
-    SyncStatus, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest, WriteFirmwareBufRequest,
-    WritePatternComponentRequest, WritePatternFociRequest, WritePatternFusedRequest,
+    ARRAY_ECHO_SLOT_MAX, ARRAY_UID_LEN, ArrayDeviceInfo, AssignIdRequest, BumpMacSaltRequest,
+    CheckFirmwareBufRequest, ClearDiagRequest, ConfigFociTransducersRequest, DeviceInfoResponse,
+    DownstreamFlagsResponse, ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC,
+    EnableSyncAtWire, EnableSyncRequest, ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion,
+    FlashFirmwareRequest, FocusWord, GATEWAY_UID_LEN, GatewayConfigPayload, LANES_PER_UNIT,
+    MAX_FOCI, NUM_BLOCKS_PER_LANE, PATTERN_DATA_SIZE, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES,
+    PWE_TABLE_SIZE, ReadLastFaultResponse, ReadPhaseCorrectionResponse, ReadRelayDiagResponse,
+    ReadSyncDiagResponse, SyncState, SyncStatus, Tag, TixelHeader, UnitInfoResponse,
+    WriteBufRequest, WriteFirmwareBufRequest, WritePatternComponentRequest,
+    WritePatternFociRequest, WritePatternFusedRequest,
 };
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
@@ -32,6 +33,8 @@ pub const EMULATOR_FIRMWARE_VERSION: FirmwareVersion = FirmwareVersion::new(
     parse_version(env!("CARGO_PKG_VERSION_PATCH")),
 );
 
+pub const EMULATOR_BOOTLOADER_VERSION: FirmwareVersion = FirmwareVersion::new(0, 1, 0);
+
 const WAVE_NS: u64 = 25_000;
 const UART_PAYLOAD_SIZE: usize = 144;
 const NS_PER_SEC: u64 = 1_000_000_000;
@@ -43,6 +46,7 @@ pub(crate) struct Delivery {
 }
 
 pub struct Unit {
+    index: u32,
     unit_id: Option<u8>,
     blocked: bool,
     downstream_link: bool,
@@ -90,8 +94,9 @@ fn is_internal_diag(raw: u8) -> bool {
 }
 
 impl Unit {
-    pub(crate) fn new(downstream_link: bool) -> Self {
+    pub(crate) fn new(index: u32, downstream_link: bool) -> Self {
         Self {
+            index,
             unit_id: None,
             blocked: true,
             downstream_link,
@@ -210,6 +215,17 @@ impl Unit {
             Tag::EnableSyncAt => self.enable_sync_at(payload, delivery),
             Tag::ReadSyncStatus => ok(self.sync_status(delivery).as_bytes().to_vec()),
             Tag::ReadFirmwareVersion => ok(EMULATOR_FIRMWARE_VERSION.as_bytes().to_vec()),
+            Tag::ReadDeviceInfo => {
+                let mut uid = [0; GATEWAY_UID_LEN];
+                uid[..5].copy_from_slice(b"TXEMU");
+                uid[8..].copy_from_slice(&self.index.to_le_bytes());
+                ok(DeviceInfoResponse {
+                    bootloader_version: EMULATOR_BOOTLOADER_VERSION,
+                    uid,
+                }
+                .as_bytes()
+                .to_vec())
+            }
             Tag::Echo => ok(payload.to_vec()),
             Tag::GatewayWriteFirmwareBuf => match WriteBufRequest::read_from_prefix(payload) {
                 Ok((req, data)) if usize::from(req.len.get()) <= data.len() => ok(Vec::new()),
@@ -397,6 +413,23 @@ impl Unit {
                 }
                 out
             }
+            Tag::ArrayReadDeviceInfo => {
+                let mut out = Vec::new();
+                for (lane, lane_status) in status.chunks(NUM_BLOCKS_PER_LANE).enumerate() {
+                    out.push(u8::from(ErrorKind::NoError));
+                    for (d, kind) in lane_status.iter().enumerate() {
+                        let block = (lane * NUM_BLOCKS_PER_LANE + d) as u32;
+                        let mut uid = [0; ARRAY_UID_LEN];
+                        uid[..4].copy_from_slice(&self.index.to_le_bytes());
+                        uid[4..].copy_from_slice(&block.to_le_bytes());
+                        out.push(u8::from(*kind));
+                        out.extend_from_slice(
+                            ArrayDeviceInfo::new(EMULATOR_BOOTLOADER_VERSION, uid).as_bytes(),
+                        );
+                    }
+                }
+                out
+            }
             _ => Vec::new(),
         };
         Some((first_error(&status), body))
@@ -516,6 +549,7 @@ impl Unit {
             | Tag::ArrayReadSyncDiag
             | Tag::ArrayReadRelayDiag
             | Tag::ArrayReadPhaseCorrection
+            | Tag::ArrayReadDeviceInfo
             | Tag::ArrayRestorePhaseCorrection
             | Tag::ArrayClear
             | Tag::ArrayRealign
