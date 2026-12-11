@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-protocol"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bitfield-struct",
  "num-complex",
@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",
@@ -785,14 +785,14 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-rs-core",
 ]
 
 [[package]]
 name = "tixel-rs-pattern-holo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern-holo-wgpu"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "approx",
  "bytemuck",

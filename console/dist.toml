@@ -1,6 +1,6 @@
 [package]
 name = "console"
-version = "0.0.1"
+version = "0.0.2"
 description = "GUI console that launches the Tixel tools (simulator / firmware updater)"
 repository = "https://github.com/tixel-co-ltd/tixel-sdk"
 license = "MIT"

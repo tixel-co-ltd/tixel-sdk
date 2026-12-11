@@ -552,7 +552,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-protocol"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bitfield-struct",
  "num-complex",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "if-addrs",
@@ -578,7 +578,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",
@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-emulator"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rayon",
  "thiserror",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-firmware-emulator"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-protocol",
  "tixel-rs",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-modulation"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "thiserror",
  "tixel-rs-core",
@@ -615,14 +615,14 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-rs-core",
 ]
 
 [[package]]
 name = "tixel-rs-pattern-holo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",

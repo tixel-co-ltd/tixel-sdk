@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-binding-rt"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "thiserror",
  "tixel-rs",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-ffi"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-binding-rt",
  "tixel-ffi-abi",
@@ -518,14 +518,14 @@ dependencies = [
 
 [[package]]
 name = "tixel-ffi-abi"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-rs-core",
 ]
 
 [[package]]
 name = "tixel-ffi-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-ffi-abi",
  "tixel-protocol",
@@ -534,7 +534,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-ffi-modulation"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-ffi-abi",
  "tixel-rs-core",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-ffi-pattern"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-ffi-abi",
  "tixel-rs-core",
@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-ffi-pattern-holo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-ffi-abi",
  "tixel-rs-core",
@@ -562,7 +562,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-protocol"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bitfield-struct",
  "num-complex",
@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "if-addrs",
@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",
@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-firmware-emulator"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-protocol",
  "tixel-rs",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-modulation"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "thiserror",
  "tixel-rs-core",
@@ -615,14 +615,14 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-rs-core",
 ]
 
 [[package]]
 name = "tixel-rs-pattern-holo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",

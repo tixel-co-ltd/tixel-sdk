@@ -8,7 +8,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Authors>shun suzuki</Authors>
     <Company>Tixel</Company>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <Description>Tixel .NET binding ($(AssemblyName)).</Description>
     <PackageProjectUrl>https://github.com/tixel-co-ltd/tixel-sdk</PackageProjectUrl>
     <RepositoryUrl>https://github.com/tixel-co-ltd/tixel-sdk</RepositoryUrl>

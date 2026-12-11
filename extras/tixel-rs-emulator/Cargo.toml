@@ -3,7 +3,7 @@ resolver = "3"
 members = ["examples"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.0.2"
 authors = ["shun suzuki <suzuki@tixel.co.jp>"]
 edition = "2024"
 license = "MIT"
@@ -24,9 +24,9 @@ missing_panics_doc = "allow"
 cast_precision_loss = "allow"
 
 [workspace.dependencies]
-tixel-rs = { version = "0.0.1", path = "../../crates/tixel-rs" }
-tixel-rs-firmware-emulator = { version = "0.0.1", path = "../../crates/tixel-rs-firmware-emulator" }
-tixel-rs-pattern-holo = { version = "0.0.1", path = "../../crates/tixel-rs-pattern-holo" }
+tixel-rs = { version = "0.0.2", path = "../../crates/tixel-rs" }
+tixel-rs-firmware-emulator = { version = "0.0.2", path = "../../crates/tixel-rs-firmware-emulator" }
+tixel-rs-pattern-holo = { version = "0.0.2", path = "../../crates/tixel-rs-pattern-holo" }
 tixel-rs-emulator = { path = "." }
 tixel-rs-pattern = { path = "../../crates/tixel-rs-pattern" }
 tixel-rs-modulation = { path = "../../crates/tixel-rs-modulation" }

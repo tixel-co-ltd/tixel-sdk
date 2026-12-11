@@ -8,8 +8,8 @@ description = "Python bindings for tixel-rs-pattern-holo (naive, gs, gspat, gree
 requires-python = ">=3.10"
 classifiers = ["Programming Language :: Python :: Free Threading :: 2 - Beta"]
 license = "MIT"
-version = "0.0.1"
-dependencies = ["tixel-core==0.0.1", "tixel-pattern==0.0.1"]
+version = "0.0.2"
+dependencies = ["tixel-core==0.0.2", "tixel-pattern==0.0.2"]
 
 [tool.maturin]
 module-name = "tixel_pattern_holo"

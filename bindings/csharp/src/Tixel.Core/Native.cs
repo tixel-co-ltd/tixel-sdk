@@ -144,7 +144,7 @@ namespace Tixel
     {
         internal const ushort Major = 0;
         internal const ushort Minor = 0;
-        internal const ushort Patch = 1;
+        internal const ushort Patch = 2;
 
         internal const int ErrorBufferLength = 1024;
 
