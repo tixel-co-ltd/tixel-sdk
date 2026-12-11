@@ -151,12 +151,6 @@ namespace Tixel
         internal static extern void tixel_client_send_streaming(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_init_arrays(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_reset_arrays(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_store_phase_correction(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -179,9 +173,6 @@ namespace Tixel
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_read_firmware_version(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_read_array_firmware_version(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern UIntPtr tixel_firmware_version_array_num_units(IntPtr array);

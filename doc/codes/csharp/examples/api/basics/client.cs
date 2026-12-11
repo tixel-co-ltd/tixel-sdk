@@ -20,7 +20,6 @@ internal static class Sample
         var clientGeometry = client.Geometry;
 
         var firmware = await client.ReadFirmwareVersionAsync();
-        var arrayFirmware = await client.ReadArrayFirmwareVersionAsync();
 
         await client.SendAsync(new Pattern(phases, intensities));
         await client.SendStreamingAsync(new Pattern(phases, intensities));

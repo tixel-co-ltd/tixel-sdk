@@ -441,7 +441,7 @@ fn a_null_completion_callback_is_ignored() {
 #[test]
 fn a_null_client_completes_with_an_error() {
     let (code, value, message) = wait(|cb, user_data| unsafe {
-        tixel_client_init_arrays(std::ptr::null(), std::ptr::null(), cb, user_data);
+        tixel_client_store_phase_correction(std::ptr::null(), std::ptr::null(), cb, user_data);
     });
     assert_eq!(
         (TIXEL_ERR, 0, "null client"),

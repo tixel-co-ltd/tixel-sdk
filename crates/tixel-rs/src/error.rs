@@ -27,6 +27,10 @@ pub enum Error {
     InvalidResponse,
     #[error("unit {0} does not exist")]
     InvalidUnitIndex(usize),
+    #[error(
+        "device {device} runs an inconsistent firmware set; reinstall the firmware with tixel-firmware-updater"
+    )]
+    FirmwareVersionMismatch { device: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

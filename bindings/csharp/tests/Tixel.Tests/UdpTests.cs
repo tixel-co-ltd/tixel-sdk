@@ -17,12 +17,12 @@ namespace Tixel.Tests
             var native = new TransportOption
             {
                 SendBufferBytes = 5,
-                InitArraysOnOpen = false,
+                InitOnOpen = false,
             }.ToNative();
             Assert.Equal(5ul, native.SendBufferBytes);
             Assert.Equal(0ul, new TransportOption().ToNative().SendBufferBytes);
-            Assert.Equal((byte)0, native.InitArraysOnOpen);
-            Assert.Equal((byte)1, new TransportOption().ToNative().InitArraysOnOpen);
+            Assert.Equal((byte)0, native.InitOnOpen);
+            Assert.Equal((byte)1, new TransportOption().ToNative().InitOnOpen);
             Assert.Throws<TixelException>(() => new TransportOption { SendBufferBytes = 0 }.ToNative());
         }
 
@@ -70,11 +70,8 @@ namespace Tixel.Tests
             await client.SendStreamingAsync(new PatternStm(new SamplingConfig(1 * Hz * 2), new[] { phases, phases }, new[] { intensities, intensities }, new PatternStmOption { Encoding = PatternEncoding.Packed62 }));
             await client.SendAsync(new Clear());
 
-            var gateways = await client.ReadFirmwareVersionAsync();
-            Assert.Equal(units, gateways.Count);
-            var arrays = await client.ReadArrayFirmwareVersionAsync();
-            Assert.Equal(units, arrays.Count);
-            Assert.All(arrays, unit => Assert.NotEmpty(unit));
+            var versions = await client.ReadFirmwareVersionAsync();
+            Assert.Equal(units, versions.Count);
             var configs = await client.ReadConfigAsync();
             Assert.Equal(units, configs.Count);
         }

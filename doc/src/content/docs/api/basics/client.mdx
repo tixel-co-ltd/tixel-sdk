@@ -40,6 +40,9 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                    | `send` より速くコマンドを送信する ([streaming](#streaming) 参照) |
 | `controller()`            | —     | `&Arc<Controller>`                     | 内部の `Controller`                                        |
 
+ファームウェアの更新が途中で失敗していると, `read_firmware_version()` は `FirmwareVersionMismatch` エラーを返します.
+その場合は [`tixel-firmware-updater`](/tixel-sdk/guide/console/) でファームウェアを更新し直してください.
+
 <CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
 ## streaming

@@ -139,12 +139,6 @@ namespace Tixel
         private Task UnitCallAsync(Action<ClientHandle, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken) =>
             AsyncOps.InvokeAsync((cancel, cb, ud) => call(Handle, cancel, cb, ud), cancellationToken);
 
-        public Task InitArraysAsync(CancellationToken cancellationToken = default) =>
-            UnitCallAsync(NativeClient.tixel_client_init_arrays, cancellationToken);
-
-        public Task ResetArraysAsync(CancellationToken cancellationToken = default) =>
-            UnitCallAsync(NativeClient.tixel_client_reset_arrays, cancellationToken);
-
         public Task StorePhaseCorrectionAsync(CancellationToken cancellationToken = default) =>
             UnitCallAsync(NativeClient.tixel_client_store_phase_correction, cancellationToken);
 
@@ -181,31 +175,22 @@ namespace Tixel
             }
         }
 
-        public Task<IReadOnlyList<IReadOnlyList<FirmwareVersion>>> ReadFirmwareVersionAsync(CancellationToken cancellationToken = default) =>
-            ReadVersionsAsync(NativeClient.tixel_client_read_firmware_version, cancellationToken);
-
-        public Task<IReadOnlyList<IReadOnlyList<FirmwareVersion>>> ReadArrayFirmwareVersionAsync(CancellationToken cancellationToken = default) =>
-            ReadVersionsAsync(NativeClient.tixel_client_read_array_firmware_version, cancellationToken);
-
-        private async Task<IReadOnlyList<IReadOnlyList<FirmwareVersion>>> ReadVersionsAsync(Action<ClientHandle, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<FirmwareVersion>> ReadFirmwareVersionAsync(CancellationToken cancellationToken = default)
         {
-            var array = await AsyncOps.InvokeAsync((cancel, cb, ud) => call(Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
+            var array = await AsyncOps.InvokeAsync((cancel, cb, ud) =>
+                NativeClient.tixel_client_read_firmware_version(Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
             try
             {
-                var units = new FirmwareVersion[(int)NativeClient.tixel_firmware_version_array_num_units(array)][];
-                for (var unit = 0; unit < units.Length; unit++)
+                var devices = new FirmwareVersion[(int)NativeClient.tixel_firmware_version_array_num_units(array)];
+                for (var device = 0; device < devices.Length; device++)
                 {
-                    units[unit] = new FirmwareVersion[(int)NativeClient.tixel_firmware_version_array_len(array, (UIntPtr)unit)];
-                    for (var i = 0; i < units[unit].Length; i++)
+                    if (NativeClient.tixel_firmware_version_array_get(array, (UIntPtr)device, UIntPtr.Zero, out var native) != 0)
                     {
-                        if (NativeClient.tixel_firmware_version_array_get(array, (UIntPtr)unit, (UIntPtr)i, out var native) != 0)
-                        {
-                            throw new TixelException("failed to read the firmware version");
-                        }
-                        units[unit][i] = new FirmwareVersion(native.Major, native.Minor, native.Patch);
+                        throw new TixelException("failed to read the firmware version");
                     }
+                    devices[device] = new FirmwareVersion(native.Major, native.Minor, native.Patch);
                 }
-                return units;
+                return devices;
             }
             finally
             {

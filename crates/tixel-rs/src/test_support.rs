@@ -24,6 +24,7 @@ pub(crate) struct Chain {
     pub(crate) unanswered_frames: usize,
     pub(crate) free_run_polls: usize,
     pub(crate) sends_before_stall: Option<usize>,
+    pub(crate) failing_tag: Option<(Tag, ErrorKind)>,
     pub(crate) sent: Vec<(Tag, u64)>,
     enable_seq: u8,
     queue: VecDeque<(Ipv6Addr, Vec<u8>)>,
@@ -66,6 +67,7 @@ impl Chain {
             unanswered_frames: 0,
             free_run_polls: 0,
             sends_before_stall: None,
+            failing_tag: None,
             sent: Vec::new(),
             enable_seq: 0,
             queue: VecDeque::new(),
@@ -135,7 +137,10 @@ impl Chain {
                         continue;
                     }
                     let mut reply = header;
-                    reply.set_error(self.errors[unit]);
+                    reply.set_error(match self.failing_tag {
+                        Some((failing, kind)) if failing == tag => kind,
+                        _ => self.errors[unit],
+                    });
                     self.reply(unit, reply, body);
                 }
             }
@@ -220,7 +225,7 @@ impl Transport for ChainTransport {
 pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
     let chain = Rc::new(RefCell::new(Chain::new(units)));
     let option = TransportOption {
-        init_arrays_on_open: false,
+        init_on_open: false,
         ..TransportOption::default()
     };
     let geometry = Geometry::new(vec![Tixel::default(); units]);

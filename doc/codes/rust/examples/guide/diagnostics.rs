@@ -18,56 +18,19 @@ async fn main() -> Result<()> {
     // ANCHOR_END: units
 
     // ANCHOR: version
-    let gateway = controller.read_firmware_version().await?;
-    for (unit, fw) in gateway.iter().enumerate() {
-        println!("unit {unit}: gateway = {fw}");
-    }
-    let array = controller.read_array_firmware_version().await?;
-    for (unit, devices) in array.iter().enumerate() {
-        for (dev, fw) in devices.iter().enumerate() {
-            println!("unit {unit} dev {dev}: array = {fw}");
-        }
+    for (device, fw) in controller.read_firmware_version().await?.iter().enumerate() {
+        println!("device {device}: firmware = {fw}");
     }
     // ANCHOR_END: version
 
     // ANCHOR: heartbeat
-    let heartbeat = controller.heartbeat().await?;
-    for (unit, lanes) in heartbeat.iter().enumerate() {
-        for (lane, status) in lanes.iter().enumerate() {
-            println!("unit {unit} lane[{lane}] = {status}");
+    for (device, health) in controller.heartbeat().await?.iter().enumerate() {
+        match health {
+            Ok(()) => println!("device {device}: ok"),
+            Err(e) => println!("device {device}: {e}"),
         }
     }
     // ANCHOR_END: heartbeat
-
-    // ANCHOR: fault
-    let gateway = controller.read_gateway_last_fault().await?;
-    for (unit, fault) in gateway.iter().enumerate() {
-        if fault.has_fault() {
-            println!("unit {unit}: {fault}");
-        }
-    }
-    let array = controller.read_last_fault().await?;
-    for (unit, lanes) in array.iter().enumerate() {
-        for (lane, info) in lanes.iter().enumerate() {
-            for (dev, fault) in info.devices.iter().enumerate() {
-                if fault.has_fault() {
-                    println!("unit {unit} lane[{lane}] dev {dev}: {fault}");
-                }
-            }
-        }
-    }
-    // ANCHOR_END: fault
-
-    // ANCHOR: relay
-    let relay = controller.read_relay_diag().await?;
-    for (unit, lanes) in relay.iter().enumerate() {
-        for (lane, info) in lanes.iter().enumerate() {
-            for (dev, diag) in info.devices.iter().enumerate() {
-                println!("unit {unit} lane[{lane}] dev {dev}: {diag}");
-            }
-        }
-    }
-    // ANCHOR_END: relay
 
     Ok(())
 }

@@ -14,7 +14,6 @@ async def main() -> None:
         await client.send(SetPhaseCorrection(phases))
         # ANCHOR: store
         await client.store_phase_correction()
-        await client.init_arrays()
         # ANCHOR_END: store
 
         # ANCHOR: restore

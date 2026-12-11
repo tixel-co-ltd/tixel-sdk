@@ -24,12 +24,12 @@ For the host-side prerequisites (firewall and so on), see [Host Network Setup](/
 | --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
 | `iface`               | `Interface` | `Auto`   | Where to connect                                                                              |
 | `send_buffer_bytes`   | `Option<NonZeroUsize>` | `None` | Send buffer size of the UDP socket in bytes. `None` keeps the OS default            |
-| `init_arrays_on_open` | `bool`      | `true`   | Whether `open` initializes the Units and sends [`Clear`](/tixel-sdk/en/api/command/clear/)     |
+| `init_on_open`        | `bool`      | `true`   | Whether `open` initializes the Units and sends [`Clear`](/tixel-sdk/en/api/command/clear/)     |
 | `heartbeat_interval`  | `Option<Duration>` | `None` | Interval at which the `Client` sends keep-alives. `None` sends none (see [failsafe](/tixel-sdk/en/guide/failsafe/). Rust only) |
 
 Changing anything other than `iface` is generally not recommended.
 
-With `init_arrays_on_open = true` (the default), output is stopped right after `open`.
+With `init_on_open = true` (the default), output is stopped right after `open`.
 With `false`, `open` does not change the state of the Units.
 Use it when initialization fails and `open` cannot succeed.
 
