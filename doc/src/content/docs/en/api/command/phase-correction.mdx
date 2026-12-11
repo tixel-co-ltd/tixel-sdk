@@ -37,8 +37,8 @@ The phase correction can be stored in the Units.
 <CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
 
 `Controller::store_phase_correction()` stores the current phase correction.
-Storing stops the output, and it does not resume automatically.
-To resume the output, call `Controller::init_arrays()` afterwards.
+The output stops while storing.
+Once storing is done, it resumes after realigning the Units with the same procedure as [`Synchronize`](/tixel-sdk/en/api/command/synchronize/).
 
 A stored phase correction is not loaded automatically at power-on.
 To use it, call `Controller::restore_phase_correction()` once after `open`.

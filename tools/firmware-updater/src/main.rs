@@ -160,7 +160,7 @@ async fn main() -> Result<()> {
 
     let option = TransportOption {
         iface: Interface::from(args.interface.as_deref()),
-        init_arrays_on_open: false,
+        init_on_open: false,
         ..Default::default()
     };
     let geometry = Geometry::new(vec![Tixel::default(); args.units]);
@@ -926,7 +926,7 @@ mod tests {
         };
         let geometry = Geometry::new(vec![Tixel::default(); UNITS]);
         let option = TransportOption {
-            init_arrays_on_open: false,
+            init_on_open: false,
             ..Default::default()
         };
         let open = || async {

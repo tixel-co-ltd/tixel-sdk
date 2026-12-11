@@ -18,7 +18,6 @@ internal static class Sample
         await client.SendAsync(new SetPhaseCorrection(phases));
         // ANCHOR: store
         await client.StorePhaseCorrectionAsync();
-        await client.InitArraysAsync();
         // ANCHOR_END: store
 
         // ANCHOR: restore

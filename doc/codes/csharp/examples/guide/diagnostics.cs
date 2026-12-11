@@ -14,18 +14,10 @@ internal static class Sample
         using var client = await Client.OpenAsync(geometry, new TransportOption());
 
         // ANCHOR: version
-        var gateway = await client.ReadFirmwareVersionAsync();
-        for (var unit = 0; unit < gateway.Count; unit++)
+        var versions = await client.ReadFirmwareVersionAsync();
+        for (var device = 0; device < versions.Count; device++)
         {
-            Console.WriteLine($"unit {unit}: gateway = {gateway[unit][0]}");
-        }
-        var array = await client.ReadArrayFirmwareVersionAsync();
-        for (var unit = 0; unit < array.Count; unit++)
-        {
-            for (var dev = 0; dev < array[unit].Count; dev++)
-            {
-                Console.WriteLine($"unit {unit} dev {dev}: array = {array[unit][dev]}");
-            }
+            Console.WriteLine($"device {device}: firmware = {versions[device]}");
         }
         // ANCHOR_END: version
         // HIDE

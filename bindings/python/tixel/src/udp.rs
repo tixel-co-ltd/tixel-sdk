@@ -77,12 +77,12 @@ impl TransportOption {
     #[pyo3(signature = (
         iface = CoreOption::default().iface,
         send_buffer_bytes = None,
-        init_arrays_on_open = CoreOption::default().init_arrays_on_open,
+        init_on_open = CoreOption::default().init_on_open,
     ))]
     fn new(
         #[pyo3(from_py_with = extract_iface)] iface: CoreInterface,
         send_buffer_bytes: Option<usize>,
-        init_arrays_on_open: bool,
+        init_on_open: bool,
     ) -> PyResult<Self> {
         let send_buffer_bytes = send_buffer_bytes
             .map(|b| {
@@ -93,7 +93,7 @@ impl TransportOption {
         Ok(Self(CoreOption {
             iface,
             send_buffer_bytes,
-            init_arrays_on_open,
+            init_on_open,
             heartbeat_interval: None,
         }))
     }
@@ -109,8 +109,8 @@ impl TransportOption {
     }
 
     #[getter]
-    fn init_arrays_on_open(&self) -> bool {
-        self.0.init_arrays_on_open
+    fn init_on_open(&self) -> bool {
+        self.0.init_on_open
     }
 
     fn __repr__(&self) -> String {

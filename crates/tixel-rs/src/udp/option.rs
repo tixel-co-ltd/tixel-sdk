@@ -45,7 +45,7 @@ impl<T: Into<Interface>> From<Option<T>> for Interface {
 pub struct TransportOption {
     pub iface: Interface,
     pub send_buffer_bytes: Option<NonZeroUsize>,
-    pub init_arrays_on_open: bool,
+    pub init_on_open: bool,
     pub heartbeat_interval: Option<Duration>,
 }
 
@@ -54,7 +54,7 @@ impl Default for TransportOption {
         Self {
             iface: Interface::Auto,
             send_buffer_bytes: None,
-            init_arrays_on_open: true,
+            init_on_open: true,
             heartbeat_interval: None,
         }
     }

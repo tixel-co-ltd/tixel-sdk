@@ -19,7 +19,6 @@ async def main() -> None:
     geometry = client.geometry()
 
     firmware = await client.read_firmware_version()
-    array_firmware = await client.read_array_firmware_version()
 
     await client.send(Pattern(phases, intensities))
     await client.send_streaming(Pattern(phases, intensities))
@@ -31,7 +30,7 @@ async def main() -> None:
     await client.send(ConfigureFociGeometry())
     # ANCHOR_END: controller
 
-    print(num_devices, firmware, array_firmware)
+    print(num_devices, firmware)
 
 
 asyncio.run(main())

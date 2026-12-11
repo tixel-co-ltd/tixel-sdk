@@ -3,13 +3,13 @@ use tixel_rs::{Interface, TransportOption};
 fn main() {
     let iface = Interface::Auto;
     let send_buffer_bytes = None;
-    let init_arrays_on_open = true;
+    let init_on_open = true;
     let heartbeat_interval = None;
     // ANCHOR: api
     TransportOption {
         iface,
         send_buffer_bytes,
-        init_arrays_on_open,
+        init_on_open,
         heartbeat_interval,
     };
     // ANCHOR_END: api

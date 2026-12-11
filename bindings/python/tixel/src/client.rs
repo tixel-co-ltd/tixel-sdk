@@ -195,18 +195,6 @@ impl Client {
         })
     }
 
-    fn init_arrays<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().init_arrays().await
-        })
-    }
-
-    fn reset_arrays<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().reset_arrays().await
-        })
-    }
-
     fn store_phase_correction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.unit_call(py, move |client| async move {
             client.controller().store_phase_correction().await
@@ -245,21 +233,6 @@ impl Client {
             Ok(versions
                 .into_iter()
                 .map(FirmwareVersion::from)
-                .collect::<Vec<_>>())
-        })
-    }
-
-    fn read_array_firmware_version<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.shared()?;
-        future_into_py(py, async move {
-            let versions = client.controller().read_array_firmware_version().await?;
-            Ok(versions
-                .into_iter()
-                .map(|unit| {
-                    unit.into_iter()
-                        .map(FirmwareVersion::from)
-                        .collect::<Vec<_>>()
-                })
                 .collect::<Vec<_>>())
         })
     }

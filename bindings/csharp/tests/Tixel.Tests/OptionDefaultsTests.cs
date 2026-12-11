@@ -13,7 +13,7 @@ namespace Tixel.Tests
             Assert.Equal(Interface.Auto, option.Iface);
             Assert.Null(option.SendBufferBytes);
             Assert.Equal(0ul, TransportOptionDefaults.Native.SendBufferBytes);
-            Assert.True(option.InitArraysOnOpen);
+            Assert.True(option.InitOnOpen);
         }
 
         [Fact]
@@ -31,7 +31,7 @@ namespace Tixel.Tests
         {
             var option = new TransportOption { SendBufferBytes = 7 };
             Assert.Equal(7, option.SendBufferBytes);
-            Assert.True(option.InitArraysOnOpen);
+            Assert.True(option.InitOnOpen);
 
             var gs = new GsOption { Repeat = 5 };
             Assert.Equal(5u, gs.Repeat);
@@ -136,7 +136,7 @@ namespace Tixel.Tests
         [Fact]
         public void TheDefaultValueCarriesTheRustDefaults()
         {
-            Assert.True(default(TransportOption).InitArraysOnOpen);
+            Assert.True(default(TransportOption).InitOnOpen);
             Assert.Equal((byte)0xFF, default(SineOption).Amplitude);
             Assert.Equal(100u, default(GsOption).Repeat);
         }
