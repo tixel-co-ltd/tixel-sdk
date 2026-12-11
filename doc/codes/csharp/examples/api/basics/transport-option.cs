@@ -9,13 +9,13 @@ internal static class Sample
     {
         var iface = Interface.Auto;
         int? sendBufferBytes = null;
-        var initArraysOnOpen = true;
+        var initOnOpen = true;
         // ANCHOR: api
         _ = new TransportOption
         {
             Iface = iface,
             SendBufferBytes = sendBufferBytes,
-            InitArraysOnOpen = initArraysOnOpen,
+            InitOnOpen = initOnOpen,
         };
         // ANCHOR_END: api
 

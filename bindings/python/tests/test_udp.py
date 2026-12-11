@@ -46,7 +46,7 @@ def test_defaults_follow_the_spec() -> None:
     option = tixel.TransportOption()
     assert option.iface == tixel.Interface.Auto
     assert option.send_buffer_bytes is None
-    assert option.init_arrays_on_open is True
+    assert option.init_on_open is True
     with pytest.raises(tixel.InvalidArgumentError, match="send_buffer_bytes"):
         tixel.TransportOption(send_buffer_bytes=0)
 
@@ -55,7 +55,7 @@ def test_fields_round_trip() -> None:
     assert tixel.TransportOption(iface="eth1").iface == tixel.Interface.Name("eth1")
     assert tixel.TransportOption(iface="loopback:5000").iface == tixel.Interface.Loopback(5000)
     assert tixel.TransportOption(send_buffer_bytes=8192).send_buffer_bytes == 8192
-    assert tixel.TransportOption(init_arrays_on_open=False).init_arrays_on_open is False
+    assert tixel.TransportOption(init_on_open=False).init_on_open is False
     for removed in ("max_inflight", "sync_on_open", "heartbeat_interval", "realign_attempts"):
         with pytest.raises(TypeError):
             loose(tixel.TransportOption)(**{removed: 1})
@@ -75,9 +75,9 @@ def test_the_interface_selects_where_to_connect() -> None:
 
 
 def test_the_client_hides_the_low_level_socket() -> None:
-    for name in ("send", "send_streaming", "read_firmware_version", "init_arrays", "set_config"):
+    for name in ("send", "send_streaming", "read_firmware_version", "set_config"):
         assert callable(getattr(tixel.Client, name, None))
-    for removed in ("send_frame", "recv", "close", "read_state"):
+    for removed in ("send_frame", "recv", "close", "read_state", "init_arrays", "reset_arrays", "read_array_firmware_version"):
         assert not hasattr(tixel.Client, removed)
 
 

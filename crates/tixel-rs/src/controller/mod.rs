@@ -24,8 +24,7 @@ use crate::commands::{Clear, Command, ConfigureFociGeometry, Distribution, Relea
 use crate::datagram::{Datagram, Frame, Frames};
 use crate::error::{Error, PayloadError, convert_hal};
 use crate::instruction::{
-    self, FaultInfo, FirmwareConfig, Instruction, LaneFaultInfo, LaneHeartbeat,
-    LanePhaseCorrection, LaneRelayDiag, LaneSyncDiag, Response as InstructionResponse, RxFrame,
+    self, FirmwareConfig, Instruction, LaneHeartbeat, Response as InstructionResponse, RxFrame,
     SyncState, SyncStatus, check_response_error,
 };
 use crate::lock::Lock;
@@ -52,6 +51,38 @@ enum Misalignment {
     Late { unit: usize, periods: u8 },
     #[error("units restarted sync_u on different PPS edges ({spread_ms} ms apart)")]
     EdgeSpread { spread_ms: u128 },
+}
+
+fn merge_firmware_versions(
+    gateway: Vec<FirmwareVersion>,
+    arrays: &[Vec<FirmwareVersion>],
+) -> Result<Vec<FirmwareVersion>, Error> {
+    gateway
+        .into_iter()
+        .zip(arrays)
+        .enumerate()
+        .map(|(device, (version, arrays))| {
+            if arrays.iter().all(|&a| a == version) {
+                Ok(version)
+            } else {
+                Err(Error::FirmwareVersionMismatch { device })
+            }
+        })
+        .collect()
+}
+
+fn device_health(device: usize, lanes: &[LaneHeartbeat]) -> Result<(), Error> {
+    let kind = lanes
+        .iter()
+        .map(|lane| lane.status)
+        .find(|status| status.is_uart_error())
+        .or_else(|| {
+            lanes
+                .iter()
+                .flat_map(|lane| lane.devices)
+                .find(|&k| k != ErrorKind::NoError)
+        });
+    kind.map_or(Ok(()), |kind| Err(Error::DeviceError { device, kind }))
 }
 
 #[cfg(feature = "std")]
@@ -139,9 +170,11 @@ impl<T: Transport> Controller<T> {
             units,
             msg_id: AtomicU16::new(msg_id),
         };
-        if option.init_arrays_on_open {
+        if option.init_on_open {
             controller.wait_locked().await?;
-            controller.init_arrays().await?;
+            controller
+                .request(instruction::ArrayInit, NO_DEADLINE)
+                .await?;
             controller.send(Clear).await?;
             controller.send(ReleaseFailsafe).await?;
         }
@@ -247,37 +280,23 @@ impl<T: Transport> Controller<T> {
     }
 
     pub async fn read_firmware_version(&self) -> Result<Vec<FirmwareVersion>, Error> {
-        self.request(instruction::ReadFirmwareVersion, NO_DEADLINE)
-            .await
+        let gateway = self
+            .request(instruction::ReadFirmwareVersion, NO_DEADLINE)
+            .await?;
+        let arrays = self
+            .request(instruction::ArrayReadFirmwareVersion, NO_DEADLINE)
+            .await?;
+        merge_firmware_versions(gateway, &arrays)
     }
 
-    pub async fn read_array_firmware_version(&self) -> Result<Vec<Vec<FirmwareVersion>>, Error> {
-        self.request(instruction::ArrayReadFirmwareVersion, NO_DEADLINE)
-            .await
-    }
-
-    pub async fn heartbeat(&self) -> Result<Vec<Vec<LaneHeartbeat>>, Error> {
-        self.request(instruction::ArrayHeartbeat, NO_DEADLINE).await
-    }
-
-    pub async fn read_last_fault(&self) -> Result<Vec<Vec<LaneFaultInfo>>, Error> {
-        self.request(instruction::ArrayReadLastFault, NO_DEADLINE)
-            .await
-    }
-
-    pub async fn read_gateway_last_fault(&self) -> Result<Vec<FaultInfo>, Error> {
-        self.request(instruction::GatewayReadLastFault, NO_DEADLINE)
-            .await
-    }
-
-    pub async fn read_relay_diag(&self) -> Result<Vec<Vec<LaneRelayDiag>>, Error> {
-        self.request(instruction::ArrayReadRelayDiag, NO_DEADLINE)
-            .await
-    }
-
-    pub async fn read_sync_diag(&self) -> Result<Vec<Vec<LaneSyncDiag>>, Error> {
-        self.request(instruction::ArrayReadSyncDiag, NO_DEADLINE)
-            .await
+    pub async fn heartbeat(&self) -> Result<Vec<Result<(), Error>>, Error> {
+        Ok(self
+            .request(instruction::ArrayHeartbeat, NO_DEADLINE)
+            .await?
+            .iter()
+            .enumerate()
+            .map(|(device, lanes)| device_health(device, lanes))
+            .collect())
     }
 
     pub async fn set_sync_enabled(&self, enabled: bool) -> Result<(), Error> {
@@ -309,40 +328,17 @@ impl<T: Transport> Controller<T> {
     }
 
     pub async fn store_phase_correction(&self) -> Result<(), Error> {
-        self.request(instruction::ArrayStorePhaseCorrection, NO_DEADLINE)
+        let stored = self
+            .request(instruction::ArrayStorePhaseCorrection, NO_DEADLINE)
             .await
-            .map(|_| ())
+            .map(|_| ());
+        stored.and(self.synchronize().await)
     }
 
     pub async fn restore_phase_correction(&self) -> Result<(), Error> {
         self.request(instruction::ArrayRestorePhaseCorrection, NO_DEADLINE)
             .await
             .map(|_| ())
-    }
-
-    pub async fn read_phase_correction(&self) -> Result<Vec<Vec<LanePhaseCorrection>>, Error> {
-        self.request(instruction::ArrayReadPhaseCorrection, NO_DEADLINE)
-            .await
-    }
-
-    pub async fn clear_diag(&self, targets: u8) -> Result<(), Error> {
-        self.request(instruction::ArrayClearDiag { targets }, NO_DEADLINE)
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn init_arrays(&self) -> Result<(), Error> {
-        self.request(instruction::ArrayInit, NO_DEADLINE)
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn reset_arrays(&self) -> Result<(), Error> {
-        for unit in 0..self.units.len() {
-            self.request_to(unit, instruction::GatewayResetArray, NO_DEADLINE)
-                .await?;
-        }
-        Ok(())
     }
 
     pub async fn reboot(self) -> Result<(), Error> {
@@ -362,12 +358,6 @@ impl<T: Transport> Controller<T> {
     pub async fn read_config(&self) -> Result<Vec<FirmwareConfig>, Error> {
         self.request(instruction::GatewayReadConfig, NO_DEADLINE)
             .await
-    }
-
-    pub async fn realign_arrays(&self) -> Result<(), Error> {
-        self.request(instruction::ArrayRealign, NO_DEADLINE)
-            .await
-            .map(|_| ())
     }
 
     async fn wait_locked(&self) -> Result<(), Error> {
@@ -399,7 +389,7 @@ impl<T: Transport> Controller<T> {
 
     async fn realign_once(&self) -> Result<Option<Misalignment>, Error> {
         self.set_sync_enabled(false).await?;
-        self.realign_arrays().await?;
+        self.request(instruction::ArrayRealign, NO_DEADLINE).await?;
         let before = self.read_sync_status().await?;
         self.set_sync_enabled(true).await?;
         let (landed, status) = self.await_sync_enable(&before).await?;
@@ -708,6 +698,68 @@ mod tests {
     use super::*;
 
     const TIMEOUT: Duration = Duration::from_millis(100);
+
+    #[test]
+    fn a_device_reports_one_version_only_when_all_its_firmware_agrees() {
+        let v1 = FirmwareVersion::new(0, 1, 0);
+        let v2 = FirmwareVersion::new(0, 1, 1);
+
+        let merged = merge_firmware_versions(vec![v1, v2], &[vec![v1; 20], vec![v2; 20]]).unwrap();
+        assert_eq!(merged, vec![v1, v2]);
+
+        let mut stale = vec![v2; 20];
+        stale[7] = v1;
+        assert!(matches!(
+            merge_firmware_versions(vec![v1, v2], &[vec![v1; 20], stale]),
+            Err(Error::FirmwareVersionMismatch { device: 1 })
+        ));
+        assert!(matches!(
+            merge_firmware_versions(vec![v1], &[vec![v2; 20]]),
+            Err(Error::FirmwareVersionMismatch { device: 0 })
+        ));
+    }
+
+    #[test]
+    fn device_health_reports_lane_errors_before_device_errors() {
+        let healthy = LaneHeartbeat {
+            status: ErrorKind::NoError,
+            devices: [ErrorKind::NoError; 5],
+        };
+        assert!(device_health(0, &vec![healthy.clone(); 4]).is_ok());
+
+        let mut device_fault = healthy.clone();
+        device_fault.status = ErrorKind::NotInitialized;
+        device_fault.devices[3] = ErrorKind::NotInitialized;
+        let lane_fault = LaneHeartbeat {
+            status: ErrorKind::UartTimeout,
+            devices: [ErrorKind::NoError; 5],
+        };
+        assert!(matches!(
+            device_health(
+                2,
+                &[
+                    healthy.clone(),
+                    device_fault.clone(),
+                    healthy.clone(),
+                    healthy.clone()
+                ]
+            ),
+            Err(Error::DeviceError {
+                device: 2,
+                kind: ErrorKind::NotInitialized
+            })
+        ));
+        assert!(matches!(
+            device_health(
+                1,
+                &[healthy.clone(), device_fault, lane_fault, healthy.clone()]
+            ),
+            Err(Error::DeviceError {
+                device: 1,
+                kind: ErrorKind::UartTimeout
+            })
+        ));
+    }
 
     #[tokio::test]
     async fn a_request_returns_one_output_per_unit_in_unit_order() {
@@ -1058,6 +1110,32 @@ mod tests {
         }
 
         assert!(controller.rounds.lock().has_room(true));
+    }
+
+    #[tokio::test]
+    async fn storing_the_phase_correction_resynchronizes_even_when_the_store_fails() {
+        let (controller, chain) = open_chain(2).await;
+        chain.borrow_mut().failing_tag = Some((
+            Tag::ArrayStorePhaseCorrection,
+            ErrorKind::PhaseCorrectionStoreFailed,
+        ));
+
+        let result = controller.store_phase_correction().await;
+
+        assert!(matches!(
+            result,
+            Err(Error::DeviceError {
+                kind: ErrorKind::PhaseCorrectionStoreFailed,
+                ..
+            })
+        ));
+        let sent: Vec<Tag> = chain.borrow().sent.iter().map(|&(tag, _)| tag).collect();
+        let stored = sent
+            .iter()
+            .position(|&t| t == Tag::ArrayStorePhaseCorrection)
+            .unwrap();
+        assert!(sent[stored..].contains(&Tag::ArrayRealign));
+        assert!(!sent.contains(&Tag::ArrayInit));
     }
 
     #[tokio::test]

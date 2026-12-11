@@ -1103,9 +1103,10 @@ pub unsafe extern "C" fn tixel_firmware_config_default(out: *mut TixelFirmwareCo
 
 pub(crate) fn error_code(e: &Error) -> i32 {
     match e {
-        Error::DeviceError { .. } | Error::UartError { .. } | Error::InvalidResponse => {
-            TIXEL_ERR_DEVICE
-        }
+        Error::DeviceError { .. }
+        | Error::UartError { .. }
+        | Error::InvalidResponse
+        | Error::FirmwareVersionMismatch { .. } => TIXEL_ERR_DEVICE,
         Error::Network(_) => TIXEL_ERR_NETWORK,
         Error::Timeout => TIXEL_ERR_TIMEOUT,
         Error::InvalidPayload(_) | Error::InvalidUnitIndex(_) => TIXEL_ERR_INVALID_ARGUMENT,
@@ -1286,8 +1287,6 @@ macro_rules! client_unit_call {
     };
 }
 
-client_unit_call!(tixel_client_init_arrays, init_arrays);
-client_unit_call!(tixel_client_reset_arrays, reset_arrays);
 client_unit_call!(tixel_client_store_phase_correction, store_phase_correction);
 client_unit_call!(
     tixel_client_restore_phase_correction,
@@ -1390,34 +1389,6 @@ pub unsafe extern "C" fn tixel_client_read_firmware_version(
             |versions| {
                 into_handle(FirmwareVersionArray(
                     versions.into_iter().map(|v| vec![to_version(v)]).collect(),
-                ))
-                .cast()
-            },
-        );
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tixel_client_read_array_firmware_version(
-    client: *const ClientHandle,
-    cancel: *const CancelToken,
-    cb: CompletionCallback,
-    user_data: *mut c_void,
-) {
-    let Some((client, ctx)) = (unsafe { client_ctx(client, cb, user_data) }) else {
-        return;
-    };
-    unsafe {
-        spawn_completion(
-            ctx,
-            cancel,
-            async move { client.controller().read_array_firmware_version().await },
-            |versions| {
-                into_handle(FirmwareVersionArray(
-                    versions
-                        .into_iter()
-                        .map(|unit| unit.into_iter().map(to_version).collect())
-                        .collect(),
                 ))
                 .cast()
             },

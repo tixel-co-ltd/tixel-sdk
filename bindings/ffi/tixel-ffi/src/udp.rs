@@ -13,14 +13,14 @@ pub(crate) const TIXEL_IFACE_LOOPBACK: u8 = 2;
 #[derive(Clone, Copy)]
 pub struct TixelTransportOption {
     pub send_buffer_bytes: u64,
-    pub init_arrays_on_open: bool,
+    pub init_on_open: bool,
 }
 
 impl From<&TransportOption> for TixelTransportOption {
     fn from(option: &TransportOption) -> Self {
         Self {
             send_buffer_bytes: option.send_buffer_bytes.map_or(0, |b| b.get() as u64),
-            init_arrays_on_open: option.init_arrays_on_open,
+            init_on_open: option.init_on_open,
         }
     }
 }
@@ -57,7 +57,7 @@ pub(crate) unsafe fn to_transport_option(
     Ok(TransportOption {
         iface,
         send_buffer_bytes: NonZeroUsize::new(send_buffer_bytes),
-        init_arrays_on_open: option.init_arrays_on_open,
+        init_on_open: option.init_on_open,
         heartbeat_interval: None,
     })
 }
@@ -83,7 +83,7 @@ mod tests {
     fn default_option() -> TixelTransportOption {
         let mut option = TixelTransportOption {
             send_buffer_bytes: 1,
-            init_arrays_on_open: false,
+            init_on_open: false,
         };
         assert_eq!(
             unsafe { tixel_transport_option_default(&raw mut option) },
@@ -119,7 +119,7 @@ mod tests {
     fn every_field_reaches_the_rust_option() {
         let option = TixelTransportOption {
             send_buffer_bytes: 5,
-            init_arrays_on_open: false,
+            init_on_open: false,
         };
         let converted =
             unsafe { to_transport_option(TIXEL_IFACE_AUTO, std::ptr::null(), option) }.unwrap();
@@ -128,7 +128,7 @@ mod tests {
             TransportOption {
                 iface: Interface::Auto,
                 send_buffer_bytes: NonZeroUsize::new(5),
-                init_arrays_on_open: false,
+                init_on_open: false,
                 heartbeat_interval: None,
             }
         );

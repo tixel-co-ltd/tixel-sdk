@@ -27,9 +27,10 @@ pub fn invalid_argument<E: core::fmt::Display>(e: E) -> PyErr {
 pub fn client(e: tixel_rs::Error) -> PyErr {
     use tixel_rs::Error;
     let class = match &e {
-        Error::DeviceError { .. } | Error::UartError { .. } | Error::InvalidResponse => {
-            "DeviceError"
-        }
+        Error::DeviceError { .. }
+        | Error::UartError { .. }
+        | Error::InvalidResponse
+        | Error::FirmwareVersionMismatch { .. } => "DeviceError",
         Error::Network(_) | Error::InvalidUnitIndex(_) => "NetworkError",
         Error::InvalidPayload(_) => "InvalidArgumentError",
         Error::Timeout => "TimeoutError",

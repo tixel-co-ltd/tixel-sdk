@@ -121,8 +121,13 @@ impl Transport for EmbassyNetTransport {
 async fn heartbeat_task(controller: &'static Controller<EmbassyNetTransport>) -> ! {
     loop {
         Timer::after_secs(1).await;
-        if let Err(e) = controller.heartbeat().await {
-            warn!("heartbeat failed: {}", Display2Format(&e));
+        match controller.heartbeat().await {
+            Ok(devices) => {
+                for e in devices.iter().filter_map(|h| h.as_ref().err()) {
+                    warn!("device unhealthy: {}", Display2Format(e));
+                }
+            }
+            Err(e) => warn!("heartbeat failed: {}", Display2Format(&e)),
         }
     }
 }

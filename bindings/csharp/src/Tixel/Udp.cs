@@ -7,7 +7,7 @@ namespace Tixel
     internal struct TransportOptionNative
     {
         public ulong SendBufferBytes;
-        public byte InitArraysOnOpen;
+        public byte InitOnOpen;
     }
 
     internal static class TransportOptionDefaults
@@ -26,8 +26,8 @@ namespace Tixel
 
         public int? SendBufferBytes { get; init; }
 
-        private readonly bool? _initArraysOnOpen;
-        public bool InitArraysOnOpen { get => _initArraysOnOpen ?? TransportOptionDefaults.Native.InitArraysOnOpen != 0; init => _initArraysOnOpen = value; }
+        private readonly bool? _initOnOpen;
+        public bool InitOnOpen { get => _initOnOpen ?? TransportOptionDefaults.Native.InitOnOpen != 0; init => _initOnOpen = value; }
 
         internal TransportOptionNative ToNative() => new TransportOptionNative
         {
@@ -37,7 +37,7 @@ namespace Tixel
                 > 0 and var bytes => (ulong)bytes,
                 _ => throw OptionNative.OutOfRange("sendBufferBytes"),
             },
-            InitArraysOnOpen = OptionNative.Flag(InitArraysOnOpen),
+            InitOnOpen = OptionNative.Flag(InitOnOpen),
         };
     }
 }

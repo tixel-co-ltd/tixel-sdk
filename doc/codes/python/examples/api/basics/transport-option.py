@@ -4,12 +4,12 @@ from tixel import Interface, TransportOption
 
 iface = Interface.Auto
 send_buffer_bytes = None
-init_arrays_on_open = True
+init_on_open = True
 # ANCHOR: api
 TransportOption(
     iface=iface,
     send_buffer_bytes=send_buffer_bytes,
-    init_arrays_on_open=init_arrays_on_open,
+    init_on_open=init_on_open,
 )
 # ANCHOR_END: api
 

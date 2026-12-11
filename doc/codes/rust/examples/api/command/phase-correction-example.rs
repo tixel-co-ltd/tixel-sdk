@@ -16,7 +16,6 @@ async fn main() -> anyhow::Result<()> {
     client.send(SetPhaseCorrection { phases }).await?;
     // ANCHOR: store
     client.controller().store_phase_correction().await?;
-    client.controller().init_arrays().await?;
     // ANCHOR_END: store
 
     // ANCHOR: restore
