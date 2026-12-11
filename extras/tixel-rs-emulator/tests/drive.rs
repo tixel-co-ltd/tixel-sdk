@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use tixel_rs::Error;
+use tixel_rs::ErrorKind;
 use tixel_rs::commands::{FixedCompletionTime, Modulation, Pattern, SetSilencer, Synchronize};
 use tixel_rs::common::ULTRASOUND_PERIOD;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::ErrorKind;
 use tixel_rs::value::{Intensity, Phase, SamplingConfig};
 
 use tixel_rs_emulator::{Emulator, EmulatorError, RawColumn};
