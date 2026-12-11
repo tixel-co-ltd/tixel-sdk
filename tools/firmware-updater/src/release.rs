@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+
+use crate::report::log;
 use tixel_firmware_bundle::FirmwareBundle;
 
 const REPO: &str = "tixel-co-ltd/tixel-sdk";
@@ -64,11 +66,11 @@ pub(crate) fn fetch(version: &str, force_download: bool) -> Result<PathBuf> {
     let name = format!("tixel-firmware-{version}.txlfw");
     let dest = std::env::temp_dir().join(&name);
     if dest.is_file() && !force_download {
-        eprintln!("Using cached firmware bundle at {}", dest.display());
+        log!("Using cached firmware bundle at {}", dest.display());
         return Ok(dest);
     }
     let url = format!("https://github.com/{REPO}/releases/download/{TAG_PREFIX}{version}/{name}");
-    eprintln!("Downloading {url}");
+    log!("Downloading {url}");
     let bytes = get(&url, Duration::from_secs(600))?;
     FirmwareBundle::from_bytes(&bytes)
         .with_context(|| format!("downloaded file is not a valid firmware bundle: {url}"))?;

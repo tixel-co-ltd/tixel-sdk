@@ -19,13 +19,13 @@ fn spawn_tool(name: &str, args: &[String]) -> Result<ManagedProcess, String> {
     })
 }
 
-fn log_view(ui: &mut egui::Ui, proc: Option<&ManagedProcess>) {
+fn log_view<'a>(ui: &mut egui::Ui, lines: Option<impl Iterator<Item = &'a String>>) {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .stick_to_bottom(true)
-        .show(ui, |ui| match proc {
-            Some(proc) => {
-                for line in proc.logs() {
+        .show(ui, |ui| match lines {
+            Some(lines) => {
+                for line in lines {
                     ui.monospace(line);
                 }
             }

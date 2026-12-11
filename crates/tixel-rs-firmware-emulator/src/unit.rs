@@ -246,6 +246,9 @@ impl Unit {
             | Tag::ReleaseFailsafe => ok(Vec::new()),
             Tag::GatewayReadLastFault => ok(vec![0; size_of::<ReadLastFaultResponse>()]),
             Tag::GatewayResetArray => {
+                if delivery.broadcast {
+                    return None;
+                }
                 self.sync_enabled = false;
                 self.blocks.iter_mut().for_each(Block::power_cycle);
                 ok(Vec::new())
