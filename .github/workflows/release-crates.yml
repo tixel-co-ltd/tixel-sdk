@@ -42,7 +42,7 @@ jobs:
         with:
           tool: git-cliff
       - name: Generate release notes
-        run: git-cliff --current --strip header --output RELEASE_NOTES.md
+        run: git-cliff --latest --strip header --output RELEASE_NOTES.md
       - name: Create GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
