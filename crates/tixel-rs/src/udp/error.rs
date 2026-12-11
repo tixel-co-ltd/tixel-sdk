@@ -18,22 +18,22 @@ pub enum UdpError {
     NoLinkLocalAddress(String),
 
     #[error(
-        "no unit responded on any interface; if a Unit is connected, check the host firewall: \
-         the probe goes to ff02::1 but the reply comes from the Unit's own link-local address, \
+        "no device responded on any interface; if a device is connected, check the host firewall: \
+         the probe goes to ff02::1 but the reply comes from the device's own link-local address, \
          which stateful firewalls classify as an unsolicited inbound flow and drop. \
          Allow inbound UDP from source port {port} (e.g. \
          `ufw allow in on <iface> proto udp from fe80::/10 port {port}`)",
         port = TIXEL_UDP_PORT
     )]
-    NoUnitFound,
+    NoDeviceFound,
 
     #[error(
-        "units responded on multiple interfaces ({0}); specify one with TransportOption::iface"
+        "devices responded on multiple interfaces ({0}); specify one with TransportOption::iface"
     )]
     AmbiguousInterface(String),
 
-    #[error("enumeration failed: {0}")]
-    Enumeration(InitError),
+    #[error("device discovery failed: {0}")]
+    Discovery(InitError),
 
     #[error("geometry declares {expected} devices but {found} are attached")]
     DeviceCountMismatch { expected: usize, found: usize },

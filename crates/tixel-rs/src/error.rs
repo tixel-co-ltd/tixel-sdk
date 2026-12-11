@@ -1,21 +1,20 @@
-use alloc::vec::Vec;
 use core::time::Duration;
 
 use crate::instruction::HalError;
 use crate::udp::UdpError;
 use tixel_rs_core::params::{EMISSION_MAX_INDICES, MOD_BUFFER_SAMPLES, NUM_FOCI_MAX};
-use tixel_rs_core::protocol::{ErrorKind, MAX_PAYLOAD_SIZE};
+use tixel_rs_core::protocol::{ErrorKind as WireErrorKind, MAX_PAYLOAD_SIZE};
 
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     #[error("device {device} returned {kind:?}")]
-    DeviceError { device: usize, kind: ErrorKind },
-    #[error("UART transport error on device {device}: {kind:?} (lanes: {lane_diag:?})")]
-    UartError {
+    #[non_exhaustive]
+    DeviceError {
         device: usize,
         kind: ErrorKind,
-        lane_diag: Vec<ErrorKind>,
+        #[doc(hidden)]
+        wire: WireErrorKind,
     },
     #[error("timed out waiting for response")]
     Timeout,
@@ -25,12 +24,108 @@ pub enum Error {
     InvalidPayload(#[from] PayloadError),
     #[error("invalid response")]
     InvalidResponse,
-    #[error("unit {0} does not exist")]
-    InvalidUnitIndex(usize),
+    #[error("device {0} does not exist")]
+    InvalidDeviceIndex(usize),
     #[error(
         "device {device} runs an inconsistent firmware set; reinstall the firmware with tixel-firmware-updater"
     )]
     FirmwareVersionMismatch { device: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ErrorKind {
+    InvalidRequest,
+    InvalidBank,
+    InvalidSampleIndex,
+    InvalidDivider,
+    InvalidSize,
+    InvalidTransitionMode,
+    InvalidFociCount,
+    InvalidCoordShift,
+    InvalidSoundSpeed,
+    InvalidSilencerMode,
+    InvalidSilencerValue,
+    InvalidSilencerSetting,
+    InvalidBufferOffset,
+    InvalidPulseWidth,
+    InvalidSyncTime,
+    InvalidConfig,
+    NotInitialized,
+    FociNotConfigured,
+    PhaseCorrectionStoreFailed,
+    PhaseCorrectionNotStored,
+    PhaseCorrectionVersionMismatch,
+    PhaseCorrectionCorrupted,
+    FirmwareUpdateFailed,
+    Unsupported,
+    SyncLost,
+    Busy,
+    FailsafeConditionActive,
+    InternalFault,
+    Unknown,
+}
+
+impl ErrorKind {
+    pub(crate) fn from_wire(kind: WireErrorKind) -> Self {
+        match kind {
+            WireErrorKind::InvalidBlockId
+            | WireErrorKind::TooManyBlocks
+            | WireErrorKind::InvalidDiagTarget
+            | WireErrorKind::InvalidDiagRequest => Self::InvalidRequest,
+            WireErrorKind::InvalidBank => Self::InvalidBank,
+            WireErrorKind::InvalidSampleIndex => Self::InvalidSampleIndex,
+            WireErrorKind::InvalidDivider => Self::InvalidDivider,
+            WireErrorKind::InvalidSize => Self::InvalidSize,
+            WireErrorKind::InvalidTransitionMode => Self::InvalidTransitionMode,
+            WireErrorKind::InvalidFociCount => Self::InvalidFociCount,
+            WireErrorKind::InvalidCoordShift => Self::InvalidCoordShift,
+            WireErrorKind::InvalidSoundSpeed => Self::InvalidSoundSpeed,
+            WireErrorKind::InvalidSilencerMode => Self::InvalidSilencerMode,
+            WireErrorKind::InvalidSilencerValue => Self::InvalidSilencerValue,
+            WireErrorKind::InvalidSilencerSetting => Self::InvalidSilencerSetting,
+            WireErrorKind::InvalidBufferOffset => Self::InvalidBufferOffset,
+            WireErrorKind::InvalidPulseWidth => Self::InvalidPulseWidth,
+            WireErrorKind::InvalidSyncTime => Self::InvalidSyncTime,
+            WireErrorKind::InvalidConfig => Self::InvalidConfig,
+            WireErrorKind::NotInitialized => Self::NotInitialized,
+            WireErrorKind::FociNotConfigured => Self::FociNotConfigured,
+            WireErrorKind::PhaseCorrectionStoreFailed => Self::PhaseCorrectionStoreFailed,
+            WireErrorKind::PhaseCorrectionNotStored => Self::PhaseCorrectionNotStored,
+            WireErrorKind::PhaseCorrectionVersionMismatch => Self::PhaseCorrectionVersionMismatch,
+            WireErrorKind::PhaseCorrectionCorrupted => Self::PhaseCorrectionCorrupted,
+            WireErrorKind::FirmwareUpdaterErrorFlash
+            | WireErrorKind::FirmwareUpdaterErrorSignature
+            | WireErrorKind::FirmwareUpdaterErrorBadState => Self::FirmwareUpdateFailed,
+            WireErrorKind::UnknownCommand | WireErrorKind::NotSupportedTag => Self::Unsupported,
+            WireErrorKind::SyncLost => Self::SyncLost,
+            WireErrorKind::Busy => Self::Busy,
+            WireErrorKind::FailsafeConditionActive => Self::FailsafeConditionActive,
+            WireErrorKind::CrcMismatch
+            | WireErrorKind::InvalidPacketSize
+            | WireErrorKind::InvalidPacketAlignment
+            | WireErrorKind::UartTimeout
+            | WireErrorKind::UartIo
+            | WireErrorKind::UartCobsDecode
+            | WireErrorKind::UartBufferOverflow
+            | WireErrorKind::UartCrcMismatch
+            | WireErrorKind::UartRetry
+            | WireErrorKind::RealignTimeout
+            | WireErrorKind::DownstreamStateNotVerified => Self::InternalFault,
+            WireErrorKind::NoError | WireErrorKind::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl Error {
+    pub(crate) fn device(device: usize, kind: WireErrorKind) -> Self {
+        tracing::debug!("device {device} reported {kind:?}");
+        Self::DeviceError {
+            device,
+            kind: ErrorKind::from_wire(kind),
+            wire: kind,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,8 +207,9 @@ pub enum PayloadError {
         "focus geometry spans {max_axis_delta_mm} mm on one axis; the largest supported span is 3784 mm"
     )]
     FociOutOfRange { max_axis_delta_mm: u32 },
-    #[error("array module device id {device_id} does not exist")]
-    FociDeviceIdOutOfRange { device_id: u8 },
+    #[doc(hidden)]
+    #[error("block id {block_id} does not exist")]
+    FociBlockIdOutOfRange { block_id: u8 },
     #[error("sound speed {mm_per_s} mm/s cannot be represented on the wire")]
     SoundSpeedOutOfRange { mm_per_s: f32 },
     #[error("payload of {len} bytes exceeds the {max}-byte limit of one datagram", max = MAX_PAYLOAD_SIZE)]
@@ -122,12 +218,71 @@ pub enum PayloadError {
 
 pub(crate) fn convert_hal(device: usize, e: HalError) -> Error {
     match e {
-        HalError::RemoteError(kind) => Error::DeviceError { device, kind },
-        HalError::RemoteUartError { kind, lane_diag } => Error::UartError {
-            device,
-            kind,
-            lane_diag,
-        },
+        HalError::RemoteError(kind) => Error::device(device, kind),
+        HalError::RemoteUartError { kind, lane_diag } => {
+            tracing::debug!("device {device} per-lane status: {lane_diag:?}");
+            Error::device(device, kind)
+        }
         HalError::InvalidResponse => Error::InvalidResponse,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_wire_kind_folds_into_a_user_kind_without_developer_vocabulary() {
+        for code in 0..=u8::MAX {
+            let wire = WireErrorKind::from(code);
+            let kind = ErrorKind::from_wire(wire);
+            let name = alloc::format!("{kind:?}");
+            assert!(
+                ![
+                    "Uart",
+                    "Realign",
+                    "Block",
+                    "Array",
+                    "Gateway",
+                    "Downstream",
+                    "Diag"
+                ]
+                .iter()
+                .any(|w| name.contains(w)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn internal_link_failures_fold_into_internal_fault() {
+        for wire in [
+            WireErrorKind::UartTimeout,
+            WireErrorKind::UartIo,
+            WireErrorKind::UartCobsDecode,
+            WireErrorKind::UartBufferOverflow,
+            WireErrorKind::UartCrcMismatch,
+            WireErrorKind::UartRetry,
+            WireErrorKind::RealignTimeout,
+            WireErrorKind::DownstreamStateNotVerified,
+        ] {
+            assert_eq!(ErrorKind::from_wire(wire), ErrorKind::InternalFault);
+        }
+        assert_eq!(
+            ErrorKind::from_wire(WireErrorKind::InvalidBlockId),
+            ErrorKind::InvalidRequest
+        );
+        assert_eq!(ErrorKind::from_wire(WireErrorKind::Busy), ErrorKind::Busy);
+    }
+
+    #[test]
+    fn a_device_error_keeps_the_wire_kind_for_diagnostics() {
+        let Error::DeviceError { device, kind, wire } =
+            Error::device(3, WireErrorKind::UartTimeout)
+        else {
+            panic!("expected DeviceError");
+        };
+        assert_eq!((device, kind), (3, ErrorKind::InternalFault));
+        assert!(wire == WireErrorKind::UartTimeout);
     }
 }

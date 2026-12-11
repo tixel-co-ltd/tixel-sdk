@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use bytes::BytesMut;
-use tixel_protocol::{DeviceBlock, LaneMap, NUM_DEVICES_PER_LANE, ReadSyncDiagResponse};
+use tixel_protocol::{BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, ReadSyncDiagResponse};
 use zerocopy::FromBytes;
 
 use crate::{
@@ -27,8 +27,8 @@ pub struct ArraySyncDiag {
     pub stuck_stage: u8,
 }
 
-impl From<&DeviceBlock<ReadSyncDiagResponse>> for ArraySyncDiag {
-    fn from(block: &DeviceBlock<ReadSyncDiagResponse>) -> Self {
+impl From<&BlockSlot<ReadSyncDiagResponse>> for ArraySyncDiag {
+    fn from(block: &BlockSlot<ReadSyncDiagResponse>) -> Self {
         let wire = &block.body;
         Self {
             status: block.status(),
@@ -51,7 +51,7 @@ impl From<&DeviceBlock<ReadSyncDiagResponse>> for ArraySyncDiag {
 impl ArraySyncDiag {
     pub const FIRST_WAVE_PENDING: u32 = ReadSyncDiagResponse::FIRST_WAVE_PENDING;
 
-    /// A snapshot older than this means the device's drive loop is not running.
+    /// A snapshot older than this means the block's drive loop is not running.
     pub const SNAPSHOT_FRESH_LIMIT_US: u32 = 10_000;
 
     pub fn is_present(&self) -> bool {
@@ -107,7 +107,7 @@ impl core::fmt::Display for ArraySyncDiag {
 #[derive(Debug, Clone)]
 pub struct LaneSyncDiag {
     pub status: ErrorKind,
-    pub devices: [ArraySyncDiag; NUM_DEVICES_PER_LANE],
+    pub blocks: [ArraySyncDiag; NUM_BLOCKS_PER_LANE],
 }
 
 pub struct ArrayReadSyncDiag;
@@ -133,13 +133,13 @@ impl Response for ArrayReadSyncDiagResponse {
 
     fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
         let (lanes, _) =
-            <LaneMap<DeviceBlock<ReadSyncDiagResponse>>>::ref_from_prefix(&frame.payload)
+            <LaneMap<BlockSlot<ReadSyncDiagResponse>>>::ref_from_prefix(&frame.payload)
                 .map_err(|_| HalError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LaneSyncDiag {
                 status: lane.status(),
-                devices: core::array::from_fn(|dev| ArraySyncDiag::from(&lane.devices[dev])),
+                blocks: core::array::from_fn(|dev| ArraySyncDiag::from(&lane.blocks[dev])),
             })
             .collect())
     }
@@ -155,7 +155,7 @@ mod tests {
         snapshot_age_us: u32,
         first_wave_edges: u32,
     ) -> ArraySyncDiag {
-        let block = DeviceBlock {
+        let block = BlockSlot {
             status,
             body: ReadSyncDiagResponse {
                 snapshot_seq: snapshot_seq.into(),
@@ -168,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn a_status_of_zero_means_the_device_did_not_answer() {
+    fn a_status_of_zero_means_the_block_did_not_answer() {
         let absent = diag(0, 1, 0, 0);
         assert_eq!(absent.status, None);
         assert!(!absent.is_present());
@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn a_device_that_answered_with_an_error_is_present_but_not_ok() {
+    fn a_block_that_answered_with_an_error_is_present_but_not_ok() {
         let failed = diag(u8::from(ErrorKind::UartTimeout), 1, 0, 0);
         assert_eq!(failed.status, Some(ErrorKind::UartTimeout));
         assert!(failed.is_present());

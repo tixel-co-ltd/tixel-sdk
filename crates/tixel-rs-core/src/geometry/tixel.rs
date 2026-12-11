@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion};
 use tixel_protocol::{
-    LANES_PER_UNIT, NUM_DEVICES_PER_LANE, TRANSDUCERS_PER_DEVICE, TRANSDUCERS_PER_LANE,
+    LANES_PER_UNIT, NUM_BLOCKS_PER_LANE, TRANSDUCERS_PER_BLOCK, TRANSDUCERS_PER_LANE,
 };
 
 use super::device::Device;
@@ -14,9 +14,13 @@ pub struct Tixel {
 }
 
 impl Tixel {
+    #[doc(hidden)]
     pub const LANES: usize = LANES_PER_UNIT;
-    pub const DEVICES_PER_LANE: usize = NUM_DEVICES_PER_LANE;
-    pub const TRANSDUCERS_PER_DEVICE: usize = TRANSDUCERS_PER_DEVICE;
+    #[doc(hidden)]
+    pub const BLOCKS_PER_LANE: usize = NUM_BLOCKS_PER_LANE;
+    #[doc(hidden)]
+    pub const TRANSDUCERS_PER_BLOCK: usize = TRANSDUCERS_PER_BLOCK;
+    #[doc(hidden)]
     pub const TRANSDUCERS_PER_LANE: usize = TRANSDUCERS_PER_LANE;
 
     pub const GRID_X: usize = 20;

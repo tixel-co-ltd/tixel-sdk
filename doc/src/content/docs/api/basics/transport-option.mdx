@@ -24,19 +24,19 @@ Tixel とは IPv6 リンクローカルの UDP で通信します.
 | --------------------- | ----------- | -------- | --------------------------------------------------------------------------------------------- |
 | `iface`               | `Interface` | `Auto`   | 接続先                                                                                        |
 | `send_buffer_bytes`   | `Option<NonZeroUsize>` | `None` | UDP ソケットの送信バッファサイズ (バイト). `None` で OS の既定値                    |
-| `init_on_open`        | `bool`      | `true`   | `open` 時に全 Unit の PTP ロックを待ってから Unit を初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送るか                 |
+| `init_on_open`        | `bool`      | `true`   | `open` 時に全デバイスの PTP ロックを待ってからデバイスを初期化し, [`Clear`](/tixel-sdk/api/command/clear/) を送るか                 |
 | `heartbeat_interval`  | `Option<Duration>` | `None` | `Client` が生存確認を送る間隔. `None` で送らない ([フェイルセーフ](/tixel-sdk/guide/failsafe/) 参照. Rust のみ) |
 
 基本的に `iface` 以外を変更することは推奨しません.
 
 `init_on_open = true` (既定) のとき, `open` の直後は出力が止まっています.
-`false` にすると, `open` は Unit の状態を変えません.
+`false` にすると, `open` はデバイスの状態を変えません.
 初期化に失敗して `open` できない場合に使います.
 
 ## 待ち時間
 
 `TransportOption` にタイムアウトの設定はありません.
-`open` や `send` は, 全 Unit の応答がそろうまで待ち続けます.
+`open` や `send` は, 全デバイスの応答がそろうまで待ち続けます.
 締切が必要な場合は, 呼び出し側で待つ処理を打ち切ってください.
 Rust では `tokio::time::timeout`, Python では `asyncio.wait_for`, C# では `CancellationToken` を使います.
 打ち切った後も, 同じ `Client` をそのまま使い続けられます.
@@ -47,12 +47,12 @@ Rust では `tokio::time::timeout`, Python では `asyncio.wait_for`, C# では 
 
 | 値              | 接続先                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------- |
-| `Auto`          | Unit が応答したネットワークインタフェース                                                              |
+| `Auto`          | デバイスが応答したネットワークインタフェース                                                              |
 | `Name(..)`      | 名前で指定したネットワークインタフェースにつながっている実機                                            |
 | `Loopback(port)` | ループバック上の指定ポートで待ち受けている [Simulator](/tixel-sdk/guide/simulator/)                     |
 
-`Auto` は IPv6 リンクローカルアドレスを持つすべてのインタフェースに問い合わせ, Unit が応答したインタフェースを使います.
-どのインタフェースからも応答が無ければ `UdpError::NoUnitFound`, 複数のインタフェースから応答があれば `UdpError::AmbiguousInterface` になります.
+`Auto` は IPv6 リンクローカルアドレスを持つすべてのインタフェースに問い合わせ, デバイスが応答したインタフェースを使います.
+どのインタフェースからも応答が無ければ `UdpError::NoDeviceFound`, 複数のインタフェースから応答があれば `UdpError::AmbiguousInterface` になります.
 後者の場合は `Name` でインタフェースを指定します.
 
 `Name` で指定したインタフェースが存在しなければ `UdpError::InterfaceNotFound`, IPv6 リンクローカルアドレスを持たなければ `UdpError::NoLinkLocalAddress` になります.

@@ -1,6 +1,6 @@
 ---
 title: Synchronize
-description: Unit 間の出力を揃える Synchronize
+description: デバイス間の出力を揃える Synchronize
 sidebar:
   order: 10.5
 srcPath: crates/tixel-rs/src/commands/operation/control.rs
@@ -15,13 +15,13 @@ import csFullSample from "@codes/csharp/examples/api/command/synchronize-example
 import csSample from "@codes/csharp/examples/api/command/synchronize.cs?raw";
 import { excerpt } from "@lib/excerpt";
 
-`Synchronize` は, 全 Unit の出力のタイミングと, Modulation や STM の再生位置を揃えるコマンドです.
+`Synchronize` は, 全デバイスの出力のタイミングと, Modulation や STM の再生位置を揃えるコマンドです.
 `Controller::open` の後に必ず送ってください.
-一部の Unit だけ電源を入れ直した場合なども, 送り直せば揃います.
+一部のデバイスだけ電源を入れ直した場合なども, 送り直せば揃います.
 
 `Synchronize` の間は出力が途切れ, 完了までに 1 秒以上かかります.
 揃ったことを確認してから返ります.
-揃わなければ揃うまで再試行し, 時刻同期 (PTP) を失っている Unit があれば同期が戻るまで待ちます ([時刻同期](/tixel-sdk/guide/time-sync/) 参照).
+揃わなければ揃うまで再試行し, 時刻同期 (PTP) を失っているデバイスがあれば同期が戻るまで待ちます ([時刻同期](/tixel-sdk/guide/time-sync/) 参照).
 待ち時間に上限はないので, 上限が必要な場合は `tokio::time::timeout` などで包んでください.
 
 ## API

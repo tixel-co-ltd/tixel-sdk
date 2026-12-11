@@ -18,7 +18,7 @@ pub struct ReadSyncDiagResponse {
 }
 
 impl ReadSyncDiagResponse {
-    /// `first_wave_edges` until the device has counted the first wave after a realign.
+    /// `first_wave_edges` until the block has counted the first wave after a realign.
     pub const FIRST_WAVE_PENDING: u32 = u32::MAX;
 
     pub const fn zeroed() -> Self {

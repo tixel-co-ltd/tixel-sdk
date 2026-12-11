@@ -9,5 +9,5 @@ Tixel を使い始めるための準備を, 以下の順に説明します.
 
 - [ハードウェア](/tixel-sdk/getting-started/setup/hardware/): Tixel Unit と PC を接続する
 - [ホストのネットワーク設定](/tixel-sdk/getting-started/setup/network/): ホストのファイアウォールと NIC を設定する
-- [ファームウェア](/tixel-sdk/getting-started/setup/firmware/): Unit のファームウェアを対応バージョンへ更新する
+- [ファームウェア](/tixel-sdk/getting-started/setup/firmware/): デバイスのファームウェアを対応バージョンへ更新する
 - [ソフトウェア](/tixel-sdk/getting-started/setup/software/): SDK ライブラリを依存に追加する

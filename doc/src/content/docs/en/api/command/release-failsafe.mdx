@@ -19,13 +19,13 @@ import { excerpt } from "@lib/excerpt";
 For the failsafe conditions and settings, see [Failsafe](/tixel-sdk/en/guide/failsafe/).
 
 The output before the stop resumes as is.
-It does nothing to Units that are not stopped by failsafe.
-A Unit whose trigger condition still holds (e.g. still without time synchronization) cannot resume, and the result is an error (`ErrorKind::FailsafeConditionActive`).
-If the condition holds again after the release, the Unit enters failsafe again.
+It does nothing to devices that are not stopped by failsafe.
+A device whose trigger condition still holds (e.g. still without time synchronization) cannot resume, and the result is an error (`ErrorKind::FailsafeConditionActive`).
+If the condition holds again after the release, the device enters failsafe again.
 
 [Clear](/tixel-sdk/en/api/command/clear/) does not release failsafe.
 
-`ReleaseFailsafe` takes a while to reply because the Unit stops the whole chain to release it.
+`ReleaseFailsafe` takes a while to reply because the devices stop the whole chain to release it.
 
 ## API
 

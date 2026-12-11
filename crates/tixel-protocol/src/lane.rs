@@ -1,17 +1,17 @@
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-use crate::{ErrorKind, LANES_PER_UNIT, NUM_DEVICES_PER_LANE};
+use crate::{ErrorKind, LANES_PER_UNIT, NUM_BLOCKS_PER_LANE};
 
-/// One lane's slot in an aggregated response: the lane status followed by one entry per device.
+/// One lane's slot in an aggregated response: the lane status followed by one entry per block.
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
 #[repr(C)]
-pub struct LaneBlock<T> {
+pub struct LaneSlot<T> {
     pub status: u8,
-    pub devices: [T; NUM_DEVICES_PER_LANE],
+    pub blocks: [T; NUM_BLOCKS_PER_LANE],
 }
 
-impl<T> LaneBlock<T> {
+impl<T> LaneSlot<T> {
     pub fn status(&self) -> ErrorKind {
         ErrorKind::from(self.status)
     }
@@ -21,19 +21,19 @@ impl<T> LaneBlock<T> {
     }
 }
 
-/// One device's slot in an aggregated response: the device status followed by its body.
+/// One block's slot in an aggregated response: the block status followed by its body.
 ///
-/// A status of 0 is not a valid [`ErrorKind`], so the Gateway leaves it there for devices that
+/// A status of 0 is not a valid [`ErrorKind`], so the Gateway leaves it there for blocks that
 /// did not answer.
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
 #[repr(C)]
-pub struct DeviceBlock<T> {
+pub struct BlockSlot<T> {
     pub status: u8,
     pub body: T,
 }
 
-impl<T> DeviceBlock<T> {
+impl<T> BlockSlot<T> {
     pub fn status(&self) -> Option<ErrorKind> {
         (self.status != 0).then(|| ErrorKind::from(self.status))
     }
@@ -43,8 +43,8 @@ impl<T> DeviceBlock<T> {
     }
 }
 
-/// The whole payload of an aggregated response: one [`LaneBlock`] per lane.
-pub type LaneMap<T> = [LaneBlock<T>; LANES_PER_UNIT];
+/// The whole payload of an aggregated response: one [`LaneSlot`] per lane.
+pub type LaneMap<T> = [LaneSlot<T>; LANES_PER_UNIT];
 
 #[cfg(test)]
 mod tests {
@@ -52,16 +52,16 @@ mod tests {
     use crate::ReadSyncDiagResponse;
 
     #[test]
-    fn a_device_block_is_the_status_byte_followed_by_the_body() {
+    fn a_block_slot_is_the_status_byte_followed_by_the_body() {
         assert_eq!(
-            size_of::<DeviceBlock<ReadSyncDiagResponse>>(),
+            size_of::<BlockSlot<ReadSyncDiagResponse>>(),
             1 + size_of::<ReadSyncDiagResponse>()
         );
     }
 
     #[test]
-    fn a_device_block_status_of_zero_means_no_response() {
-        let mut block = DeviceBlock {
+    fn a_block_slot_status_of_zero_means_no_response() {
+        let mut block = BlockSlot {
             status: 0,
             body: 0u8,
         };
@@ -70,18 +70,18 @@ mod tests {
         assert_eq!(block.status(), Some(ErrorKind::NoError));
     }
 
-    /// A lane block is the status byte immediately followed by the per-device entries, with no
+    /// A lane block is the status byte immediately followed by the per-block entries, with no
     /// padding in between; the Gateway writes it and the client reads it as one array.
     #[test]
-    fn a_lane_block_is_packed() {
-        assert_eq!(size_of::<LaneBlock<u8>>(), 1 + NUM_DEVICES_PER_LANE);
+    fn a_lane_slot_is_packed() {
+        assert_eq!(size_of::<LaneSlot<u8>>(), 1 + NUM_BLOCKS_PER_LANE);
         assert_eq!(
-            size_of::<LaneBlock<ReadSyncDiagResponse>>(),
-            1 + NUM_DEVICES_PER_LANE * size_of::<ReadSyncDiagResponse>()
+            size_of::<LaneSlot<ReadSyncDiagResponse>>(),
+            1 + NUM_BLOCKS_PER_LANE * size_of::<ReadSyncDiagResponse>()
         );
         assert_eq!(
             size_of::<LaneMap<ReadSyncDiagResponse>>(),
-            LANES_PER_UNIT * size_of::<LaneBlock<ReadSyncDiagResponse>>()
+            LANES_PER_UNIT * size_of::<LaneSlot<ReadSyncDiagResponse>>()
         );
     }
 }

@@ -1,6 +1,6 @@
 ---
 title: Geometry
-description: Geometry, the physical layout of the Units
+description: Geometry, the physical layout of the devices
 sidebar:
   order: 0
 srcPath: crates/tixel-rs-core/src/geometry/mod.rs
@@ -19,26 +19,26 @@ import { excerpt } from "@lib/excerpt";
 <Fragment slot="rust">
 <Code code={excerpt(sample, "api")} lang="rust" />
 
-`Tixel::new(origin, rotation)` builds one Unit from its origin (`Point3`) and orientation (`UnitQuaternion`).
-`Tixel::default()` is a Unit at the origin without rotation.
+`Tixel::new(origin, rotation)` builds one device from its origin (`Point3`) and orientation (`UnitQuaternion`).
+`Tixel::default()` is a device at the origin without rotation.
 </Fragment>
 <Fragment slot="python">
 <Code code={excerpt(pySample, "api")} lang="python" />
 
-`Tixel(origin, rotation)` builds one Unit from its origin and orientation (a unit quaternion `[w, x, y, z]`).
-`Tixel()` is a Unit at the origin without rotation.
+`Tixel(origin, rotation)` builds one device from its origin and orientation (a unit quaternion `[w, x, y, z]`).
+`Tixel()` is a device at the origin without rotation.
 </Fragment>
 <Fragment slot="csharp">
 <Code code={excerpt(csSample, "api")} lang="csharp" />
 
-`new TixelDevice(origin, rotation)` builds one Unit from its origin (`Vector3`) and orientation (`Quaternion`).
-`new TixelDevice()` is a Unit at the origin without rotation.
+`new TixelDevice(origin, rotation)` builds one device from its origin (`Vector3`) and orientation (`Quaternion`).
+`new TixelDevice()` is a device at the origin without rotation.
 </Fragment>
 </CodeTabs>
 
-When several Units are passed to `Geometry::new`, device indices (`idx`) are assigned in order from the first one.
-One device corresponds to one Unit.
-Pass the Units to `Geometry::new` in order, starting from the one closest to the PC.
+When several devices are passed to `Geometry::new`, device indices (`idx`) are assigned in order from the first one.
+One device corresponds to one Tixel Unit.
+Pass the devices to `Geometry::new` in order, starting from the one closest to the PC.
 
 ## API
 
@@ -62,7 +62,7 @@ All buffers are two-dimensional, `[device][transducer]`, with the transducers in
 
 ## Device
 
-Represents a single device (Unit).
+Represents a single device.
 Obtained via `geometry[i]` or by iterating over `&geometry`.
 It gives the position of each transducer and the orientation of the device.
 The transducer normal is shared within a device and is returned by `axial_direction()`.
@@ -85,7 +85,7 @@ The transducer normal is shared within a device and is returned by `axial_direct
 ## Coordinate helpers
 
 There are helpers to build coordinates.
-Their arguments are `Length`, so units can be given as in `150 * mm` (see [Units](/tixel-sdk/en/api/basics/units/)).
+Their arguments are `Length`, so you can write lengths such as `150 * mm` (see [Units](/tixel-sdk/en/api/basics/units/)).
 Coordinates are stored in mm.
 
 | Function            | Returns         | Description                                  |

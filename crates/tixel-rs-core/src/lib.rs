@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod common;
 pub mod geometry;
 pub mod params;
+#[doc(hidden)]
 pub mod protocol;
 pub mod value;
 
@@ -16,7 +17,7 @@ pub use geometry::{
     Device, Geometry, Point3, Quaternion, Tixel, TransducerMask, TransducerMaskError,
     UnitQuaternion, UnitVector3, Vector3, offset, point,
 };
-pub use protocol::{ErrorKind, FirmwareVersion};
+pub use protocol::FirmwareVersion;
 
 #[cfg(test)]
 #[macro_export]

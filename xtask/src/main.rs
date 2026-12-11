@@ -14,6 +14,7 @@ mod license;
 mod py;
 mod rust;
 mod simulator;
+mod terminology;
 mod tool;
 mod unity;
 mod util;
@@ -119,6 +120,10 @@ enum TopCmd {
     },
     #[command(about = "Remove the build outputs of the workspace and the documentation site")]
     Clean(CleanArgs),
+    #[command(
+        about = "Find developer vocabulary (Gateway, lane, unit, ...) on the public SDK surface"
+    )]
+    Terminology,
     #[command(about = "Dependency license and advisory checks with cargo-deny")]
     License {
         #[command(subcommand)]
@@ -154,6 +159,7 @@ fn main() -> Result<(), DynError> {
         TopCmd::Actions { cmd } => actions::run_actions(cmd),
         TopCmd::Clean(args) => clean::run(&args),
         TopCmd::License { cmd } => license::run_license(cmd),
+        TopCmd::Terminology => terminology::run_terminology(),
         TopCmd::Changelog => changelog::run_changelog(),
         TopCmd::BumpVersion { version } => bump::run(&version),
     }

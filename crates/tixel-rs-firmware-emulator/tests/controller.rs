@@ -71,8 +71,8 @@ async fn a_uniform_pattern_reaches_every_transducer() {
     transport.advance(Duration::from_micros(250), |_| {});
     transport.with_chain(|chain| {
         for unit in chain.units() {
-            for device in unit.devices() {
-                assert!(device.output().iter().all(|drive| *drive
+            for block in unit.blocks() {
+                assert!(block.output().iter().all(|drive| *drive
                     == Drive {
                         phase: 0x40,
                         pulse_width: PWE_TABLE_DEFAULT[255]
@@ -107,9 +107,9 @@ async fn each_drives_only_the_assigned_unit() {
             .units()
             .iter()
             .map(|unit| {
-                unit.devices()
+                unit.blocks()
                     .iter()
-                    .all(|device| device.output().iter().all(|drive| drive.pulse_width != 0))
+                    .all(|block| block.output().iter().all(|drive| drive.pulse_width != 0))
             })
             .collect();
         assert_eq!(lit, vec![false, true]);
@@ -122,7 +122,7 @@ async fn the_realign_sequence_completes() {
     transport.advance(Duration::from_millis(1), |_| {});
     controller.send(Synchronize).await.unwrap();
     transport.with_chain(|chain| {
-        let waves = chain.units()[0].devices()[0].wave_count();
+        let waves = chain.units()[0].blocks()[0].wave_count();
         assert!(waves < 40_000, "{waves}");
     });
 }
@@ -304,7 +304,7 @@ fn invalid_requests_return_the_specified_error_kind() {
         (
             Tag::ArrayConfigFociTransducers,
             vec![6; 2 + 448],
-            ErrorKind::InvalidDeviceId,
+            ErrorKind::InvalidBlockId,
         ),
         (
             Tag::ArrayConfigSilencer,

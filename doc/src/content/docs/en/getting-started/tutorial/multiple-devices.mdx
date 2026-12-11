@@ -1,0 +1,54 @@
+---
+title: Multiple Devices
+description: Daisy-chain several devices and treat them as one phased array
+sidebar:
+  order: 2
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/multiple-devices.rs?raw";
+import pySample from "@codes/python/examples/tutorial/multiple-devices.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/multiple-devices.cs?raw";
+
+Several daisy-chained devices can be treated as one large phased array.
+
+When using several devices, pass `Tixel` values to `Geometry::new` **in the order the devices are connected**.
+The devices are numbered 0, 1, 2, ... starting from the one closest to the PC (see [Hardware](/tixel-sdk/en/getting-started/setup/hardware/)).
+The following shows the steps for connecting two devices.
+
+## Translation Only
+
+For example, if the first device is placed on the left and the second on the right, and the global coordinates are taken to be the same as the local coordinates of the first device, the code is as follows.
+
+<CodeTabs rust={excerpt(sample, "translation")} python={excerpt(pySample, "translation")} csharp={excerpt(csSample, "translation")} />
+
+Here the first argument is the position of the device in global coordinates and the second argument is its rotation.
+The position of a device is the position of its 0th transducer.
+`Tixel::DEVICE_WIDTH` is the width of a device (210 mm).
+
+### Choosing the Global Coordinates
+
+The origin and orientation of the global coordinates used in the SDK can be chosen freely.
+For example, if the global coordinates are taken to be the same as the local coordinates of the second device, the first device is shifted in the -x direction as follows.
+
+<CodeTabs rust={excerpt(sample, "global")} python={excerpt(pySample, "global")} csharp={excerpt(csSample, "global")} />
+
+## Translation and Rotation
+
+The rotation of a device is given by the second argument of `Tixel::new` (a `UnitQuaternion`).
+For example, placing the second device in the +z direction and rotating it by 90° around the y axis looks like this.
+
+<CodeTabs rust={excerpt(sample, "rotation")} python={excerpt(pySample, "rotation")} csharp={excerpt(csSample, "rotation")} />
+
+## Synchronization Between Devices
+
+Align the output of the devices by sending `Synchronize` after open.
+
+<CodeTabs rust={excerpt(sample, "synchronize")} python={excerpt(pySample, "synchronize")} csharp={excerpt(csSample, "synchronize")} />
+
+If only some of the devices are power-cycled, for example, the playback positions of modulation and so on become misaligned between the devices.
+In that case, send `Synchronize` again to align them.
+The output is interrupted during `Synchronize`.
+
+See [Time Synchronization](/tixel-sdk/en/guide/time-sync/) for details on clock synchronization.

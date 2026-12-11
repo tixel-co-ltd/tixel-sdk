@@ -4,7 +4,7 @@ use tixel_protocol::{
     Intensity, MAX_COORD_SHIFT, MAX_FOCI, MAX_PULSE_WIDTH, MOD_BUF_SIZE, OUTPUT_MASK_UNITY,
     PATTERN_DATA_SIZE, PATTERN_DIVIDER_SILENCED_MIN, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES,
     PWE_TABLE_SIZE, Phase, SILENCER_FLAG_STRICT_MODE, SILENCER_FLAGS_MASK,
-    SILENCER_MODE_FIXED_COMPLETION_TIME, SILENCER_MODE_MAX, TRANSDUCERS_PER_DEVICE, Tag,
+    SILENCER_MODE_FIXED_COMPLETION_TIME, SILENCER_MODE_MAX, TRANSDUCERS_PER_BLOCK, Tag,
     TransitionMode, WritePatternComponentRequest, WritePatternFociRequest,
     WritePatternFusedRequest, unpack_emission,
 };
@@ -16,7 +16,7 @@ use crate::silencer::{IntensitySilencer, PhaseSilencer, SilencerSettings};
 use crate::tables::{FociConfig, PWE_TABLE_DEFAULT, Position, expand_foci, mul_255};
 
 const SAMPLES: usize = PATTERN_MAX_SAMPLES as usize;
-const CHANNELS: usize = TRANSDUCERS_PER_DEVICE;
+const CHANNELS: usize = TRANSDUCERS_PER_BLOCK;
 
 fn sample_slot(bank: u8, index: u16) -> usize {
     usize::from(bank) * SAMPLES + usize::from(index)
@@ -35,8 +35,8 @@ struct Completion {
 }
 
 #[derive(Clone)]
-pub struct Device {
-    device_id: u8,
+pub struct Block {
+    block_id: u8,
     pattern_phases: Vec<[Phase; CHANNELS]>,
     pattern_intensities: Vec<[Intensity; CHANNELS]>,
     pattern_configs: [PlaybackConfig; NUM_BANKS],
@@ -113,11 +113,11 @@ fn buffer_write(payload: &[u8], capacity: usize) -> Result<(usize, &[u8]), Error
     Ok((offset, data))
 }
 
-impl Device {
+impl Block {
     #[must_use]
-    pub fn new(device_id: u8) -> Self {
-        let mut device = Self {
-            device_id,
+    pub fn new(block_id: u8) -> Self {
+        let mut block = Self {
+            block_id,
             pattern_phases: vec![[Phase::ZERO; CHANNELS]; NUM_BANKS * SAMPLES],
             pattern_intensities: vec![[Intensity::MIN; CHANNELS]; NUM_BANKS * SAMPLES],
             pattern_configs: [PlaybackConfig::STATIC; NUM_BANKS],
@@ -142,13 +142,13 @@ impl Device {
             modulation_position: (0, 0),
             output: [Drive::default(); CHANNELS],
         };
-        device.clear();
-        device
+        block.clear();
+        block
     }
 
     #[must_use]
-    pub const fn device_id(&self) -> u8 {
-        self.device_id
+    pub const fn block_id(&self) -> u8 {
+        self.block_id
     }
 
     #[must_use]
@@ -225,7 +225,7 @@ impl Device {
 
     pub(crate) fn power_cycle(&mut self) {
         let stored_correction = self.stored_correction;
-        *self = Self::new(self.device_id);
+        *self = Self::new(self.block_id);
         self.stored_correction = stored_correction;
     }
 
@@ -300,7 +300,7 @@ impl Device {
     }
 
     fn own<'a>(&self, lane: &'a [u8]) -> &'a [u8] {
-        let start = usize::from(self.device_id - 1) * CHANNELS;
+        let start = usize::from(self.block_id - 1) * CHANNELS;
         &lane[start..start + CHANNELS]
     }
 
@@ -395,7 +395,7 @@ impl Device {
                 if payload.len() < PATTERN_DATA_SIZE {
                     return Err(ErrorKind::InvalidPacketSize);
                 }
-                let values = self.own(payload).try_into().expect("one device's slice");
+                let values = self.own(payload).try_into().expect("one block's slice");
                 if tag == Tag::ArrayWriteOutputMask {
                     self.mask = values;
                 } else {
@@ -642,18 +642,18 @@ mod tests {
 
     #[test]
     fn a_fused_write_drives_the_transducers_through_the_silencer() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         let disable = silencer(0, 0, 0xFF00, 0xFF00);
         assert_eq!(
-            device.handle(Tag::ArrayConfigSilencer, &disable),
+            block.handle(Tag::ArrayConfigSilencer, &disable),
             ErrorKind::NoError
         );
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternFused, &fused(64, 255)),
+            block.handle(Tag::ArrayWritePatternFused, &fused(64, 255)),
             ErrorKind::NoError
         );
-        device.tick();
-        assert!(device.output().iter().all(|d| *d
+        block.tick();
+        assert!(block.output().iter().all(|d| *d
             == Drive {
                 phase: 64,
                 pulse_width: 128
@@ -662,37 +662,37 @@ mod tests {
 
     #[test]
     fn writes_outside_the_buffer_are_rejected() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternPhase, &lane_write(2, 0, 0)),
+            block.handle(Tag::ArrayWritePatternPhase, &lane_write(2, 0, 0)),
             ErrorKind::InvalidBank
         );
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternPhase, &lane_write(0, 1024, 0)),
+            block.handle(Tag::ArrayWritePatternPhase, &lane_write(0, 1024, 0)),
             ErrorKind::InvalidSampleIndex
         );
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternPhase, &[0, 0]),
+            block.handle(Tag::ArrayWritePatternPhase, &[0, 0]),
             ErrorKind::InvalidPacketSize
         );
         let pwe = [U32::new(250).as_bytes(), &[0u8; 7]].concat();
         assert_eq!(
-            device.handle(Tag::ArrayWritePulseWidthBuf, &pwe),
+            block.handle(Tag::ArrayWritePulseWidthBuf, &pwe),
             ErrorKind::InvalidBufferOffset
         );
         let pwe = [U32::new(0).as_bytes(), &[129u8]].concat();
         assert_eq!(
-            device.handle(Tag::ArrayWritePulseWidthBuf, &pwe),
+            block.handle(Tag::ArrayWritePulseWidthBuf, &pwe),
             ErrorKind::InvalidPulseWidth
         );
     }
 
     #[test]
     fn a_strict_silencer_rejects_a_pattern_faster_than_its_completion() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         let strict = silencer(1, SILENCER_FLAG_STRICT_MODE, 40, 10);
         assert_eq!(
-            device.handle(Tag::ArrayConfigSilencer, &strict),
+            block.handle(Tag::ArrayConfigSilencer, &strict),
             ErrorKind::NoError
         );
         let config = ConfigPatternRequest {
@@ -703,7 +703,7 @@ mod tests {
             rep: 0.into(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigPattern, config.as_bytes()),
+            block.handle(Tag::ArrayConfigPattern, config.as_bytes()),
             ErrorKind::InvalidSilencerSetting
         );
         let config = ConfigPatternRequest {
@@ -711,7 +711,7 @@ mod tests {
             ..config
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigPattern, config.as_bytes()),
+            block.handle(Tag::ArrayConfigPattern, config.as_bytes()),
             ErrorKind::NoError
         );
         let change = ChangePatternBankRequest {
@@ -719,21 +719,21 @@ mod tests {
             transition_mode: 0,
         };
         assert_eq!(
-            device.handle(Tag::ArrayChangePatternBank, change.as_bytes()),
+            block.handle(Tag::ArrayChangePatternBank, change.as_bytes()),
             ErrorKind::InvalidSilencerSetting
         );
     }
 
     #[test]
     fn the_mask_and_correction_apply_before_the_silencer() {
-        let mut device = Device::new(2);
-        device.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
+        let mut block = Block::new(2);
+        block.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
         let mut mask = vec![255u8; PATTERN_DATA_SIZE];
         mask[CHANNELS..2 * CHANNELS].fill(128);
-        device.handle(Tag::ArrayWriteOutputMask, &mask);
+        block.handle(Tag::ArrayWriteOutputMask, &mask);
         let mut correction = vec![0u8; PATTERN_DATA_SIZE];
         correction[CHANNELS..2 * CHANNELS].fill(10);
-        device.handle(Tag::ArrayWritePhaseCorrection, &correction);
+        block.handle(Tag::ArrayWritePhaseCorrection, &correction);
         let packed = pack_emission(Phase(0), Intensity(255));
         let header = WritePatternComponentRequest {
             bank: PatternBank::B1,
@@ -742,7 +742,7 @@ mod tests {
         };
         let packed = [header.as_bytes(), &[packed; PATTERN_DATA_SIZE]].concat();
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternPacked, &packed),
+            block.handle(Tag::ArrayWritePatternPacked, &packed),
             ErrorKind::NoError
         );
         assert_eq!(PACKED_INTENSITY_STEP * 3, 255);
@@ -750,10 +750,10 @@ mod tests {
             bank: PatternBank::B1,
             transition_mode: 0,
         };
-        device.handle(Tag::ArrayChangePatternBank, change.as_bytes());
-        device.tick();
+        block.handle(Tag::ArrayChangePatternBank, change.as_bytes());
+        block.tick();
         assert_eq!(
-            device.output()[0],
+            block.output()[0],
             Drive {
                 phase: 10,
                 pulse_width: PWE_TABLE_DEFAULT[128]
@@ -763,10 +763,10 @@ mod tests {
 
     #[test]
     fn a_strict_silencer_rejects_a_modulation_faster_than_its_intensity_completion() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         let strict = silencer(1, SILENCER_FLAG_STRICT_MODE, 40, 10);
         assert_eq!(
-            device.handle(Tag::ArrayConfigSilencer, &strict),
+            block.handle(Tag::ArrayConfigSilencer, &strict),
             ErrorKind::NoError
         );
         let config = tixel_protocol::ConfigModulationRequest {
@@ -777,7 +777,7 @@ mod tests {
             rep: 0.into(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigModulation, config.as_bytes()),
+            block.handle(Tag::ArrayConfigModulation, config.as_bytes()),
             ErrorKind::InvalidSilencerSetting
         );
         let config = tixel_protocol::ConfigModulationRequest {
@@ -785,7 +785,7 @@ mod tests {
             ..config
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigModulation, config.as_bytes()),
+            block.handle(Tag::ArrayConfigModulation, config.as_bytes()),
             ErrorKind::NoError
         );
     }
@@ -793,17 +793,17 @@ mod tests {
     #[test]
     fn the_silencer_ramps_a_modulation_step_linearly() {
         const STEPS: u16 = 10;
-        let mut device = Device::new(1);
-        device.handle(
+        let mut block = Block::new(1);
+        block.handle(
             Tag::ArrayConfigSilencer,
             &silencer(SILENCER_MODE_FIXED_COMPLETION_TIME, 0, 1, STEPS),
         );
         assert_eq!(
-            device.handle(Tag::ArrayWritePatternFused, &fused(0x80, 255)),
+            block.handle(Tag::ArrayWritePatternFused, &fused(0x80, 255)),
             ErrorKind::NoError
         );
         let table = [U32::new(0).as_bytes(), &[0xFF, 0x00]].concat();
-        device.handle(Tag::ArrayWriteModulationBuf, &table);
+        block.handle(Tag::ArrayWriteModulationBuf, &table);
         let config = tixel_protocol::ConfigModulationRequest {
             bank: tixel_protocol::ModulationBank::B0,
             reserved: 0,
@@ -812,20 +812,20 @@ mod tests {
             rep: 0.into(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigModulation, config.as_bytes()),
+            block.handle(Tag::ArrayConfigModulation, config.as_bytes()),
             ErrorKind::NoError
         );
 
         let step = 0xFF00 / u32::from(STEPS);
         for wave in 0..40u32 {
-            device.tick();
+            block.tick();
             let level = if wave < 20 {
                 step * (wave + 1).min(u32::from(STEPS))
             } else {
                 0xFF00 - step * (wave - 19).min(u32::from(STEPS))
             };
             assert_eq!(
-                device.output()[0].pulse_width,
+                block.output()[0].pulse_width,
                 PWE_TABLE_DEFAULT[(level >> 8) as usize],
                 "wave {wave}"
             );
@@ -834,9 +834,9 @@ mod tests {
 
     #[test]
     fn an_unwritten_modulation_bank_passes_the_pattern_through() {
-        let mut device = Device::new(1);
-        device.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
-        device.handle(Tag::ArrayWritePatternFused, &fused(64, 255));
+        let mut block = Block::new(1);
+        block.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
+        block.handle(Tag::ArrayWritePatternFused, &fused(64, 255));
         let config = ConfigModulationRequest {
             bank: tixel_protocol::ModulationBank::B1,
             reserved: 0,
@@ -845,7 +845,7 @@ mod tests {
             rep: 0.into(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigModulation, config.as_bytes()),
+            block.handle(Tag::ArrayConfigModulation, config.as_bytes()),
             ErrorKind::NoError
         );
         let change = ChangeModulationBankRequest {
@@ -853,28 +853,28 @@ mod tests {
             transition_mode: TransitionMode::Immediate.to_wire(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayChangeModulationBank, change.as_bytes()),
+            block.handle(Tag::ArrayChangeModulationBank, change.as_bytes()),
             ErrorKind::NoError
         );
-        device.tick();
-        assert_eq!(device.modulation_position(), (1, 0));
-        assert_eq!(device.output()[0].pulse_width, PWE_TABLE_DEFAULT[255]);
+        block.tick();
+        assert_eq!(block.modulation_position(), (1, 0));
+        assert_eq!(block.output()[0].pulse_width, PWE_TABLE_DEFAULT[255]);
     }
 
     #[test]
     fn a_foci_write_must_carry_exactly_count_samples() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         let foci = ConfigFociPatternRequest {
             num_foci: 1,
             coord_shift: 0,
             sound_speed: 1.into(),
         };
         assert_eq!(
-            device.handle(Tag::ArrayConfigFociPattern, foci.as_bytes()),
+            block.handle(Tag::ArrayConfigFociPattern, foci.as_bytes()),
             ErrorKind::NoError
         );
         assert_eq!(
-            device.handle(
+            block.handle(
                 Tag::ArrayConfigFociTransducers,
                 &[0; CHANNELS * size_of::<FocusWord>()]
             ),
@@ -893,7 +893,7 @@ mod tests {
         ] {
             let payload = [header.as_bytes(), &word.repeat(words)].concat();
             assert_eq!(
-                device.handle(Tag::ArrayWritePatternFoci, &payload),
+                block.handle(Tag::ArrayWritePatternFoci, &payload),
                 expected,
                 "{words} words"
             );
@@ -902,14 +902,14 @@ mod tests {
 
     #[test]
     fn restoring_a_correction_that_was_never_stored_fails() {
-        let mut device = Device::new(1);
+        let mut block = Block::new(1);
         assert_eq!(
-            device.handle(Tag::ArrayRestorePhaseCorrection, &[]),
+            block.handle(Tag::ArrayRestorePhaseCorrection, &[]),
             ErrorKind::PhaseCorrectionNotStored
         );
-        device.handle(Tag::ArrayStorePhaseCorrection, &[]);
+        block.handle(Tag::ArrayStorePhaseCorrection, &[]);
         assert_eq!(
-            device.handle(Tag::ArrayRestorePhaseCorrection, &[]),
+            block.handle(Tag::ArrayRestorePhaseCorrection, &[]),
             ErrorKind::NoError
         );
     }

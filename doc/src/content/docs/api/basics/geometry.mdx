@@ -1,6 +1,6 @@
 ---
 title: Geometry
-description: Unit の物理配置を表現する Geometry
+description: デバイスの物理配置を表現する Geometry
 sidebar:
   order: 0
 srcPath: crates/tixel-rs-core/src/geometry/mod.rs
@@ -19,26 +19,26 @@ import { excerpt } from "@lib/excerpt";
 <Fragment slot="rust">
 <Code code={excerpt(sample, "api")} lang="rust" />
 
-`Tixel::new(origin, rotation)` は原点位置 (`Point3`) と姿勢 (`UnitQuaternion`) から 1 台の Unit を構築します.
-`Tixel::default()` は原点に回転なしで置いた Unit です.
+`Tixel::new(origin, rotation)` は原点位置 (`Point3`) と姿勢 (`UnitQuaternion`) から 1 台のデバイスを構築します.
+`Tixel::default()` は原点に回転なしで置いたデバイスです.
 </Fragment>
 <Fragment slot="python">
 <Code code={excerpt(pySample, "api")} lang="python" />
 
-`Tixel(origin, rotation)` は原点位置と姿勢 (`[w, x, y, z]` の単位クォータニオン) から 1 台の Unit を構築します.
-`Tixel()` は原点に回転なしで置いた Unit です.
+`Tixel(origin, rotation)` は原点位置と姿勢 (`[w, x, y, z]` の単位クォータニオン) から 1 台のデバイスを構築します.
+`Tixel()` は原点に回転なしで置いたデバイスです.
 </Fragment>
 <Fragment slot="csharp">
 <Code code={excerpt(csSample, "api")} lang="csharp" />
 
-`new TixelDevice(origin, rotation)` は原点位置 (`Vector3`) と姿勢 (`Quaternion`) から 1 台の Unit を構築します.
-`new TixelDevice()` は原点に回転なしで置いた Unit です.
+`new TixelDevice(origin, rotation)` は原点位置 (`Vector3`) と姿勢 (`Quaternion`) から 1 台のデバイスを構築します.
+`new TixelDevice()` は原点に回転なしで置いたデバイスです.
 </Fragment>
 </CodeTabs>
 
 `Geometry::new` に複数台を渡すと, 先頭から順にデバイス番号 (`idx`) が割り振られます.
-1 デバイスは 1 Unit に対応します.
-`Geometry::new` には, PC に近い Unit から順に渡します.
+1 台のデバイスは 1 台の Tixel Unit に対応します.
+`Geometry::new` には, PC に近いデバイスから順に渡します.
 
 ## API
 
@@ -62,7 +62,7 @@ import { excerpt } from "@lib/excerpt";
 
 ## Device
 
-1 台のデバイス (Unit) を表します.
+1 台のデバイスを表します.
 `geometry[i]` または `&geometry` の走査で得ます.
 各振動子の位置や, デバイスの姿勢を取得できます.
 振動子の法線方向はデバイス内で共通で, `axial_direction()` が返します.

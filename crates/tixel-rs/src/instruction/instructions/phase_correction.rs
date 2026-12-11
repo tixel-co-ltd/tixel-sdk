@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use bytes::{Bytes, BytesMut};
 use tixel_protocol::{
-    DeviceBlock, LaneMap, NUM_DEVICES_PER_LANE, PHASE_CORRECTION_DEVICE_SIZE,
+    BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, PHASE_CORRECTION_BLOCK_SIZE,
     ReadPhaseCorrectionResponse,
 };
 use zerocopy::FromBytes;
@@ -98,11 +98,11 @@ impl Response for ArrayRestorePhaseCorrectionResponse {
 #[derive(Debug, Clone, Copy)]
 pub struct ArrayPhaseCorrection {
     pub status: Option<ErrorKind>,
-    pub phases: [u8; PHASE_CORRECTION_DEVICE_SIZE],
+    pub phases: [u8; PHASE_CORRECTION_BLOCK_SIZE],
 }
 
-impl From<&DeviceBlock<ReadPhaseCorrectionResponse>> for ArrayPhaseCorrection {
-    fn from(block: &DeviceBlock<ReadPhaseCorrectionResponse>) -> Self {
+impl From<&BlockSlot<ReadPhaseCorrectionResponse>> for ArrayPhaseCorrection {
+    fn from(block: &BlockSlot<ReadPhaseCorrectionResponse>) -> Self {
         Self {
             status: block.status(),
             phases: block.body.phases,
@@ -123,7 +123,7 @@ impl ArrayPhaseCorrection {
 #[derive(Debug, Clone)]
 pub struct LanePhaseCorrection {
     pub status: ErrorKind,
-    pub devices: [ArrayPhaseCorrection; NUM_DEVICES_PER_LANE],
+    pub blocks: [ArrayPhaseCorrection; NUM_BLOCKS_PER_LANE],
 }
 
 pub struct ArrayReadPhaseCorrection;
@@ -149,13 +149,13 @@ impl Response for ArrayReadPhaseCorrectionResponse {
 
     fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
         let (lanes, _) =
-            <LaneMap<DeviceBlock<ReadPhaseCorrectionResponse>>>::ref_from_prefix(&frame.payload)
+            <LaneMap<BlockSlot<ReadPhaseCorrectionResponse>>>::ref_from_prefix(&frame.payload)
                 .map_err(|_| HalError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LanePhaseCorrection {
                 status: lane.status(),
-                devices: core::array::from_fn(|dev| ArrayPhaseCorrection::from(&lane.devices[dev])),
+                blocks: core::array::from_fn(|dev| ArrayPhaseCorrection::from(&lane.blocks[dev])),
             })
             .collect())
     }
@@ -165,17 +165,17 @@ impl Response for ArrayReadPhaseCorrectionResponse {
 mod tests {
     use super::*;
 
-    fn block(status: u8, fill: u8) -> DeviceBlock<ReadPhaseCorrectionResponse> {
-        DeviceBlock {
+    fn block(status: u8, fill: u8) -> BlockSlot<ReadPhaseCorrectionResponse> {
+        BlockSlot {
             status,
             body: ReadPhaseCorrectionResponse {
-                phases: [fill; PHASE_CORRECTION_DEVICE_SIZE],
+                phases: [fill; PHASE_CORRECTION_BLOCK_SIZE],
             },
         }
     }
 
     #[test]
-    fn a_status_of_zero_means_the_device_did_not_answer() {
+    fn a_status_of_zero_means_the_block_did_not_answer() {
         let absent = ArrayPhaseCorrection::from(&block(0, 0));
         assert_eq!(absent.status, None);
         assert!(!absent.is_present());
@@ -183,9 +183,9 @@ mod tests {
     }
 
     #[test]
-    fn a_device_that_answered_carries_its_table() {
+    fn a_block_that_answered_carries_its_table() {
         let present = ArrayPhaseCorrection::from(&block(u8::from(ErrorKind::NoError), 0x7F));
         assert!(present.is_ok());
-        assert_eq!(present.phases, [0x7F; PHASE_CORRECTION_DEVICE_SIZE]);
+        assert_eq!(present.phases, [0x7F; PHASE_CORRECTION_BLOCK_SIZE]);
     }
 }

@@ -25,7 +25,7 @@ import pySample from "@codes/python/examples/guide/emulator.py?raw";
 
 | メソッド            | 説明                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------ |
-| `send(cmd)`         | エミュレータにコマンドを送る. Unit が拒否した場合はエラーになる                           |
+| `send(cmd)`         | エミュレータにコマンドを送る. デバイスが拒否した場合はエラーになる                           |
 | `tick(duration)`    | エミュレータの時間を `duration` だけ進める. 超音波周期 (25 µs) の整数倍でなければならない |
 | `controller()`      | エミュレータに接続済みの `Controller` (Rust のみ) |
 
@@ -36,7 +36,7 @@ Rust では `RawFrame` (行数 `rows` と, 列名と値の組の列 `columns`) �
 ## 振動子テーブル
 
 `Emulator::transducer_table` は, 全振動子の一覧を表として返します.
-各行が 1 振動子で, Unit のインデックス (`dev_idx`), Unit 内の通し番号 (`tr_idx`), 位置 (`x/y/z[mm]`), 法線方向 (`nx/ny/nz`) が格納されます.
+各行が 1 振動子で, デバイスのインデックス (`dev_idx`), デバイス内の通し番号 (`tr_idx`), 位置 (`x/y/z[mm]`), 法線方向 (`nx/ny/nz`) が格納されます.
 後述の出力データ・出力信号の各行は, このテーブルの行と 1 対 1 で対応しています.
 
 <CodeTabs rust={excerpt(sample, "transducer")} python={excerpt(pySample, "transducer")} />

@@ -429,7 +429,7 @@ fn build_csharp_samples(doc: &Path) -> Result<(), DynError> {
 const PYTHON_LONG_RUNNING: &[&str] = &[
     "tutorial/moving-focus-software.py",
     "tutorial/moving-focus-stm.py",
-    "tutorial/single-unit.py",
+    "tutorial/single-device.py",
 ];
 
 const PYTHON_EXPECT_ERROR: &[&str] = &["tutorial/silencer.py"];
