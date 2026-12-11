@@ -959,7 +959,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-firmware-bundle"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "crc",
  "serde",
@@ -970,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-firmware-updater"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "bytes",
@@ -987,7 +987,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-protocol"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bitfield-struct",
  "defmt",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "if-addrs",
@@ -1014,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror 2.0.21",
@@ -1023,7 +1023,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-firmware-emulator"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "tixel-protocol",
  "tixel-rs",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-modulation"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "rstest",
  "thiserror 2.0.21",
@@ -1042,7 +1042,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "approx",
  "tixel-rs-core",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-pattern-holo"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror 2.0.21",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-udp-emulator"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "anyhow",
  "clap",

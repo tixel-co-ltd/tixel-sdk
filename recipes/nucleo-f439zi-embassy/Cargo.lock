@@ -1187,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-protocol"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bitfield-struct",
  "num-complex",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytes",
  "thiserror",
@@ -1210,7 +1210,7 @@ dependencies = [
 
 [[package]]
 name = "tixel-rs-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "nalgebra",
  "thiserror",

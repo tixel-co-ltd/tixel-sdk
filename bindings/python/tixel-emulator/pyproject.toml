@@ -8,8 +8,8 @@ description = "Python bindings for tixel-rs-emulator (emission recording, sound-
 requires-python = ">=3.10"
 classifiers = ["Programming Language :: Python :: Free Threading :: 2 - Beta"]
 license = "MIT"
-version = "0.0.1"
-dependencies = ["tixel-core==0.0.1", "tixel==0.0.1", "polars", "numpy"]
+version = "0.0.2"
+dependencies = ["tixel-core==0.0.2", "tixel==0.0.2", "polars", "numpy"]
 
 [tool.maturin]
 module-name = "tixel_emulator"
