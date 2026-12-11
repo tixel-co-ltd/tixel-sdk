@@ -95,7 +95,7 @@ namespace Tixel.Tests
                 {
                     throw new InvalidOperationException("TIXEL_UDP_EMULATOR must point at the udp-emulator binary (`cargo xtask cs test` sets it)");
                 }
-                var process = Process.Start(new ProcessStartInfo(path, $"--units {units} --port 0")
+                var process = Process.Start(new ProcessStartInfo(path, $"--devices {units} --port 0")
                 {
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
