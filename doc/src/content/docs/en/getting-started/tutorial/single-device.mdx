@@ -1,0 +1,49 @@
+---
+title: Single Device
+description: Generate a focus with one device
+sidebar:
+  order: 1
+---
+
+import CodeTabs from "@components/CodeTabs.astro";
+import { excerpt } from "@lib/excerpt";
+import sample from "@codes/rust/examples/tutorial/single-device.rs?raw";
+import pySample from "@codes/python/examples/tutorial/single-device.py?raw";
+import csSample from "@codes/csharp/examples/tutorial/single-device.cs?raw";
+
+This page describes how to drive a single device.
+
+## Preparation
+
+Complete the [Setup](/tixel-sdk/en/getting-started/setup/) first.
+In particular, the devices cannot be discovered without the firewall settings in [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/).
+
+## Sample
+
+The following example generates a focus 150 mm directly above the center of the device with one device and applies a 200 Hz sine-wave AM.
+
+First, create a project and add `tixel-rs` as a dependency.
+Also add `tixel-rs-pattern` and `tixel-rs-modulation` for the focus calculation and the AM modulation.
+Since `tixel-rs` runs on the `tokio` runtime, add `tokio` as well.
+
+```sh
+cargo new --bin tixel-sample && cd tixel-sample
+cargo add tixel-rs tixel-rs-pattern tixel-rs-modulation
+cargo add tokio --features full
+```
+
+Next, edit `src/main.rs` as follows.
+
+<CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
+
+`Controller::open` waits until all the devices have established clock synchronization (PTP) before it returns.
+Right after open, send `Clear` to initialize the state, `Synchronize` to align the output between the devices, and `SetSilencer` to configure the silencer.
+The output is interrupted during `Synchronize`.
+
+Then run it.
+
+```sh
+cargo run --release
+```
+
+Press Ctrl+C to stop the output and exit.

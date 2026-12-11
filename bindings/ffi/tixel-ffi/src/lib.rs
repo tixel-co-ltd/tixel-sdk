@@ -1104,12 +1104,11 @@ pub unsafe extern "C" fn tixel_firmware_config_default(out: *mut TixelFirmwareCo
 pub(crate) fn error_code(e: &Error) -> i32 {
     match e {
         Error::DeviceError { .. }
-        | Error::UartError { .. }
         | Error::InvalidResponse
         | Error::FirmwareVersionMismatch { .. } => TIXEL_ERR_DEVICE,
         Error::Network(_) => TIXEL_ERR_NETWORK,
         Error::Timeout => TIXEL_ERR_TIMEOUT,
-        Error::InvalidPayload(_) | Error::InvalidUnitIndex(_) => TIXEL_ERR_INVALID_ARGUMENT,
+        Error::InvalidPayload(_) | Error::InvalidDeviceIndex(_) => TIXEL_ERR_INVALID_ARGUMENT,
         _ => TIXEL_ERR,
     }
 }

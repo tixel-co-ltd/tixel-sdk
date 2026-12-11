@@ -67,9 +67,9 @@ impl Operation for Synchronize {
 
 impl Command for ConfigureFociGeometry {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
-        for device_id in 1..=Tixel::DEVICES_PER_LANE {
+        for block_id in 1..=Tixel::BLOCKS_PER_LANE {
             expansion.push_op(&ConfigFociTransducers {
-                device_id: device_id as u8,
+                block_id: block_id as u8,
             })?;
         }
         Ok(())

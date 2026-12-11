@@ -26,7 +26,7 @@ pub use command::*;
 pub use error_kind::{ErrorKind, ErrorSource};
 pub use firmware_version::FirmwareVersion;
 pub use header::{TixelFrame, TixelHeader};
-pub use lane::{DeviceBlock, LaneBlock, LaneMap};
+pub use lane::{BlockSlot, LaneMap, LaneSlot};
 pub use params::*;
 pub use tag::Tag;
 pub use value::{

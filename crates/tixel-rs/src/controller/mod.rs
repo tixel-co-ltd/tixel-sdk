@@ -2,7 +2,7 @@ mod inflight;
 pub(crate) mod open;
 mod response;
 
-pub use inflight::{InflightFrames, UnitStats};
+pub use inflight::{DeviceStats, InflightFrames};
 pub use open::{InitError, UnitEntry};
 pub use response::Response;
 
@@ -45,11 +45,11 @@ const NO_DEADLINE: Duration = Duration::ZERO;
 
 #[derive(Debug, thiserror::Error)]
 enum Misalignment {
-    #[error("unit {unit} did not restart sync_u within the enable window")]
-    EnableMissed { unit: usize },
-    #[error("unit {unit} restarted sync_u {periods} carrier period(s) late")]
-    Late { unit: usize, periods: u8 },
-    #[error("units restarted sync_u on different PPS edges ({spread_ms} ms apart)")]
+    #[error("device {device} did not start its output within the enable window")]
+    EnableMissed { device: usize },
+    #[error("device {device} started its output {periods} carrier period(s) late")]
+    Late { device: usize, periods: u8 },
+    #[error("devices started their output on different PPS edges ({spread_ms} ms apart)")]
     EdgeSpread { spread_ms: u128 },
 }
 
@@ -79,10 +79,10 @@ fn device_health(device: usize, lanes: &[LaneHeartbeat]) -> Result<(), Error> {
         .or_else(|| {
             lanes
                 .iter()
-                .flat_map(|lane| lane.devices)
+                .flat_map(|lane| lane.blocks)
                 .find(|&k| k != ErrorKind::NoError)
         });
-    kind.map_or(Ok(()), |kind| Err(Error::DeviceError { device, kind }))
+    kind.map_or(Ok(()), |kind| Err(Error::device(device, kind)))
 }
 
 #[cfg(feature = "std")]
@@ -191,7 +191,7 @@ impl<T: Transport> Controller<T> {
     }
 
     #[must_use]
-    pub fn stats(&self) -> Vec<UnitStats> {
+    pub fn stats(&self) -> Vec<DeviceStats> {
         if let Err(e) = self.drain() {
             tracing::warn!("failed to drain replies before reading stats: {e}");
         }
@@ -203,6 +203,7 @@ impl<T: Transport> Controller<T> {
         self.geometry.num_devices()
     }
 
+    #[doc(hidden)]
     #[must_use]
     pub fn units(&self) -> &[UnitEntry] {
         &self.units
@@ -316,7 +317,7 @@ impl<T: Transport> Controller<T> {
                 .await;
             match result {
                 Err(Error::DeviceError {
-                    kind: ErrorKind::Busy,
+                    kind: crate::ErrorKind::Busy,
                     ..
                 }) if attempt < ENABLE_AT_ATTEMPTS => {
                     self.channel.transport().sleep(ENABLE_AT_BUSY_BACKOFF).await;
@@ -369,7 +370,10 @@ impl<T: Transport> Controller<T> {
             .position(|s| s.state != SyncState::Locked)
         {
             if !logged {
-                tracing::info!(unit, "waiting for the units to lock to PTP");
+                tracing::info!(
+                    device = unit,
+                    "waiting for the devices to lock their clocks"
+                );
                 logged = true;
             }
             self.channel.transport().sleep(LOCK_POLL_INTERVAL).await;
@@ -394,12 +398,15 @@ impl<T: Transport> Controller<T> {
         self.set_sync_enabled(true).await?;
         let (landed, status) = self.await_sync_enable(&before).await?;
         if let Some(unit) = landed.iter().position(Option::is_none) {
-            return Ok(Some(Misalignment::EnableMissed { unit }));
+            return Ok(Some(Misalignment::EnableMissed { device: unit }));
         }
         if let Some((unit, periods)) = status.iter().enumerate().find_map(|(unit, s)| {
             (s.enable_late_periods != 0).then_some((unit, s.enable_late_periods))
         }) {
-            return Ok(Some(Misalignment::Late { unit, periods }));
+            return Ok(Some(Misalignment::Late {
+                device: unit,
+                periods,
+            }));
         }
         let spread_ns = match (landed.iter().flatten().min(), landed.iter().flatten().max()) {
             (Some(first), Some(last)) => last - first,
@@ -511,7 +518,7 @@ impl<T: Transport> Controller<T> {
         }
         let units: Vec<usize> = match payloads {
             Payloads::Unit(unit, _) if unit >= self.units.len() => {
-                return Err(Error::InvalidUnitIndex(unit));
+                return Err(Error::InvalidDeviceIndex(unit));
             }
             Payloads::Unit(unit, _) => vec![unit],
             Payloads::Broadcast(_) | Payloads::PerUnit(_) => (0..self.units.len()).collect(),
@@ -720,43 +727,45 @@ mod tests {
     }
 
     #[test]
-    fn device_health_reports_lane_errors_before_device_errors() {
+    fn block_health_reports_lane_errors_before_block_errors() {
         let healthy = LaneHeartbeat {
             status: ErrorKind::NoError,
-            devices: [ErrorKind::NoError; 5],
+            blocks: [ErrorKind::NoError; 5],
         };
         assert!(device_health(0, &vec![healthy.clone(); 4]).is_ok());
 
-        let mut device_fault = healthy.clone();
-        device_fault.status = ErrorKind::NotInitialized;
-        device_fault.devices[3] = ErrorKind::NotInitialized;
+        let mut block_fault = healthy.clone();
+        block_fault.status = ErrorKind::NotInitialized;
+        block_fault.blocks[3] = ErrorKind::NotInitialized;
         let lane_fault = LaneHeartbeat {
             status: ErrorKind::UartTimeout,
-            devices: [ErrorKind::NoError; 5],
+            blocks: [ErrorKind::NoError; 5],
         };
         assert!(matches!(
             device_health(
                 2,
                 &[
                     healthy.clone(),
-                    device_fault.clone(),
+                    block_fault.clone(),
                     healthy.clone(),
                     healthy.clone()
                 ]
             ),
             Err(Error::DeviceError {
                 device: 2,
-                kind: ErrorKind::NotInitialized
+                kind: crate::ErrorKind::NotInitialized,
+                ..
             })
         ));
         assert!(matches!(
             device_health(
                 1,
-                &[healthy.clone(), device_fault, lane_fault, healthy.clone()]
+                &[healthy.clone(), block_fault, lane_fault, healthy.clone()]
             ),
             Err(Error::DeviceError {
                 device: 1,
-                kind: ErrorKind::UartTimeout
+                kind: crate::ErrorKind::InternalFault,
+                ..
             })
         ));
     }
@@ -801,7 +810,8 @@ mod tests {
             result,
             Err(Error::DeviceError {
                 device: 1,
-                kind: ErrorKind::Busy
+                kind: crate::ErrorKind::Busy,
+                ..
             })
         ));
     }
@@ -837,7 +847,7 @@ mod tests {
             .request_to(1, Echo::new(Bytes::new()), TIMEOUT)
             .await;
 
-        assert!(matches!(result, Err(Error::InvalidUnitIndex(1))));
+        assert!(matches!(result, Err(Error::InvalidDeviceIndex(1))));
     }
 
     #[tokio::test]
@@ -1125,7 +1135,7 @@ mod tests {
         assert!(matches!(
             result,
             Err(Error::DeviceError {
-                kind: ErrorKind::PhaseCorrectionStoreFailed,
+                kind: crate::ErrorKind::PhaseCorrectionStoreFailed,
                 ..
             })
         ));

@@ -32,13 +32,13 @@ import { excerpt } from "@lib/excerpt";
 
 ## 保存
 
-位相補正は Unit に保存できます.
+位相補正はデバイスに保存できます.
 
 <CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
 
 `Controller::store_phase_correction()` は, 現在の位相補正を保存します.
 保存の間は出力が止まります.
-保存が終わると, [`Synchronize`](/tixel-sdk/api/command/synchronize/) と同じ手順で Unit 間を揃え直してから再開します.
+保存が終わると, [`Synchronize`](/tixel-sdk/api/command/synchronize/) と同じ手順でデバイス間を揃え直してから再開します.
 
 保存した位相補正は電源投入時に自動では読み込まれません.
 使うときは, `open` の後に `Controller::restore_phase_correction()` を 1 度呼びます.

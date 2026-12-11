@@ -17,7 +17,7 @@ Tixel SDK は Rust で実装されており, Windows / macOS / Linux で動作�
 - [tixel-rs-firmware-emulator](https://crates.io/crates/tixel-rs-firmware-emulator): ファームウェアのエミュレータ
 - [tixel-protocol](https://crates.io/crates/tixel-protocol): 通信プロトコルの定義
 
-使い方は [チュートリアル](/tixel-sdk/getting-started/tutorial/single-unit/) を参照してください.
+使い方は [チュートリアル](/tixel-sdk/getting-started/tutorial/single-device/) を参照してください.
 
 ## ツール
 

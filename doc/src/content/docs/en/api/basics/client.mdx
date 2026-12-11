@@ -1,6 +1,6 @@
 ---
 title: Client
-description: The Client that manages connection and transmission to the Units
+description: The Client that manages connection and transmission to the devices
 sidebar:
   order: 2
 srcPath: crates/tixel-rs/src/client.rs
@@ -24,7 +24,7 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 | Parameter  | Type               | Description                                                                  |
 | ---------- | ------------------ | ---------------------------------------------------------------------------- |
-| `geometry` | `&Geometry`        | Physical layout of the Units                                                 |
+| `geometry` | `&Geometry`        | Physical layout of the devices                                                 |
 | `option`   | `&TransportOption` | Connection settings. See [`TransportOption`](/tixel-sdk/en/api/basics/transport-option/) |
 
 ## API
@@ -33,9 +33,9 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 | Method                    | async | Returns                               | Description                                                |
 | ------------------------- | :---: | ------------------------------------- | ---------------------------------------------------------- |
-| `num_devices()`           | —     | `usize`                               | Number of connected devices (Units)                        |
-| `geometry()`              | —     | `&Geometry`                           | Physical layout of the Units given at open time            |
-| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | Firmware version of each Unit                              |
+| `num_devices()`           | —     | `usize`                               | Number of connected devices                                 |
+| `geometry()`              | —     | `&Geometry`                           | Physical layout of the devices given at open time            |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | Firmware version of each device                              |
 | `send(cmd)`               | ✓     | `Result<(), Error>`                   | Send a command                                             |
 | `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                   | Send a command faster than `send` (see [streaming](#streaming)) |
 | `controller()`            | —     | `&Arc<Controller>`                    | The underlying `Controller`                                |

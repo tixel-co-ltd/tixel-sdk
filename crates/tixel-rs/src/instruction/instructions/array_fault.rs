@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use bytes::BytesMut;
-use tixel_protocol::{LaneMap, NUM_DEVICES_PER_LANE, ReadLastFaultResponse};
+use tixel_protocol::{LaneMap, NUM_BLOCKS_PER_LANE, ReadLastFaultResponse};
 use zerocopy::FromBytes;
 
 use crate::{
@@ -13,7 +13,7 @@ use tixel_rs_core::protocol::ErrorKind;
 #[derive(Debug, Clone)]
 pub struct LaneFaultInfo {
     pub status: ErrorKind,
-    pub devices: [FaultInfo; NUM_DEVICES_PER_LANE],
+    pub blocks: [FaultInfo; NUM_BLOCKS_PER_LANE],
 }
 
 pub struct ArrayReadLastFault;
@@ -44,7 +44,7 @@ impl Response for ArrayReadLastFaultResponse {
             .iter()
             .map(|lane| LaneFaultInfo {
                 status: lane.status(),
-                devices: core::array::from_fn(|dev| FaultInfo::from(&lane.devices[dev])),
+                blocks: core::array::from_fn(|dev| FaultInfo::from(&lane.blocks[dev])),
             })
             .collect())
     }

@@ -9,7 +9,7 @@ use tixel_rs::{Interface, TransportOption};
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let units: usize = match args.next() {
+    let devices: usize = match args.next() {
         Some(s) => s.parse()?,
         None => 4,
     };
@@ -18,7 +18,7 @@ async fn main() -> Result<()> {
         ..Default::default()
     };
 
-    let geometry = Geometry::new(vec![Tixel::default(); units]);
+    let geometry = Geometry::new(vec![Tixel::default(); devices]);
 
     let client = Controller::open(&geometry, &link).await?;
     client.send(Clear).await?;
@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
 
     println!("devices: {}", client.num_devices());
     for (i, fw) in client.read_firmware_version().await?.iter().enumerate() {
-        println!("unit[{i}] gateway firmware version: {fw}");
+        println!("device {i}: firmware version = {fw}");
     }
 
     let phases = geometry.phase_buffer();
@@ -43,8 +43,8 @@ async fn main() -> Result<()> {
         .await?;
 
     println!(
-        "driving {} unit(s) at phase 0x{:02X}, intensity 0x{:02X}, silencer disabled — press Ctrl+C to stop",
-        units,
+        "driving {} device(s) at phase 0x{:02X}, intensity 0x{:02X}, silencer disabled — press Ctrl+C to stop",
+        devices,
         Phase::ZERO.0,
         Intensity::MAX.0
     );

@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use bytes::BytesMut;
-use tixel_protocol::{LANES_PER_UNIT, LaneMap, NUM_DEVICES_PER_LANE};
+use tixel_protocol::{LANES_PER_UNIT, LaneMap, NUM_BLOCKS_PER_LANE};
 use zerocopy::FromBytes;
 
 use crate::{
@@ -13,7 +13,7 @@ use tixel_rs_core::protocol::ErrorKind;
 #[derive(Debug, Clone)]
 pub struct LaneHeartbeat {
     pub status: ErrorKind,
-    pub devices: [ErrorKind; NUM_DEVICES_PER_LANE],
+    pub blocks: [ErrorKind; NUM_BLOCKS_PER_LANE],
 }
 
 impl core::fmt::Display for LaneHeartbeat {
@@ -21,7 +21,7 @@ impl core::fmt::Display for LaneHeartbeat {
         if self.status.is_uart_error() {
             return write!(f, "{:?}", self.status);
         }
-        let runs = run_length_encode(&self.devices);
+        let runs = run_length_encode(&self.blocks);
         if runs.len() == 1 {
             return write!(f, "{:?}", runs[0].2);
         }
@@ -84,7 +84,7 @@ impl Response for ArrayHeartbeatResponse {
             .iter()
             .map(|lane| LaneHeartbeat {
                 status: lane.status(),
-                devices: lane.devices.map(ErrorKind::from),
+                blocks: lane.blocks.map(ErrorKind::from),
             })
             .collect())
     }

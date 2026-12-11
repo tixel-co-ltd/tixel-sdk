@@ -4,7 +4,7 @@ use tixel_rs::Error;
 use tixel_rs::commands::{FixedCompletionTime, Modulation, Pattern, SetSilencer, Synchronize};
 use tixel_rs::common::ULTRASOUND_PERIOD;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::protocol::ErrorKind;
+use tixel_rs::ErrorKind;
 use tixel_rs::value::{Intensity, Phase, SamplingConfig};
 
 use tixel_rs_emulator::{Emulator, EmulatorError, RawColumn};
@@ -99,7 +99,7 @@ async fn send_reports_a_frame_the_firmware_rejects() {
         .await;
 
     match result {
-        Err(EmulatorError::Tixel(Error::DeviceError { device, kind })) => {
+        Err(EmulatorError::Tixel(Error::DeviceError { device, kind, .. })) => {
             assert_eq!(device, 0);
             assert_eq!(kind, ErrorKind::InvalidSilencerSetting);
         }

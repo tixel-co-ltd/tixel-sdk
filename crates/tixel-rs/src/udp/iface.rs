@@ -90,7 +90,7 @@ async fn autodetect(
         }
     }
     match responded.len() {
-        0 => Err(UdpError::NoUnitFound),
+        0 => Err(UdpError::NoDeviceFound),
         1 => Ok(responded.pop().expect("checked len").1.into_transport()),
         _ => Err(UdpError::AmbiguousInterface(
             responded

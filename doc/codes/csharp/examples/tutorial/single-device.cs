@@ -6,7 +6,7 @@ using Tixel;
 using static Tixel.Units;
 
 // HIDE
-namespace DocSamples.TutorialSingleUnit;
+namespace DocSamples.TutorialSingleDevice;
 
 internal static class Sample
 {

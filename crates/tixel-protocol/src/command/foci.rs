@@ -3,14 +3,14 @@ use zerocopy::{
     FromBytes, Immutable, IntoBytes, KnownLayout, TryFromBytes, Unaligned, little_endian::U16,
 };
 
-use crate::params::TRANSDUCERS_PER_DEVICE;
+use crate::params::TRANSDUCERS_PER_BLOCK;
 use crate::value::PatternBank;
 
 pub const MAX_FOCI: u8 = 8;
 pub const MAX_COORD_SHIFT: u8 = 2;
 
 /// A focus is one packed 64-bit word on the wire.
-pub const FOCI_TRANSDUCER_TABLE_SIZE: usize = size_of::<FocusWord>() * TRANSDUCERS_PER_DEVICE;
+pub const FOCI_TRANSDUCER_TABLE_SIZE: usize = size_of::<FocusWord>() * TRANSDUCERS_PER_BLOCK;
 
 pub const FOCUS_LSB_MM: f32 = 0.025;
 pub const FOCUS_COORD_BITS: u32 = 18;
@@ -29,7 +29,7 @@ pub struct ConfigFociPatternRequest {
 #[repr(C)]
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 pub struct ConfigFociTransducersRequest {
-    pub device_id: u8,
+    pub block_id: u8,
     pub reserved: u8,
 }
 

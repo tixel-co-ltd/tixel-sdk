@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 use std::sync::LazyLock;
 
-use tixel_protocol::{FocusWord, Intensity, PWE_TABLE_SIZE, Phase, TRANSDUCERS_PER_DEVICE};
+use tixel_protocol::{FocusWord, Intensity, PWE_TABLE_SIZE, Phase, TRANSDUCERS_PER_BLOCK};
 
 const PERIOD: f64 = 256.0;
 const ATAN_AXIS: usize = 128;
@@ -55,10 +55,10 @@ pub struct FociConfig {
 
 #[must_use]
 pub fn expand_foci(
-    positions: &[Position; TRANSDUCERS_PER_DEVICE],
+    positions: &[Position; TRANSDUCERS_PER_BLOCK],
     config: FociConfig,
     foci: &[u8],
-) -> ([Phase; TRANSDUCERS_PER_DEVICE], Intensity) {
+) -> ([Phase; TRANSDUCERS_PER_BLOCK], Intensity) {
     let num_foci = usize::from(config.num_foci);
     let shift = u32::from(config.coord_shift);
     let foci: Vec<(Position, u32)> = foci
@@ -116,7 +116,7 @@ mod tests {
     fn a_focus_one_wavelength_away_lands_on_phase_zero() {
         let sound_speed = 340 * 64;
         let wavelength_units = (340.0 / 40_000.0 / 0.000_025f64).round() as i32;
-        let positions = [Position::default(); TRANSDUCERS_PER_DEVICE];
+        let positions = [Position::default(); TRANSDUCERS_PER_BLOCK];
         let focus = FocusWord::new().with_z(wavelength_units).with_trailer(255);
         let (phases, intensity) = expand_foci(
             &positions,

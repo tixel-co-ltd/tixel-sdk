@@ -1,6 +1,6 @@
 ---
 title: フェイルセーフ
-description: 通信途絶・時刻同期の喪失時に Unit が出力を止めるフェイルセーフ
+description: 通信途絶・時刻同期の喪失時にデバイスが出力を止めるフェイルセーフ
 sidebar:
   order: 5
 ---
@@ -12,7 +12,7 @@ import sample from "@codes/rust/examples/guide/failsafe.rs?raw";
 import pySample from "@codes/python/examples/guide/failsafe.py?raw";
 import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
 
-ホストとの通信が途絶えたときや, [時刻同期](/tixel-sdk/guide/time-sync/) のロックを失ったときに, Unit が自分で出力を止めるフェイルセーフ機能があります.
+ホストとの通信が途絶えたときや, [時刻同期](/tixel-sdk/guide/time-sync/) のロックを失ったときに, デバイスが自分で出力を止めるフェイルセーフ機能があります.
 どちらも既定では無効で, `FirmwareConfig` で有効化できます.
 
 <CodeTabs rust={excerpt(sample, "config")} python={excerpt(pySample, "config")} csharp={excerpt(csSample, "config")} />
@@ -22,13 +22,13 @@ import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
 | `failsafe_host_timeout`       | ホストからの通信が指定時間以上途絶えた                           | 100 ms - 60 s |
 | `failsafe_ptp_unlock_timeout` | 時刻同期のロックを失った状態が指定時間以上続いた                 | 3 s - 60 s    |
 
-フェイルセーフは Unit ごとに判定され, 発動した Unit は全振動子の出力を止めます.
+フェイルセーフはデバイスごとに判定され, 発動したデバイスは全振動子の出力を止めます.
 出力を止めている間も, Pattern / Modulation / Silencer / 出力マスクの設定は保持されます.
 
 ## 通信途絶のフェイルセーフと生存確認
 
-`failsafe_host_timeout` を指定すると, ホストからの通信がその時間途絶えた Unit は出力を止めます.
-既定は `None` (無効) で, ホストのクラッシュやケーブル断で通信が途絶えても Unit は超音波を止めません.
+`failsafe_host_timeout` を指定すると, ホストからの通信がその時間途絶えたデバイスは出力を止めます.
+既定は `None` (無効) で, ホストのクラッシュやケーブル断で通信が途絶えてもデバイスは超音波を止めません.
 
 `failsafe_host_timeout` を指定した場合は, 送るコマンドが無い間も, 定期的に何かを送り続けてください.
 間隔は `failsafe_host_timeout` より十分短くします (半分未満を目安にする).
@@ -62,7 +62,7 @@ import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
 
 <CodeTabs rust={excerpt(sample, "release")} python={excerpt(pySample, "release")} csharp={excerpt(csSample, "release")} />
 
-時刻同期を失ったままの Unit には `ReleaseFailsafe` が効かず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
+時刻同期を失ったままのデバイスには `ReleaseFailsafe` が効かず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
 同期が回復してから送り直してください.
 同期の状態は `Controller::read_sync_status` で確認できます.
 

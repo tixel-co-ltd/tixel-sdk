@@ -115,7 +115,7 @@ pub(crate) fn extract_unit_states(units: &[Unit]) -> Vec<UnitState> {
     units
         .iter()
         .map(|unit| {
-            let device = &unit.devices()[0];
+            let device = &unit.blocks()[0];
             let silencer = device.silencer();
             let playback = |(bank, index): (u8, u16), configs: &[PlaybackConfig]| {
                 let config = configs[usize::from(bank)];
@@ -143,12 +143,12 @@ pub(crate) fn extract_unit_states(units: &[Unit]) -> Vec<UnitState> {
 }
 
 pub(crate) fn extract_states(units: &[Unit], mod_enabled: bool) -> Vec<TransState> {
-    let channels = Tixel::TRANSDUCERS_PER_DEVICE;
+    let channels = Tixel::TRANSDUCERS_PER_BLOCK;
     let mut out = Vec::with_capacity(units.len() * Tixel::NUM_TRANSDUCERS);
     for unit in units {
         let unmodulated = !mod_enabled && unit.is_sync_enabled();
-        let drives: Vec<[Drive; Tixel::TRANSDUCERS_PER_DEVICE]> = unit
-            .devices()
+        let drives: Vec<[Drive; Tixel::TRANSDUCERS_PER_BLOCK]> = unit
+            .blocks()
             .iter()
             .map(|device| {
                 if unmodulated {
@@ -165,7 +165,7 @@ pub(crate) fn extract_states(units: &[Unit], mod_enabled: bool) -> Vec<TransStat
             TransState {
                 amp: (PI * f32::from(drive.pulse_width) / PULSE_WIDTH_PERIOD).sin(),
                 phase: 2.0 * PI * f32::from(drive.phase) / PHASE_PERIOD,
-                enable: unit.devices()[device].output_mask()[ch] != 0,
+                enable: unit.blocks()[device].output_mask()[ch] != 0,
             }
         }));
     }

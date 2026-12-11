@@ -166,7 +166,7 @@ pub struct ArrayConfigFociPattern {
 }
 
 pub struct ArrayConfigFociTransducers {
-    pub device_id: u8,
+    pub block_id: u8,
     pub table: Bytes,
 }
 
@@ -210,7 +210,7 @@ impl Instruction for ArrayConfigFociTransducers {
     fn serialize(&self, buf: &mut BytesMut) {
         buf.extend_from_slice(
             ConfigFociTransducersRequest {
-                device_id: self.device_id,
+                block_id: self.block_id,
                 reserved: 0,
             }
             .as_bytes(),

@@ -40,7 +40,7 @@ pub use foci::{
 pub use gateway_config::{GatewayConfigPayload, WATCHDOG_TIMEOUT_MS};
 pub use modulation::{ConfigModulationRequest, MOD_DIVIDER_HOLD, MOD_DIVIDER_MIN, NUM_MOD_BANKS};
 pub use output_mask::{
-    OUTPUT_MASK_DEVICE_SIZE, OUTPUT_MASK_LANE_SIZE, OUTPUT_MASK_UNIT_SIZE, OUTPUT_MASK_UNITY,
+    OUTPUT_MASK_BLOCK_SIZE, OUTPUT_MASK_LANE_SIZE, OUTPUT_MASK_UNIT_SIZE, OUTPUT_MASK_UNITY,
 };
 pub use pattern::{
     ChangeModulationBankRequest, ChangePatternBankRequest, ConfigPatternRequest, EmissionComponent,
@@ -51,7 +51,7 @@ pub use pattern::{
     pack_emission, unpack_emission,
 };
 pub use phase_correction::{
-    PHASE_CORRECTION_DEVICE_SIZE, PHASE_CORRECTION_LANE_SIZE, PHASE_CORRECTION_NONE,
+    PHASE_CORRECTION_BLOCK_SIZE, PHASE_CORRECTION_LANE_SIZE, PHASE_CORRECTION_NONE,
     PHASE_CORRECTION_UNIT_SIZE, ReadPhaseCorrectionResponse,
 };
 pub use pulse_width::{MAX_PULSE_WIDTH, PWE_TABLE_SIZE};

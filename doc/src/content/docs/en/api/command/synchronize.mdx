@@ -1,6 +1,6 @@
 ---
 title: Synchronize
-description: Synchronize, which aligns the output between the Units
+description: Synchronize, which aligns the output between the devices
 sidebar:
   order: 10.5
 srcPath: crates/tixel-rs/src/commands/operation/control.rs
@@ -15,13 +15,13 @@ import csFullSample from "@codes/csharp/examples/api/command/synchronize-example
 import csSample from "@codes/csharp/examples/api/command/synchronize.cs?raw";
 import { excerpt } from "@lib/excerpt";
 
-`Synchronize` is a command that aligns the output timing and the playback positions of Modulation and STM across all the Units.
+`Synchronize` is a command that aligns the output timing and the playback positions of Modulation and STM across all the devices.
 Always send it after `Controller::open`.
-Sending it again also aligns the Units after, for example, only some of them are power-cycled.
+Sending it again also aligns the devices after, for example, only some of them are power-cycled.
 
 The output is interrupted during `Synchronize`, and it takes more than one second to complete.
 It returns after verifying the alignment.
-If the Units are not aligned, it retries until they are, and if a Unit has lost time synchronization (PTP), it waits until the synchronization recovers (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/)).
+If the devices are not aligned, it retries until they are, and if a device has lost time synchronization (PTP), it waits until the synchronization recovers (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/)).
 There is no upper limit on the wait; wrap it in `tokio::time::timeout` or the like if you need one.
 
 ## API

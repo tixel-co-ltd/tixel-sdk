@@ -1,6 +1,6 @@
 ---
 title: Client
-description: Unit との接続・送信を司る Client
+description: デバイスとの接続・送信を司る Client
 sidebar:
   order: 2
 srcPath: crates/tixel-rs/src/client.rs
@@ -24,7 +24,7 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 | 引数       | 型                 | 説明                                                         |
 | ---------- | ------------------ | ------------------------------------------------------------ |
-| `geometry` | `&Geometry`        | Unit の物理配置                                              |
+| `geometry` | `&Geometry`        | デバイスの物理配置                                              |
 | `option`   | `&TransportOption` | 接続の設定. [`TransportOption`](/tixel-sdk/api/basics/transport-option/) 参照 |
 
 ## API
@@ -33,9 +33,9 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 | メソッド                  | async | 返り値                                 | 説明                                                       |
 | ------------------------- | :---: | -------------------------------------- | ---------------------------------------------------------- |
-| `num_devices()`           | —     | `usize`                                | 接続中のデバイス (Unit) 台数                               |
-| `geometry()`              | —     | `&Geometry`                            | 接続時の Unit の物理配置                                   |
-| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | 各 Unit のファームウェアバージョン                         |
+| `num_devices()`           | —     | `usize`                                | 接続中のデバイスの台数                                         |
+| `geometry()`              | —     | `&Geometry`                            | 接続時のデバイスの物理配置                                   |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | 各デバイスのファームウェアバージョン                         |
 | `send(cmd)`               | ✓     | `Result<(), Error>`                    | コマンドを送信する                                         |
 | `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                    | `send` より速くコマンドを送信する ([streaming](#streaming) 参照) |
 | `controller()`            | —     | `&Arc<Controller>`                     | 内部の `Controller`                                        |

@@ -13,7 +13,8 @@ const BIN: &str = "tixel-firmware-updater";
 #[serde(default)]
 pub(crate) struct FirmwareConfig {
     pub version: Option<String>,
-    pub units: usize,
+    #[serde(alias = "units")]
+    pub devices: usize,
     pub interface: String,
     pub force: bool,
 }
@@ -22,7 +23,7 @@ impl Default for FirmwareConfig {
     fn default() -> Self {
         Self {
             version: None,
-            units: 1,
+            devices: 1,
             interface: String::new(),
             force: false,
         }
@@ -38,8 +39,8 @@ impl FirmwareConfig {
         let mut args = vec![
             "--version".to_string(),
             version,
-            "--units".to_string(),
-            self.units.to_string(),
+            "--devices".to_string(),
+            self.devices.to_string(),
         ];
         let interface = self.interface.trim();
         if !interface.is_empty() {
@@ -187,8 +188,8 @@ impl FirmwarePanel {
                 });
                 ui.end_row();
 
-                ui.label("Units");
-                ui.add(egui::DragValue::new(&mut self.config.units).range(1..=128));
+                ui.label("Devices");
+                ui.add(egui::DragValue::new(&mut self.config.devices).range(1..=128));
                 ui.end_row();
 
                 ui.label("Interface");
@@ -312,12 +313,12 @@ mod tests {
     fn only_the_given_options_are_passed() {
         let config = FirmwareConfig {
             version: Some("0.1.0".to_string()),
-            units: 5,
+            devices: 5,
             ..FirmwareConfig::default()
         };
         assert_eq!(
             config.args().unwrap(),
-            ["--version", "0.1.0", "--units", "5"]
+            ["--version", "0.1.0", "--devices", "5"]
         );
 
         let config = FirmwareConfig {
@@ -330,7 +331,7 @@ mod tests {
             [
                 "--version",
                 "0.1.0",
-                "--units",
+                "--devices",
                 "5",
                 "--interface",
                 "eth0",
@@ -352,7 +353,7 @@ mod tests {
             [
                 "--version",
                 "0.1.0",
-                "--units",
+                "--devices",
                 "1",
                 "--interface",
                 "eth0",
@@ -369,7 +370,7 @@ mod tests {
         assert_eq!(
             config,
             FirmwareConfig {
-                units: 3,
+                devices: 3,
                 ..FirmwareConfig::default()
             }
         );

@@ -1,7 +1,7 @@
 use zerocopy::{Immutable, IntoBytes, KnownLayout, TryFromBytes, Unaligned, little_endian::U16};
 
 use crate::{
-    params::{NUM_DEVICES_PER_LANE, TRANSDUCERS_PER_DEVICE},
+    params::{NUM_BLOCKS_PER_LANE, TRANSDUCERS_PER_BLOCK},
     value::{Intensity, ModulationBank, PatternBank, Phase},
 };
 
@@ -19,7 +19,7 @@ pub enum EmissionComponent {
     Intensity,
 }
 
-pub const PATTERN_DATA_SIZE: usize = NUM_DEVICES_PER_LANE * TRANSDUCERS_PER_DEVICE;
+pub const PATTERN_DATA_SIZE: usize = NUM_BLOCKS_PER_LANE * TRANSDUCERS_PER_BLOCK;
 pub const PATTERN_FUSED_LANE_SIZE: usize = 2 * PATTERN_DATA_SIZE;
 
 pub const PACKED_PHASE_MASK: u8 = 0xFC;

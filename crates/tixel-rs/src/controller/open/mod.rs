@@ -17,13 +17,13 @@ pub(crate) async fn open<T: Transport>(
     let units = initializer
         .initialize()
         .await
-        .map_err(UdpError::Enumeration)?;
+        .map_err(UdpError::Discovery)?;
     if units.len() != expected_units {
         return Err(UdpError::DeviceCountMismatch {
             expected: expected_units,
             found: units.len(),
         });
     }
-    tracing::info!(units = units.len(), "enumerated the units");
+    tracing::info!(devices = units.len(), "discovered the devices");
     Ok((units, initializer.msg_id))
 }

@@ -16,7 +16,7 @@ const DIVIDER: u16 = 20;
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let units: usize = match args.next() {
+    let devices: usize = match args.next() {
         Some(s) => s.parse()?,
         None => 1,
     };
@@ -25,7 +25,7 @@ async fn main() -> Result<()> {
         ..Default::default()
     };
 
-    let geometry = Geometry::new(vec![Tixel::default(); units]);
+    let geometry = Geometry::new(vec![Tixel::default(); devices]);
     let client = Controller::open(&geometry, &link).await?;
     client.send(Clear).await?;
     client.send(Synchronize).await?;

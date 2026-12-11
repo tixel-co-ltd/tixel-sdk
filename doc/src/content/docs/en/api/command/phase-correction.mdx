@@ -32,13 +32,13 @@ Right after power-on it is 0 (no correction) for every transducer.
 
 ## Storing
 
-The phase correction can be stored in the Units.
+The phase correction can be stored in the devices.
 
 <CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
 
 `Controller::store_phase_correction()` stores the current phase correction.
 The output stops while storing.
-Once storing is done, it resumes after realigning the Units with the same procedure as [`Synchronize`](/tixel-sdk/en/api/command/synchronize/).
+Once storing is done, it resumes after realigning the devices with the same procedure as [`Synchronize`](/tixel-sdk/en/api/command/synchronize/).
 
 A stored phase correction is not loaded automatically at power-on.
 To use it, call `Controller::restore_phase_correction()` once after `open`.

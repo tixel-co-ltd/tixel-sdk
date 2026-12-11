@@ -1,6 +1,6 @@
 ---
 title: 時刻同期
-description: Unit 間の時刻同期と, 出力タイミングの整列
+description: デバイス間の時刻同期と, 出力タイミングの整列
 sidebar:
   order: 4
 ---
@@ -13,11 +13,11 @@ import csSample from "@codes/csharp/examples/guide/time-sync.cs?raw";
 
 Tixel では, 複数の振動子からの超音波出力を揃えるため, 出力のタイミングを同期させています.
 
-## Unit 間の同期
+## デバイス間の同期
 
-Unit 間では, 各 Unit の時計を PTP (Precision Time Protocol, IEEE 1588) で同期させます.
-PTP の通信はユーザの送信したデータとは別に, Unit 同士が Ethernet 上で自動的に行います.
+デバイス間では, 各デバイスの時計を PTP (Precision Time Protocol, IEEE 1588) で同期させます.
+PTP の通信はユーザの送信したデータとは別に, デバイス同士が Ethernet 上で自動的に行います.
 
-Unit 0 (PC に最も近い Unit) が時刻の基準になり, 他の Unit は基準の時刻へ自分の時計を合わせ続けます.
+デバイス 0 (PC に最も近いデバイス) が時刻の基準になり, 他のデバイスは基準の時刻へ自分の時計を合わせ続けます.
 基準との同期が取れた状態を「ロックした」と言います.
-`Controller::open` は全 Unit がロックするまで待ってから返ります.
+`Controller::open` は全デバイスがロックするまで待ってから返ります.

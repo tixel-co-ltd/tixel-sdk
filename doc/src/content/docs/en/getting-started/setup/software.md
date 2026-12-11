@@ -17,7 +17,7 @@ The following packages are provided.
 - [tixel-rs-firmware-emulator](https://crates.io/crates/tixel-rs-firmware-emulator): a firmware emulator
 - [tixel-protocol](https://crates.io/crates/tixel-protocol): the communication protocol definitions
 
-See the [Tutorial](/tixel-sdk/en/getting-started/tutorial/single-unit/) for usage.
+See the [Tutorial](/tixel-sdk/en/getting-started/tutorial/single-device/) for usage.
 
 ## Tools
 

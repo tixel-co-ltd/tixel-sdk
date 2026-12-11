@@ -13,7 +13,7 @@ use super::{Controller, Response};
 pub(crate) const ROUND_TTL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UnitStats {
+pub struct DeviceStats {
     pub sent: u64,
     pub acked: u64,
     pub device_errors: u64,
@@ -68,18 +68,18 @@ pub(crate) enum Collected {
 
 pub(crate) struct Rounds<T: Transport> {
     rounds: Vec<Round<T::Instant>>,
-    stats: Vec<UnitStats>,
+    stats: Vec<DeviceStats>,
 }
 
 impl<T: Transport> Rounds<T> {
     pub(crate) fn new(num_units: usize) -> Self {
         Self {
             rounds: Vec::new(),
-            stats: alloc::vec![UnitStats::default(); num_units],
+            stats: alloc::vec![DeviceStats::default(); num_units],
         }
     }
 
-    pub(crate) fn stats(&self) -> Vec<UnitStats> {
+    pub(crate) fn stats(&self) -> Vec<DeviceStats> {
         self.stats.clone()
     }
 
