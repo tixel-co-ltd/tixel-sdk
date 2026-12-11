@@ -115,14 +115,14 @@ impl Emulator {
 }
 
 fn drives_of(chain: &Chain) -> Vec<Drive> {
-    const CHANNELS: usize = Tixel::TRANSDUCERS_PER_DEVICE;
+    const CHANNELS: usize = Tixel::TRANSDUCERS_PER_BLOCK;
     chain
         .units()
         .iter()
         .flat_map(|unit| {
             (0..Tixel::NUM_TRANSDUCERS).map(|idx| {
                 let wire = Tixel::wire_index(idx);
-                unit.devices()[wire / CHANNELS].output()[wire % CHANNELS]
+                unit.blocks()[wire / CHANNELS].output()[wire % CHANNELS]
             })
         })
         .collect()

@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use bytes::BytesMut;
 use tixel_protocol::{
-    DeviceBlock, LaneMap, NUM_DEVICES_PER_LANE, RELAY_ERROR_SLOTS, ReadRelayDiagResponse,
+    BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, RELAY_ERROR_SLOTS, ReadRelayDiagResponse,
     RelayDirection, RelayErrorKind,
 };
 use zerocopy::FromBytes;
@@ -25,8 +25,8 @@ pub struct ArrayRelayDiag {
     pub last_boot_seq: u16,
 }
 
-impl From<&DeviceBlock<ReadRelayDiagResponse>> for ArrayRelayDiag {
-    fn from(block: &DeviceBlock<ReadRelayDiagResponse>) -> Self {
+impl From<&BlockSlot<ReadRelayDiagResponse>> for ArrayRelayDiag {
+    fn from(block: &BlockSlot<ReadRelayDiagResponse>) -> Self {
         let wire = &block.body;
         Self {
             status: block.status(),
@@ -115,7 +115,7 @@ const RELAY_DIRECTIONS_AND_KINDS: [(RelayDirection, RelayErrorKind); RELAY_ERROR
 #[derive(Debug, Clone)]
 pub struct LaneRelayDiag {
     pub status: ErrorKind,
-    pub devices: [ArrayRelayDiag; NUM_DEVICES_PER_LANE],
+    pub blocks: [ArrayRelayDiag; NUM_BLOCKS_PER_LANE],
 }
 
 pub struct ArrayReadRelayDiag;
@@ -141,13 +141,13 @@ impl Response for ArrayReadRelayDiagResponse {
 
     fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
         let (lanes, _) =
-            <LaneMap<DeviceBlock<ReadRelayDiagResponse>>>::ref_from_prefix(&frame.payload)
+            <LaneMap<BlockSlot<ReadRelayDiagResponse>>>::ref_from_prefix(&frame.payload)
                 .map_err(|_| HalError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LaneRelayDiag {
                 status: lane.status(),
-                devices: core::array::from_fn(|dev| ArrayRelayDiag::from(&lane.devices[dev])),
+                blocks: core::array::from_fn(|dev| ArrayRelayDiag::from(&lane.blocks[dev])),
             })
             .collect())
     }
@@ -163,11 +163,11 @@ mod tests {
     use super::*;
 
     fn diag(status: u8, body: ReadRelayDiagResponse) -> ArrayRelayDiag {
-        ArrayRelayDiag::from(&DeviceBlock { status, body })
+        ArrayRelayDiag::from(&BlockSlot { status, body })
     }
 
     #[test]
-    fn a_status_of_zero_means_the_device_did_not_answer() {
+    fn a_status_of_zero_means_the_block_did_not_answer() {
         let absent = diag(0, ReadRelayDiagResponse::zeroed());
         assert_eq!(absent.status, None);
         assert!(!absent.is_present());
@@ -175,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn a_device_that_answered_with_an_error_is_present_but_not_ok() {
+    fn a_block_that_answered_with_an_error_is_present_but_not_ok() {
         let failed = diag(
             u8::from(ErrorKind::UartTimeout),
             ReadRelayDiagResponse::zeroed(),
@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_device_reports_no_relay_error() {
+    fn a_clean_block_reports_no_relay_error() {
         let clean = diag(
             u8::from(ErrorKind::NoError),
             ReadRelayDiagResponse::zeroed(),

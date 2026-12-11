@@ -7,7 +7,7 @@ use tixel_rs::{Interface, TransportOption};
 #[tokio::main]
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let units: usize = match args.next() {
+    let devices: usize = match args.next() {
         Some(s) => s.parse()?,
         None => 1,
     };
@@ -16,18 +16,10 @@ async fn main() -> Result<()> {
         ..Default::default()
     };
 
-    let geometry = Geometry::new(vec![Tixel::default(); units]);
+    let geometry = Geometry::new(vec![Tixel::default(); devices]);
 
     let client = Controller::open(&geometry, &link).await?;
     println!("devices: {}", client.num_devices());
-
-    println!("enumeration table (index / unit_id / address):");
-    for (index, entry) in client.units().iter().enumerate() {
-        println!(
-            "  [{index}] unit_id = {} addr = {}",
-            entry.unit_id, entry.addr
-        );
-    }
 
     for (device, fw) in client.read_firmware_version().await?.iter().enumerate() {
         println!("device {device}: firmware version = {fw}");

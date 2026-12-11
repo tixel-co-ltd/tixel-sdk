@@ -5,12 +5,12 @@ sidebar:
   order: 1
 ---
 
-## `open` fails with `UdpError::NoUnitFound`
+## `open` fails with `UdpError::NoDeviceFound`
 
-No Unit responded on any network interface.
+No device responded on any network interface.
 Check the following.
 
-- The Units are powered on and connected to the PC with Ethernet cables.
+- The devices are powered on and connected to the PC with Ethernet cables.
 - The host firewall allows inbound UDP from source port 34997 (see [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/)).
 
 ## `open` fails with `UdpError::NoLinkLocalAddress`
@@ -20,25 +20,25 @@ Enable IPv6 (see [Host Network Setup](/tixel-sdk/en/getting-started/setup/networ
 
 ## `open` fails with `UdpError::AmbiguousInterface`
 
-Units responded on more than one network interface.
+Devices responded on more than one network interface.
 Specify the interface to use with `iface` of [`TransportOption`](/tixel-sdk/en/api/basics/transport-option/#interface).
 
 ## `open` fails with `UdpError::DeviceCountMismatch`
 
-The number of Units in the `Geometry` does not match the number of Units actually connected.
-Check the number of Units in the `Geometry` and the power and Ethernet connections of all Units.
+The number of devices in the `Geometry` does not match the number of devices actually connected.
+Check the number of devices in the `Geometry` and the power and Ethernet connections of all devices.
 
 ## The ultrasound does not stop when the program exits
 
 This is by design.
-The Units keep the last output after the program exits.
+The devices keep the last output after the program exits.
 To stop the output, send a silent [`Pattern`](/tixel-sdk/en/api/command/pattern/) before exiting.
 To prepare for host crashes and the like, set up the [failsafe](/tixel-sdk/en/guide/failsafe/).
 
-## The outputs of multiple Units are misaligned
+## The outputs of multiple devices are misaligned
 
-For example when the Units were powered on separately, the playback positions of Modulation and STM drift apart between Units.
-Send `Synchronize` to align them again (see [Multiple Units](/tixel-sdk/en/getting-started/tutorial/multiple-unit/#synchronization-between-units)).
+For example when the devices were powered on separately, the playback positions of Modulation and STM drift apart between devices.
+Send `Synchronize` to align them again (see [Multiple Devices](/tixel-sdk/en/getting-started/tutorial/multiple-devices/#synchronization-between-devices)).
 
 ## The Silencer setting results in an error
 

@@ -30,6 +30,7 @@ jobs:
       ffi: ${{ steps.filter.outputs.ffi }}
       cs: ${{ steps.filter.outputs.cs }}
       unity: ${{ steps.filter.outputs.unity }}
+      terminology: ${{ steps.filter.outputs.terminology }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -141,6 +142,15 @@ jobs:
               - 'LICENSE'
               - 'crates/**/LICENSE'
               - 'extras/**/LICENSE'
+            terminology:
+              - *shared
+              - 'xtask/**'
+              - 'crates/**'
+              - 'tools/**'
+              - 'examples/**'
+              - 'console/**'
+              - 'doc/**'
+              - 'README.md'
             doc:
               - *shared
               - 'xtask/Cargo.toml'
@@ -308,6 +318,16 @@ jobs:
       - run: cargo xtask doc check
       - run: cargo xtask doc build
 
+  terminology:
+    name: terminology
+    needs: changes
+    if: ${{ needs.changes.outputs.terminology == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup-rust
+      - run: cargo xtask terminology
+
   actions-lock:
     name: actions-lock
     runs-on: ubuntu-latest
@@ -379,7 +399,7 @@ jobs:
   ci-passed:
     name: ci-passed
     if: ${{ always() }}
-    needs: [changes, rust, holo-wgpu, emulator, simulator, console, py, ffi, cs, unity, license, doc, actions-lock, semver, guard]
+    needs: [changes, rust, holo-wgpu, emulator, simulator, console, py, ffi, cs, unity, license, doc, terminology, actions-lock, semver, guard]
     runs-on: ubuntu-slim
     steps:
       - name: Verify detect-changes succeeded
@@ -394,7 +414,7 @@ jobs:
         env:
           RESULTS: >-
             ${{ needs.rust.result }} ${{ needs.holo-wgpu.result }} ${{ needs.emulator.result }} ${{ needs.simulator.result }} ${{ needs.console.result }} ${{ needs.license.result }}
-            ${{ needs.py.result }} ${{ needs.ffi.result }} ${{ needs.cs.result }} ${{ needs.unity.result }} ${{ needs.doc.result }}
+            ${{ needs.py.result }} ${{ needs.ffi.result }} ${{ needs.cs.result }} ${{ needs.unity.result }} ${{ needs.doc.result }} ${{ needs.terminology.result }}
             ${{ needs.actions-lock.result }} ${{ needs.semver.result }}
             ${{ needs.guard.result }}
         run: |

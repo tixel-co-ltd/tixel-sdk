@@ -67,9 +67,10 @@ impl Operation for ConfigFociPattern {
     }
 }
 
+#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ConfigFociTransducers {
-    pub device_id: u8,
+    pub block_id: u8,
 }
 
 impl sealed::Sealed for ConfigFociTransducers {}
@@ -91,24 +92,24 @@ impl Operation for ConfigFociTransducers {
             }
             .into());
         }
-        if self.device_id == 0 || usize::from(self.device_id) > Tixel::DEVICES_PER_LANE {
-            return Err(PayloadError::FociDeviceIdOutOfRange {
-                device_id: self.device_id,
+        if self.block_id == 0 || usize::from(self.block_id) > Tixel::BLOCKS_PER_LANE {
+            return Err(PayloadError::FociBlockIdOutOfRange {
+                block_id: self.block_id,
             }
             .into());
         }
 
         out.extend_from_slice(
             ConfigFociTransducersRequest {
-                device_id: self.device_id,
+                block_id: self.block_id,
                 reserved: 0,
             }
             .as_bytes(),
         );
         for lane in 0..Tixel::LANES {
-            for transducer in 0..Tixel::TRANSDUCERS_PER_DEVICE {
+            for transducer in 0..Tixel::TRANSDUCERS_PER_BLOCK {
                 let wire = lane * Tixel::TRANSDUCERS_PER_LANE
-                    + (usize::from(self.device_id) - 1) * Tixel::TRANSDUCERS_PER_DEVICE
+                    + (usize::from(self.block_id) - 1) * Tixel::TRANSDUCERS_PER_BLOCK
                     + transducer;
                 let position = device.position(Tixel::grid_index(wire));
                 out.extend_from_slice(&encode_focus(position, 0)?.to_le_bytes());

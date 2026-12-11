@@ -10,11 +10,11 @@ pub const ARRAY_PIPELINE_WINDOW: usize = 4;
 
 pub const LANES_PER_UNIT: usize = 4;
 
-pub const NUM_DEVICES_PER_LANE: usize = 5;
+pub const NUM_BLOCKS_PER_LANE: usize = 5;
 
-pub const TRANSDUCERS_PER_DEVICE: usize = 14;
+pub const TRANSDUCERS_PER_BLOCK: usize = 14;
 
-pub const TRANSDUCERS_PER_LANE: usize = NUM_DEVICES_PER_LANE * TRANSDUCERS_PER_DEVICE;
+pub const TRANSDUCERS_PER_LANE: usize = NUM_BLOCKS_PER_LANE * TRANSDUCERS_PER_BLOCK;
 
 pub const MOD_BUF_SIZE: usize = 4096;
 

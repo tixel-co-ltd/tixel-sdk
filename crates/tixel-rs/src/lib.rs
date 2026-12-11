@@ -18,16 +18,20 @@ mod test_support;
 mod transport;
 pub mod udp;
 
-pub use tixel_rs_core::{common, geometry, nalgebra, params, protocol, units, value};
+#[doc(hidden)]
+pub use tixel_rs_core::protocol;
+pub use tixel_rs_core::{common, geometry, nalgebra, params, units, value};
 
 #[cfg(feature = "std")]
 pub use client::Client;
-pub use controller::{Controller, InflightFrames, InitError, Response, UnitEntry, UnitStats};
+#[doc(hidden)]
+pub use controller::UnitEntry;
+pub use controller::{Controller, DeviceStats, InflightFrames, InitError, Response};
 pub use datagram::{Datagram, Frame, FrameIter, Frames};
-pub use error::{Error, PayloadError, SilencerAxis};
+pub use error::{Error, ErrorKind, PayloadError, SilencerAxis};
 pub use instruction::FirmwareConfig;
 pub use tixel_rs_core::{
-    Angle, Device, ErrorKind, FirmwareVersion, Freq, Geometry, Length, Point3, Quaternion, Tixel,
+    Angle, Device, FirmwareVersion, Freq, Geometry, Length, Point3, Quaternion, Tixel,
     TransducerMask, TransducerMaskError, UnitQuaternion, UnitVector3, Vector3, Velocity, offset,
     point,
 };
@@ -963,9 +967,9 @@ mod tests {
     }
 
     #[test]
-    fn config_foci_transducers_carries_one_lane_block_per_lane_in_wire_order() {
+    fn config_foci_transducers_carries_one_lane_slot_per_lane_in_wire_order() {
         let geometry = geometry(1);
-        let op = ConfigFociTransducers { device_id: 2 };
+        let op = ConfigFociTransducers { block_id: 2 };
         let mut buf = BytesMut::new();
         op.encode(&geometry[0], &mut buf).unwrap();
         assert_eq!(buf.len(), 2 + 4 * 14 * 8);
@@ -980,8 +984,8 @@ mod tests {
             }
         };
         for lane in 0..Tixel::LANES {
-            for transducer in 0..Tixel::TRANSDUCERS_PER_DEVICE {
-                let entry = 2 + (lane * Tixel::TRANSDUCERS_PER_DEVICE + transducer) * 8;
+            for transducer in 0..Tixel::TRANSDUCERS_PER_BLOCK {
+                let entry = 2 + (lane * Tixel::TRANSDUCERS_PER_BLOCK + transducer) * 8;
                 let raw = u64::from_le_bytes(buf[entry..entry + 8].try_into().unwrap());
                 let wire = lane * Tixel::TRANSDUCERS_PER_LANE + 14 + transducer;
                 let expected = geometry[0].position(Tixel::grid_index(wire));
@@ -996,7 +1000,7 @@ mod tests {
     #[test]
     fn configure_foci_geometry_addresses_every_array_module() {
         let frames = encode(&geometry(2), ConfigureFociGeometry).unwrap();
-        assert_eq!(frames.len(), Tixel::DEVICES_PER_LANE);
+        assert_eq!(frames.len(), Tixel::BLOCKS_PER_LANE);
         for (idx, frame) in frames.iter().enumerate() {
             assert_eq!(frame.datagrams()[0].tag, Tag::ArrayConfigFociTransducers);
             assert_eq!(frame.distribution(), Distribution::PerDevice);

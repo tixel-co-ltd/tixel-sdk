@@ -15,6 +15,7 @@ use crate::instruction::{
 use crate::transport::Transport;
 use crate::udp::{Channel, RECV_BUFFER_BYTES, UdpError, build_frame};
 
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UnitEntry {
     pub unit_id: u8,
@@ -22,12 +23,13 @@ pub struct UnitEntry {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum InitError {
     RequirePowerCycle { reason: String },
     InvalidResponse { reason: String },
     Io { reason: String },
     Retry { reason: String },
-    DuplicateAddress { addr: Ipv6Addr, unit_id: u8 },
+    DuplicateAddress { addr: Ipv6Addr, device: usize },
 }
 
 impl core::fmt::Display for InitError {
@@ -39,10 +41,9 @@ impl core::fmt::Display for InitError {
             Self::InvalidResponse { reason } => write!(f, "invalid response: {reason}"),
             Self::Io { reason } => write!(f, "I/O error: {reason}"),
             Self::Retry { reason } => write!(f, "retry: {reason}"),
-            Self::DuplicateAddress { addr, unit_id } => write!(
+            Self::DuplicateAddress { addr, device } => write!(
                 f,
-                "two units answer at {addr}: unit {unit_id} shares its MAC with another unit. \
-                 Send GatewayBumpMacSalt to unit {unit_id} to move it to a different address"
+                "two devices answer at {addr}: device {device} shares its MAC address with another device"
             ),
         }
     }
@@ -120,7 +121,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
             match self.initialize_once().await {
                 Ok(tbl) => return Ok(tbl),
                 Err(InitError::Retry { reason }) => {
-                    tracing::warn!("enumeration cycle failed; retrying: {reason}");
+                    tracing::warn!("device discovery failed; retrying: {reason}");
                     last_reason = reason;
                     if self.mac_salt_bumps > bumps_before {
                         budget += MAC_SALT_EXTRA_CYCLES;
@@ -145,8 +146,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
         if assigned.len() < self.min_units {
             return Err(InitError::Retry {
                 reason: format!(
-                    "enumeration found {} units but a previous cycle already saw {}; \
-                     the Unit that just reset is probably still bringing its downstream link up",
+                    "device discovery found {} devices but a previous cycle already saw {}; \
+                     the device that just restarted is probably still bringing its link to the next device up",
                     assigned.len(),
                     self.min_units
                 ),
@@ -157,8 +158,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
         if self.extra_discover_responses > 0 {
             return Err(InitError::Retry {
                 reason: format!(
-                    "{} extra Discover responses: a Unit did not block its downstream port, \
-                     so unit_id may not follow the physical order",
+                    "{} extra discovery responses: a device answered out of turn, \
+                     so the device order may not follow the cabling",
                     self.extra_discover_responses
                 ),
             });
@@ -167,13 +168,13 @@ impl<'a, T: Transport> Initializer<'a, T> {
         match Self::cross_check(&assigned, &observed) {
             CrossCheckResult::Consistent => Ok(assigned),
             CrossCheckResult::ExtraneousResponses => Err(InitError::Retry {
-                reason: "ReadUnitInfo reported extraneous responses".to_string(),
+                reason: "unexpected devices answered the discovery cross-check".to_string(),
             }),
             CrossCheckResult::Insufficient => Err(InitError::RequirePowerCycle {
-                reason: "ReadUnitInfo reported fewer units than assigned".to_string(),
+                reason: "fewer devices answered than were discovered".to_string(),
             }),
             CrossCheckResult::Mismatch => Err(InitError::RequirePowerCycle {
-                reason: "ReadUnitInfo reported unit_id/address mismatch".to_string(),
+                reason: "the devices disagree with the discovered order and addresses".to_string(),
             }),
         }
     }
@@ -198,16 +199,16 @@ impl<'a, T: Transport> Initializer<'a, T> {
                 if assigned.is_empty() {
                     return Err(InitError::RequirePowerCycle {
                         reason: format!(
-                            "no unit responded to initial Discover (sent to {ALL_NODES}%{}). \
-                             If a Unit is connected, check the host firewall: the reply comes \
-                             from the Unit's own link-local address, which stateful firewalls \
+                            "no device responded to discovery (sent to {ALL_NODES}%{}). \
+                             If a device is connected, check the host firewall: the reply comes \
+                             from the device's own link-local address, which stateful firewalls \
                              drop as an unsolicited inbound flow",
                             self.scope_id()
                         ),
                     });
                 }
                 return Err(InitError::Retry {
-                    reason: "enumeration stopped early (chain broken?)".to_string(),
+                    reason: "device discovery stopped early (is the chain broken?)".to_string(),
                 });
             };
             if let Some(dup) = assigned.iter().find(|entry| entry.addr == addr).copied() {
@@ -232,7 +233,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         if !self.config.auto_bump_mac_salt || self.mac_salt_bumps >= self.config.retry {
             return InitError::DuplicateAddress {
                 addr: dup.addr,
-                unit_id: dup.unit_id,
+                device: usize::from(dup.unit_id),
             };
         }
 
@@ -254,7 +255,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         if !acked {
             return InitError::DuplicateAddress {
                 addr: dup.addr,
-                unit_id: dup.unit_id,
+                device: usize::from(dup.unit_id),
             };
         }
         self.mac_salt_bumps += 1;
@@ -262,7 +263,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         self.sleep(self.config.mac_salt_reboot_wait).await;
         InitError::Retry {
             reason: format!(
-                "two units answer at {}; bumped the MAC salt of unit {}",
+                "two devices answer at {}; moved device {} to a new address",
                 self.describe(dup.addr),
                 dup.unit_id
             ),
@@ -306,9 +307,9 @@ impl<'a, T: Transport> Initializer<'a, T> {
             {
                 return Ok(frame);
             }
+            tracing::debug!(tag = ?I::tag(), "no reply");
             tracing::warn!(
-                tag = ?I::tag(),
-                unit_id,
+                device = unit_id,
                 addr = %self.describe(addr),
                 "no reply; retrying"
             );
@@ -761,7 +762,7 @@ mod tests {
         let mut init = initializer(&channel);
         match init.initialize_once().await {
             Err(InitError::Retry { reason }) => {
-                assert!(reason.contains("extra Discover responses"), "{reason}");
+                assert!(reason.contains("extra discovery responses"), "{reason}");
             }
             other => panic!("expected Retry, got {other:?}"),
         }
@@ -795,19 +796,19 @@ mod tests {
         let mut init = initializer(&channel);
         init.config.auto_bump_mac_salt = false;
         match init.initialize_once().await {
-            Err(InitError::DuplicateAddress { unit_id, .. }) => assert_eq!(unit_id, 1),
+            Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
             other => panic!("expected DuplicateAddress, got {other:?}"),
         }
         assert!(sim.borrow().bumps.is_empty());
     }
 
     #[tokio::test]
-    async fn a_shared_address_bumps_the_assigned_unit_and_retries() {
+    async fn a_shared_address_moves_the_assigned_unit_and_retries() {
         let sim = shared(Sim::colliding(3, 2, 1));
         let channel = channel(&sim);
         let mut init = initializer(&channel);
         match init.initialize_once().await {
-            Err(InitError::Retry { reason }) => assert!(reason.contains("MAC salt"), "{reason}"),
+            Err(InitError::Retry { reason }) => assert!(reason.contains("new address"), "{reason}"),
             other => panic!("expected Retry, got {other:?}"),
         }
         assert_eq!(sim.borrow().bumps, vec![1]);
@@ -860,7 +861,7 @@ mod tests {
         let channel = channel(&sim);
         let mut init = initializer(&channel);
         match init.initialize().await {
-            Err(InitError::DuplicateAddress { unit_id, .. }) => assert_eq!(unit_id, 1),
+            Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
             other => panic!("expected DuplicateAddress, got {other:?}"),
         }
         assert_eq!(sim.borrow().bumps.len(), init.config.retry);

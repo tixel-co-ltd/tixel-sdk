@@ -3,7 +3,7 @@ use tixel_protocol::{
     ClearDiagRequest, ConfigFociTransducersRequest, DownstreamFlagsResponse,
     ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
     ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion, FlashFirmwareRequest, FocusWord,
-    GatewayConfigPayload, LANES_PER_UNIT, MAX_FOCI, NUM_DEVICES_PER_LANE, PATTERN_DATA_SIZE,
+    GatewayConfigPayload, LANES_PER_UNIT, MAX_FOCI, NUM_BLOCKS_PER_LANE, PATTERN_DATA_SIZE,
     PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, ReadLastFaultResponse,
     ReadPhaseCorrectionResponse, ReadRelayDiagResponse, ReadSyncDiagResponse, SyncState,
     SyncStatus, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest, WriteFirmwareBufRequest,
@@ -11,9 +11,9 @@ use tixel_protocol::{
 };
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
-use crate::device::Device;
+use crate::block::Block;
 
-pub const NUM_DEVICES_PER_UNIT: usize = LANES_PER_UNIT * NUM_DEVICES_PER_LANE;
+pub const NUM_BLOCKS_PER_UNIT: usize = LANES_PER_UNIT * NUM_BLOCKS_PER_LANE;
 
 const fn parse_version(s: &str) -> u16 {
     let bytes = s.as_bytes();
@@ -50,7 +50,7 @@ pub struct Unit {
     enable_seq: u8,
     mac_salt: u32,
     config: GatewayConfigPayload,
-    devices: Vec<Device>,
+    blocks: Vec<Block>,
 }
 
 type Reply = (ErrorKind, Vec<u8>);
@@ -63,12 +63,12 @@ fn err(kind: ErrorKind) -> Option<Reply> {
     Some((kind, Vec::new()))
 }
 
-fn lane_blocks(body_len: usize, device_body: bool, status: &[ErrorKind]) -> Vec<u8> {
+fn lane_slots(body_len: usize, block_body: bool, status: &[ErrorKind]) -> Vec<u8> {
     let mut out = Vec::new();
-    for lane in status.chunks(NUM_DEVICES_PER_LANE) {
+    for lane in status.chunks(NUM_BLOCKS_PER_LANE) {
         out.push(u8::from(ErrorKind::NoError));
         for &kind in lane {
-            if device_body {
+            if block_body {
                 out.push(u8::from(kind));
             }
             out.extend(std::iter::repeat_n(0, body_len));
@@ -99,8 +99,8 @@ impl Unit {
             enable_seq: 0,
             mac_salt: 0,
             config: GatewayConfigPayload::DEFAULT,
-            devices: (0..NUM_DEVICES_PER_UNIT)
-                .map(|d| Device::new((d % NUM_DEVICES_PER_LANE + 1) as u8))
+            blocks: (0..NUM_BLOCKS_PER_UNIT)
+                .map(|d| Block::new((d % NUM_BLOCKS_PER_LANE + 1) as u8))
                 .collect(),
         }
     }
@@ -121,16 +121,16 @@ impl Unit {
     }
 
     #[must_use]
-    pub fn devices(&self) -> &[Device] {
-        &self.devices
+    pub fn blocks(&self) -> &[Block] {
+        &self.blocks
     }
 
     pub(crate) fn tick(&mut self) {
-        for device in &mut self.devices {
+        for block in &mut self.blocks {
             if self.sync_enabled {
-                device.tick();
+                block.tick();
             } else {
-                device.silence();
+                block.silence();
             }
         }
     }
@@ -231,7 +231,7 @@ impl Unit {
             Tag::GatewayReadLastFault => ok(vec![0; size_of::<ReadLastFaultResponse>()]),
             Tag::GatewayResetArray => {
                 self.sync_enabled = false;
-                self.devices.iter_mut().for_each(Device::power_cycle);
+                self.blocks.iter_mut().for_each(Block::power_cycle);
                 ok(Vec::new())
             }
             Tag::GatewayBumpMacSalt => {
@@ -316,9 +316,9 @@ impl Unit {
     }
 
     fn broadcast(&mut self, tag: Tag, payload: &[u8]) -> Vec<ErrorKind> {
-        self.devices
+        self.blocks
             .iter_mut()
-            .map(|device| device.handle(tag, payload))
+            .map(|block| block.handle(tag, payload))
             .collect()
     }
 
@@ -329,13 +329,13 @@ impl Unit {
         lanes: &[u8],
         lane_len: usize,
     ) -> Vec<ErrorKind> {
-        self.devices
+        self.blocks
             .iter_mut()
             .enumerate()
-            .map(|(d, device)| {
-                let lane = d / NUM_DEVICES_PER_LANE;
+            .map(|(d, block)| {
+                let lane = d / NUM_BLOCKS_PER_LANE;
                 let data = &lanes[lane * lane_len..(lane + 1) * lane_len];
-                device.handle(tag, &[header, data].concat())
+                block.handle(tag, &[header, data].concat())
             })
             .collect()
     }
@@ -356,9 +356,9 @@ impl Unit {
             Ok(status) => status,
             Err(kind) => return err(kind),
         };
-        let devices = status.len();
+        let blocks = status.len();
         let body = match tag {
-            Tag::ArrayReadFirmwareVersion => [EMULATOR_FIRMWARE_VERSION; NUM_DEVICES_PER_UNIT]
+            Tag::ArrayReadFirmwareVersion => [EMULATOR_FIRMWARE_VERSION; NUM_BLOCKS_PER_UNIT]
                 .as_bytes()
                 .to_vec(),
             Tag::ArrayEcho => {
@@ -366,31 +366,31 @@ impl Unit {
                 let mut echo = vec![u8::from(ErrorKind::NoError)];
                 echo.extend_from_slice(payload);
                 echo.truncate(slot);
-                echo.repeat(devices)
+                echo.repeat(blocks)
             }
             Tag::ArrayHeartbeat => {
                 let mut out = Vec::new();
-                for lane in status.chunks(NUM_DEVICES_PER_LANE) {
+                for lane in status.chunks(NUM_BLOCKS_PER_LANE) {
                     out.push(u8::from(ErrorKind::NoError));
                     out.extend(lane.iter().map(|&kind| u8::from(kind)));
                 }
                 out
             }
             Tag::ArrayReadLastFault => {
-                lane_blocks(size_of::<ReadLastFaultResponse>(), false, &status)
+                lane_slots(size_of::<ReadLastFaultResponse>(), false, &status)
             }
-            Tag::ArrayReadSyncDiag => lane_blocks(size_of::<ReadSyncDiagResponse>(), true, &status),
+            Tag::ArrayReadSyncDiag => lane_slots(size_of::<ReadSyncDiagResponse>(), true, &status),
             Tag::ArrayReadRelayDiag => {
-                lane_blocks(size_of::<ReadRelayDiagResponse>(), true, &status)
+                lane_slots(size_of::<ReadRelayDiagResponse>(), true, &status)
             }
             Tag::ArrayReadPhaseCorrection => {
                 let mut out = Vec::new();
-                for (lane, devices) in self.devices.chunks(NUM_DEVICES_PER_LANE).enumerate() {
+                for (lane, blocks) in self.blocks.chunks(NUM_BLOCKS_PER_LANE).enumerate() {
                     out.push(u8::from(ErrorKind::NoError));
-                    for (d, device) in devices.iter().enumerate() {
-                        out.push(u8::from(status[lane * NUM_DEVICES_PER_LANE + d]));
+                    for (d, block) in blocks.iter().enumerate() {
+                        out.push(u8::from(status[lane * NUM_BLOCKS_PER_LANE + d]));
                         let table = ReadPhaseCorrectionResponse {
-                            phases: *device.phase_correction(),
+                            phases: *block.phase_correction(),
                         };
                         out.extend_from_slice(table.as_bytes());
                     }
@@ -449,19 +449,19 @@ impl Unit {
                 }
                 let (req, data) = ConfigFociTransducersRequest::read_from_prefix(payload)
                     .map_err(|_| ErrorKind::InvalidPacketSize)?;
-                if !(1..=NUM_DEVICES_PER_LANE as u8).contains(&req.device_id) {
-                    return Err(ErrorKind::InvalidDeviceId);
+                if !(1..=NUM_BLOCKS_PER_LANE as u8).contains(&req.block_id) {
+                    return Err(ErrorKind::InvalidBlockId);
                 }
                 Ok(self
-                    .devices
+                    .blocks
                     .iter_mut()
                     .enumerate()
-                    .filter(|(_, device)| device.device_id() == req.device_id)
-                    .map(|(d, device)| {
-                        let lane = d / NUM_DEVICES_PER_LANE;
+                    .filter(|(_, block)| block.block_id() == req.block_id)
+                    .map(|(d, block)| {
+                        let lane = d / NUM_BLOCKS_PER_LANE;
                         let table = &data[lane * FOCI_TRANSDUCER_TABLE_SIZE..]
                             [..FOCI_TRANSDUCER_TABLE_SIZE];
-                        device.handle(tag, table)
+                        block.handle(tag, table)
                     })
                     .collect())
             }

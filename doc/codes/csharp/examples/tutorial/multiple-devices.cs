@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using Tixel;
 
 // HIDE
-namespace DocSamples.TutorialMultipleUnit;
+namespace DocSamples.TutorialMultipleDevices;
 
 internal static class Sample
 {

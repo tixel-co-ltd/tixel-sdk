@@ -330,8 +330,8 @@ name = "tutorial_moving_focus_stm"
 path = "examples/tutorial/moving-focus-stm.rs"
 
 [[example]]
-name = "tutorial_multiple_unit"
-path = "examples/tutorial/multiple-unit.rs"
+name = "tutorial_multiple_devices"
+path = "examples/tutorial/multiple-devices.rs"
 
 [[example]]
 name = "tutorial_output_intensity"
@@ -342,5 +342,5 @@ name = "tutorial_silencer"
 path = "examples/tutorial/silencer.rs"
 
 [[example]]
-name = "tutorial_single_unit"
-path = "examples/tutorial/single-unit.rs"
+name = "tutorial_single_device"
+path = "examples/tutorial/single-device.rs"
