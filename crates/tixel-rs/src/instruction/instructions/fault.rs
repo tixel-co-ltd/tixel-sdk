@@ -1,6 +1,7 @@
 use alloc::string::String;
 use tixel_protocol::{
-    BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_FLASH, FAULT_FILE_BUF_LEN, FaultKind, ReadLastFaultResponse,
+    BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_FLASH, BOOT_ERROR_INVALID_IMAGE, FAULT_FILE_BUF_LEN,
+    FaultKind, ReadLastFaultResponse,
 };
 
 /// The `.fault_info` record a gateway or an array module reports. Both firmwares keep the
@@ -85,6 +86,7 @@ impl core::fmt::Display for FaultInfo {
                 let cause = match self.last_line {
                     BOOT_ERROR_FLASH => "flash access",
                     BOOT_ERROR_BAD_MAGIC => "bad state magic",
+                    BOOT_ERROR_INVALID_IMAGE => "invalid image",
                     _ => "unknown",
                 };
                 write!(f, " ({}, code {})", cause, self.last_line)?;
@@ -131,6 +133,8 @@ mod tests {
         assert!(fault.to_string().ends_with("(bad state magic, code 2)"));
         fault.last_line = BOOT_ERROR_FLASH;
         assert!(fault.to_string().ends_with("(flash access, code 1)"));
+        fault.last_line = BOOT_ERROR_INVALID_IMAGE;
+        assert!(fault.to_string().ends_with("(invalid image, code 3)"));
         fault.last_line = 7;
         assert!(fault.to_string().ends_with("(unknown, code 7)"));
     }
