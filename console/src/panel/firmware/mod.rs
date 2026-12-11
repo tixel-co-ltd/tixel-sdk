@@ -151,7 +151,16 @@ impl FirmwarePanel {
         }
 
         ui.separator();
-        super::log_view(ui, self.proc.as_ref());
+        let logs = self.proc.as_ref().map(ManagedProcess::logs);
+        if let Some((percent, status)) = logs.and_then(|l| l.iter().rev().find_map(|l| progress(l)))
+        {
+            ui.add(
+                egui::ProgressBar::new(f32::from(percent) / 100.0)
+                    .show_percentage()
+                    .text(format!("{percent}% {status}")),
+            );
+        }
+        super::log_view(ui, logs.map(|l| l.iter().filter(|l| progress(l).is_none())));
 
         self.confirm_ui(ui);
     }
@@ -276,6 +285,11 @@ impl FirmwarePanel {
     }
 }
 
+fn progress(line: &str) -> Option<(u8, &str)> {
+    let (percent, status) = line.strip_prefix('[')?.split_once("%] ")?;
+    Some((percent.trim_start().parse().ok()?, status))
+}
+
 fn released_versions(logs: &[String]) -> Vec<String> {
     logs.iter()
         .filter(|l| l.as_bytes().first().is_some_and(u8::is_ascii_digit))
@@ -374,6 +388,17 @@ mod tests {
                 ..FirmwareConfig::default()
             }
         );
+    }
+
+    #[test]
+    fn progress_lines_are_told_apart_from_the_log() {
+        assert_eq!(
+            progress("[  5%] Step 1/2: writing the firmware"),
+            Some((5, "Step 1/2: writing the firmware"))
+        );
+        assert_eq!(progress("[100%] done"), Some((100, "done")));
+        assert_eq!(progress("[process finished]"), None);
+        assert_eq!(progress("Error: [x%] y"), None);
     }
 
     #[test]

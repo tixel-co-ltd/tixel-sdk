@@ -11,6 +11,7 @@ pub(super) struct Current {
 #[derive(Default, PartialEq, Eq, Debug)]
 pub(super) struct Versions {
     pub bundle: Option<String>,
+    pub built_at: Option<String>,
     pub current: Vec<Current>,
 }
 
@@ -31,6 +32,8 @@ pub(super) fn parse(logs: &[String]) -> Versions {
     for line in logs {
         if let Some(version) = line.strip_prefix("bundle = ") {
             versions.bundle = Some(version.to_string());
+        } else if let Some(built_at) = line.strip_prefix("built_at = ") {
+            versions.built_at = Some(built_at.to_string());
         } else if let Some((device, version)) = line.split_once(": now = ")
             && device.starts_with("device ")
         {
@@ -75,7 +78,10 @@ impl Confirm {
                 ui.heading("Update the firmware?");
                 ui.add_space(4.0);
                 if let Some(bundle) = &self.versions.bundle {
-                    ui.label(format!("bundle: v{bundle}"));
+                    match &self.versions.built_at {
+                        Some(built_at) => ui.label(format!("bundle: v{bundle} (built {built_at})")),
+                        None => ui.label(format!("bundle: v{bundle}")),
+                    };
                 }
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical()
@@ -138,8 +144,8 @@ mod tests {
     #[test]
     fn the_check_output_is_read_into_bundle_and_device_versions() {
         let versions = parse(&logs(&[
-            "Loaded bundle: built_at=\"2026-12-07\"",
             "bundle = 0.2.0",
+            "built_at = 2026-12-07 00:00:00 UTC",
             "  [connect to the devices] attempt 1/6 failed: timeout",
             "device 0: now = 0.1.0",
             "device 1: now = mixed",
@@ -149,6 +155,7 @@ mod tests {
             versions,
             Versions {
                 bundle: Some("0.2.0".to_string()),
+                built_at: Some("2026-12-07 00:00:00 UTC".to_string()),
                 current: vec![current("device 0", "0.1.0"), current("device 1", "mixed")],
             }
         );

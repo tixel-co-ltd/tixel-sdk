@@ -85,7 +85,7 @@ impl SimulatorPanel {
         }
 
         ui.separator();
-        super::log_view(ui, self.proc.as_ref());
+        super::log_view(ui, self.proc.as_ref().map(|p| p.logs().iter()));
     }
 
     fn start(&mut self) {
