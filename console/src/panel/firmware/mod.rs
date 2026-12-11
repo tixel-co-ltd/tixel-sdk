@@ -12,7 +12,7 @@ const BIN: &str = "tixel-firmware-updater";
 #[derive(PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct FirmwareConfig {
-    pub bundle: String,
+    pub version: Option<String>,
     pub units: usize,
     pub interface: String,
     pub force: bool,
@@ -21,7 +21,7 @@ pub(crate) struct FirmwareConfig {
 impl Default for FirmwareConfig {
     fn default() -> Self {
         Self {
-            bundle: String::new(),
+            version: None,
             units: 1,
             interface: String::new(),
             force: false,
@@ -31,12 +31,13 @@ impl Default for FirmwareConfig {
 
 impl FirmwareConfig {
     fn args(&self) -> Result<Vec<String>, String> {
-        let bundle = self.bundle.trim();
-        if bundle.is_empty() {
-            return Err("select a firmware bundle (.txlfw)".to_string());
-        }
+        let version = self
+            .version
+            .clone()
+            .ok_or_else(|| "select a firmware version".to_string())?;
         let mut args = vec![
-            bundle.to_string(),
+            "--version".to_string(),
+            version,
             "--units".to_string(),
             self.units.to_string(),
         ];
@@ -73,6 +74,9 @@ pub(crate) struct FirmwarePanel {
     pub config: FirmwareConfig,
     phase: Phase,
     proc: Option<ManagedProcess>,
+    list_proc: Option<ManagedProcess>,
+    versions: Vec<String>,
+    listed: bool,
     error: Option<String>,
 }
 
@@ -89,15 +93,31 @@ impl FirmwarePanel {
                 Phase::Idle | Phase::Confirm(_) => {}
             }
         }
+        if let Some(list) = &mut self.list_proc {
+            list.pump();
+            if !list.is_running() {
+                self.finish_list();
+            }
+        }
     }
 
     pub(crate) fn is_running(&self) -> bool {
         self.proc.as_ref().is_some_and(ManagedProcess::is_running)
+            || self
+                .list_proc
+                .as_ref()
+                .is_some_and(ManagedProcess::is_running)
     }
 
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui) {
-        let running = self.is_running();
-        let locked = running || matches!(self.phase, Phase::Confirm(_));
+        if !self.listed {
+            self.listed = true;
+            self.refresh_versions();
+        }
+
+        let running = self.proc.as_ref().is_some_and(ManagedProcess::is_running);
+        let listing = self.list_proc.is_some();
+        let locked = running || listing || matches!(self.phase, Phase::Confirm(_));
 
         ui.add_enabled_ui(!locked, |ui| self.config_ui(ui));
 
@@ -115,8 +135,11 @@ impl FirmwarePanel {
                 self.stop();
             }
             ui.label(match self.phase {
+                Phase::Idle if listing => "fetching the released versions...",
                 Phase::Idle => "idle",
-                Phase::Check => "reading the current firmware versions...",
+                Phase::Check => {
+                    "downloading the bundle and reading the current firmware versions..."
+                }
                 Phase::Confirm(_) => "waiting for confirmation",
                 Phase::Update => "updating",
             });
@@ -149,19 +172,17 @@ impl FirmwarePanel {
             .num_columns(2)
             .spacing([12.0, 6.0])
             .show(ui, |ui| {
-                ui.label("Bundle");
+                ui.label("Version");
                 ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.config.bundle)
-                            .hint_text("path to a .txlfw file")
-                            .desired_width(360.0),
-                    );
-                    if ui.button("Browse...").clicked()
-                        && let Some(path) = rfd::FileDialog::new()
-                            .add_filter("Tixel firmware bundle", &["txlfw"])
-                            .pick_file()
-                    {
-                        self.config.bundle = path.display().to_string();
+                    egui::ComboBox::from_id_salt("firmware-version")
+                        .selected_text(self.config.version.as_deref().unwrap_or("(select)"))
+                        .show_ui(ui, |ui| {
+                            for v in &self.versions {
+                                ui.selectable_value(&mut self.config.version, Some(v.clone()), v);
+                            }
+                        });
+                    if ui.button("Refresh").clicked() {
+                        self.refresh_versions();
                     }
                 });
                 ui.end_row();
@@ -185,6 +206,24 @@ impl FirmwarePanel {
                 );
                 ui.end_row();
             });
+    }
+
+    fn refresh_versions(&mut self) {
+        self.error = None;
+        match super::spawn_tool(BIN, &["--list".to_string()]) {
+            Ok(proc) => self.list_proc = Some(proc),
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    fn finish_list(&mut self) {
+        let logs = self.list_proc.take().map_or_default(|p| p.logs().to_vec());
+        self.versions = released_versions(&logs);
+        if self.versions.is_empty() {
+            self.error = Some(list_error(&logs));
+        } else if self.config.version.is_none() {
+            self.config.version = self.versions.first().cloned();
+        }
     }
 
     fn start_check(&mut self) {
@@ -236,28 +275,50 @@ impl FirmwarePanel {
     }
 }
 
+fn released_versions(logs: &[String]) -> Vec<String> {
+    logs.iter()
+        .filter(|l| l.as_bytes().first().is_some_and(u8::is_ascii_digit))
+        .cloned()
+        .collect()
+}
+
+fn list_error(logs: &[String]) -> String {
+    let cause: Vec<&str> = logs
+        .iter()
+        .skip_while(|l| !l.starts_with("Error: "))
+        .map(|l| l.trim().trim_start_matches("Error: "))
+        .filter(|l| !l.is_empty() && *l != "Caused by:" && !l.starts_with("[process"))
+        .collect();
+    if cause.is_empty() {
+        "no firmware release was found".to_string()
+    } else {
+        format!(
+            "failed to fetch the released versions: {}",
+            cause.join(": ")
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn no_bundle_means_nothing_to_update() {
+    fn no_version_means_nothing_to_update() {
         assert!(FirmwareConfig::default().args().is_err());
-        let config = FirmwareConfig {
-            bundle: "   ".to_string(),
-            ..FirmwareConfig::default()
-        };
-        assert!(config.args().is_err());
     }
 
     #[test]
     fn only_the_given_options_are_passed() {
         let config = FirmwareConfig {
-            bundle: " fw.txlfw ".to_string(),
+            version: Some("0.1.0".to_string()),
             units: 5,
             ..FirmwareConfig::default()
         };
-        assert_eq!(config.args().unwrap(), ["fw.txlfw", "--units", "5"]);
+        assert_eq!(
+            config.args().unwrap(),
+            ["--version", "0.1.0", "--units", "5"]
+        );
 
         let config = FirmwareConfig {
             interface: " eth0 ".to_string(),
@@ -266,34 +327,77 @@ mod tests {
         };
         assert_eq!(
             config.args().unwrap(),
-            ["fw.txlfw", "--units", "5", "--interface", "eth0", "--force"]
+            [
+                "--version",
+                "0.1.0",
+                "--units",
+                "5",
+                "--interface",
+                "eth0",
+                "--force"
+            ]
         );
     }
 
     #[test]
     fn the_check_runs_on_the_same_connection_without_force() {
         let config = FirmwareConfig {
-            bundle: "fw.txlfw".to_string(),
+            version: Some("0.1.0".to_string()),
             interface: "eth0".to_string(),
             force: true,
             ..FirmwareConfig::default()
         };
         assert_eq!(
             config.check_args().unwrap(),
-            ["fw.txlfw", "--units", "1", "--interface", "eth0", "--check"]
+            [
+                "--version",
+                "0.1.0",
+                "--units",
+                "1",
+                "--interface",
+                "eth0",
+                "--check"
+            ]
         );
         assert!(FirmwareConfig::default().check_args().is_err());
     }
 
     #[test]
-    fn a_partial_saved_config_loads_with_defaults() {
-        let config: FirmwareConfig = serde_json::from_str(r#"{"bundle":"a.txlfw"}"#).unwrap();
+    fn a_config_saved_with_a_bundle_path_loads_with_defaults() {
+        let config: FirmwareConfig =
+            serde_json::from_str(r#"{"bundle":"a.txlfw","units":3}"#).unwrap();
         assert_eq!(
             config,
             FirmwareConfig {
-                bundle: "a.txlfw".to_string(),
+                units: 3,
                 ..FirmwareConfig::default()
             }
+        );
+    }
+
+    #[test]
+    fn only_version_lines_of_the_list_output_are_offered() {
+        let logs = ["0.2.0", "0.1.0", "[process finished]"].map(String::from);
+        assert_eq!(released_versions(&logs), ["0.2.0", "0.1.0"]);
+    }
+
+    #[test]
+    fn a_failed_list_reports_the_root_cause() {
+        let logs = [
+            "Error: failed to download https://api.github.com/x",
+            "",
+            "Caused by:",
+            "    http status: 403",
+            "[process exited with code 1]",
+        ]
+        .map(String::from);
+        assert_eq!(
+            list_error(&logs),
+            "failed to fetch the released versions: failed to download https://api.github.com/x: http status: 403"
+        );
+        assert_eq!(
+            list_error(&["[process finished]".to_string()]),
+            "no firmware release was found"
         );
     }
 }

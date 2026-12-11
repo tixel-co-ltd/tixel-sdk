@@ -25,7 +25,6 @@ eframe = { version = "0.38.0", default-features = false, features = [
     "wayland",
     "x11",
 ] }
-rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
 axoupdater = { version = "0.10.3", default-features = false, features = [
     "blocking",
