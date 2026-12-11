@@ -13,6 +13,8 @@ pub struct FirmwareVersion {
 }
 
 impl FirmwareVersion {
+    pub const UNKNOWN: Self = Self::new(u8::MAX, u8::MAX, u16::MAX);
+
     pub const fn new(major: u8, minor: u8, patch: u16) -> Self {
         Self {
             major,

@@ -6,11 +6,12 @@ use tixel_protocol::{
 };
 use tixel_rs::commands::{Modulation, Pattern, SetSilencer, Synchronize, each};
 use tixel_rs::geometry::{Geometry, Tixel};
+use tixel_rs::instruction::ArrayReadDeviceInfo;
 use tixel_rs::value::{Phase, SamplingConfig};
 use tixel_rs::{Controller, Transport, TransportOption};
 use tixel_rs_firmware_emulator::{
-    Chain, Destination, Drive, EMULATOR_FIRMWARE_VERSION, EmulatorTransport, PWE_TABLE_DEFAULT,
-    unit_addr,
+    Chain, Destination, Drive, EMULATOR_BOOTLOADER_VERSION, EMULATOR_FIRMWARE_VERSION,
+    EmulatorTransport, PWE_TABLE_DEFAULT, unit_addr,
 };
 use zerocopy::{FromBytes, IntoBytes};
 
@@ -37,6 +38,26 @@ async fn a_controller_opens_a_chain_of_emulated_units() {
         controller.read_firmware_version().await.unwrap(),
         vec![EMULATOR_FIRMWARE_VERSION; 3]
     );
+}
+
+#[tokio::test]
+async fn device_info_reports_a_distinct_serial_and_the_bootloader_version_per_device() {
+    let (controller, _) = open(3).await;
+    let infos = controller.read_device_info().await.unwrap();
+    assert_eq!(infos.len(), 3);
+    for (index, info) in infos.iter().enumerate() {
+        assert_eq!(info.bootloader_version, Some(EMULATOR_BOOTLOADER_VERSION));
+        assert_eq!(info.serial_number.0[..5], *b"TXEMU");
+        assert_eq!(info.serial_number.0[8..], (index as u32).to_le_bytes());
+    }
+
+    let blocks = controller
+        .request(ArrayReadDeviceInfo, Duration::ZERO)
+        .await
+        .unwrap();
+    let uid = blocks[2][1].blocks[3].body.uid;
+    assert_eq!(uid[..4], 2u32.to_le_bytes());
+    assert_eq!(uid[4..], 8u32.to_le_bytes());
 }
 
 #[tokio::test]
@@ -361,11 +382,11 @@ fn invalid_requests_return_the_specified_error_kind() {
 #[test]
 fn an_unknown_tag_is_answered_with_not_supported_on_unicast_and_dropped_on_broadcast() {
     let mut chain = enumerate(1);
-    let request = [&[1u8, 0, 0xA2, 1][..], &[9, 9]].concat();
+    let request = [&[1u8, 0, 0xA3, 1][..], &[9, 9]].concat();
     let replies = chain.handle(Destination::Unit(0), &request);
     assert_eq!(
         replies[0].1,
-        vec![1, 0, 0xA2, u8::from(ErrorKind::NotSupportedTag)]
+        vec![1, 0, 0xA3, u8::from(ErrorKind::NotSupportedTag)]
     );
     assert!(chain.handle(Destination::All, &request).is_empty());
 }
