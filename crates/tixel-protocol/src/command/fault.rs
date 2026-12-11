@@ -13,9 +13,11 @@ pub const FAULT_KIND_CLOCK_MISMATCH: u32 = 7;
 pub const FAULT_KIND_BOOTLOADER_PREPARE: u32 = 8;
 pub const FAULT_KIND_WATCHDOG_RESET: u32 = 9;
 
-/// `last_line` values for [`FaultKind::BootloaderPrepare`], mirroring `embassy_boot::BootError`.
+/// `last_line` values for [`FaultKind::BootloaderPrepare`]. 1 and 2 mirror `embassy_boot::BootError`;
+/// 3 means the reset vector of the committed ACTIVE image failed the bootloader's check.
 pub const BOOT_ERROR_FLASH: u32 = 1;
 pub const BOOT_ERROR_BAD_MAGIC: u32 = 2;
+pub const BOOT_ERROR_INVALID_IMAGE: u32 = 3;
 
 /// The panic / hard fault record kept across a reset. Both the Gateway and every Array Module
 /// answer their read-last-fault command with this exact record.
