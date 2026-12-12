@@ -3,8 +3,8 @@ use zerocopy::{
     little_endian::{I32, U32},
 };
 
-pub const SYNC_ENABLE_OFFSET: u32 = 91_688;
-pub const SYNC_U_PERIOD_TICKS: u32 = 2250;
+pub const SYNC_ENABLE_OFFSET: u32 = 183_376;
+pub const SYNC_U_PERIOD_TICKS: u32 = 4500;
 
 pub const SYNC_STATUS_FLAG_STOPPED: u8 = 0b0000_0001;
 
