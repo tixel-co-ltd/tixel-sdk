@@ -137,10 +137,10 @@ mod tests {
     #[test]
     fn the_default_matches_the_gateway_defaults() {
         let config = FirmwareConfig::default();
-        assert_eq!(config.ptp_sync_interval, Duration::from_secs(1));
+        assert_eq!(config.ptp_sync_interval, Duration::from_millis(125));
         assert_eq!(config.ptp_step_threshold, Duration::from_millis(1));
         assert_eq!(config.ptp_max_rate_ppb, 5_000_000);
-        assert_eq!((config.ptp_kp_milli, config.ptp_ki_milli), (700, 300));
+        assert_eq!((config.ptp_kp_milli, config.ptp_ki_milli), (1_400, 80));
         assert_eq!(config.failsafe_host_timeout, None);
         assert_eq!(config.failsafe_ptp_unlock_timeout, None);
         assert_eq!(config.watchdog_timeout, None);

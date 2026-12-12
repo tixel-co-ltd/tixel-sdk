@@ -31,11 +31,11 @@ pub struct GatewayConfigPayload {
 
 impl GatewayConfigPayload {
     pub const DEFAULT: Self = Self {
-        ptp_sync_interval_ms: U32::new(1_000),
+        ptp_sync_interval_ms: U32::new(125),
         ptp_step_threshold_ns: U32::new(1_000_000),
         ptp_max_rate_ppb: U32::new(5_000_000),
-        ptp_kp_milli: U32::new(700),
-        ptp_ki_milli: U32::new(300),
+        ptp_kp_milli: U32::new(1_400),
+        ptp_ki_milli: U32::new(80),
         failsafe_host_timeout_ms: U32::new(0),
         failsafe_ptp_unlock_timeout_ms: U32::new(0),
         watchdog_timeout_ms: U32::new(0),
