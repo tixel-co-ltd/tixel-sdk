@@ -135,7 +135,7 @@ def test_a_device_rejection_is_a_device_error(emulator: tixel_emulator.UdpEmulat
     async def scenario() -> None:
         with await tixel.Client.open(geometry(1), option(emulator)) as client:
             with pytest.raises(tixel.TixelError):
-                await client.send(tixel.commands.SetOutputMask([[0xFF]]))
+                await client.send(tixel.commands.SetOutputMask([[True]]))
 
     asyncio.run(scenario())
 

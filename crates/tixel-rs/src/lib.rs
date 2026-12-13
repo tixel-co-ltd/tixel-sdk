@@ -57,7 +57,9 @@ mod tests {
     use crate::{Error, Frames, Geometry, PayloadError, Tixel};
     use core::num::NonZeroU16;
     use core::time::Duration;
-    use tixel_protocol::{OUTPUT_MASK_UNITY, PATTERN_DATA_SIZE};
+    use tixel_protocol::{
+        OUTPUT_MASK_ALL_ON, OUTPUT_MASK_UNIT_SIZE, PATTERN_DATA_SIZE, TRANSDUCERS_PER_BLOCK,
+    };
     use tixel_rs_core::params::MOD_BUFFER_SAMPLES;
     use tixel_rs_core::protocol::Tag;
     use tixel_rs_core::value::{
@@ -288,11 +290,11 @@ mod tests {
     }
 
     #[test]
-    fn output_mask_sends_one_gain_per_transducer_of_every_unit() {
-        let masks: Vec<Vec<u8>> = (0..2)
+    fn output_mask_packs_one_bit_per_transducer_into_a_u16_per_block() {
+        let masks: Vec<Vec<bool>> = (0..2)
             .map(|unit| {
                 (0..Tixel::NUM_TRANSDUCERS)
-                    .map(|i| (unit + i) as u8)
+                    .map(|i| (unit + i) % 3 == 0)
                     .collect()
             })
             .collect();
@@ -305,9 +307,15 @@ mod tests {
         assert_eq!(frame.datagrams().len(), 2);
         for (unit, datagram) in frame.datagrams().iter().enumerate() {
             let payload = datagram.payload();
-            assert_eq!(payload.len(), Tixel::NUM_TRANSDUCERS);
+            assert_eq!(payload.len(), OUTPUT_MASK_UNIT_SIZE);
             for idx in 0..Tixel::NUM_TRANSDUCERS {
-                assert_eq!(payload[Tixel::wire_index(idx)], (unit + idx) as u8);
+                let wire = Tixel::wire_index(idx);
+                let block = wire / TRANSDUCERS_PER_BLOCK;
+                let bits = u16::from_le_bytes([payload[2 * block], payload[2 * block + 1]]);
+                assert_eq!(
+                    bits >> (wire % TRANSDUCERS_PER_BLOCK) & 1 == 1,
+                    (unit + idx) % 3 == 0
+                );
             }
         }
     }
@@ -362,7 +370,7 @@ mod tests {
 
     #[test]
     fn output_mask_rejects_a_buffer_that_does_not_match_the_geometry() {
-        let masks = vec![vec![OUTPUT_MASK_UNITY; Tixel::NUM_TRANSDUCERS]];
+        let masks = vec![vec![true; Tixel::NUM_TRANSDUCERS]];
         assert!(matches!(
             encode(&geometry(2), SetOutputMask { masks }),
             Err(Error::InvalidPayload(
@@ -370,7 +378,7 @@ mod tests {
             ))
         ));
 
-        let masks = vec![vec![OUTPUT_MASK_UNITY; 8]];
+        let masks = vec![vec![true; 8]];
         assert!(matches!(
             encode(&geometry(1), SetOutputMask { masks }),
             Err(Error::InvalidPayload(
@@ -383,12 +391,12 @@ mod tests {
     fn the_default_output_mask_buffer_passes_every_transducer() {
         let geometry = geometry(1);
         let masks = geometry.output_mask_buffer();
-        assert!(masks[0].iter().all(|&m| m == OUTPUT_MASK_UNITY));
+        assert!(masks[0].iter().all(|&on| on));
         let frames = encode(&geometry, SetOutputMask { masks }).unwrap();
         assert!(
             payload(&frames, 0, 0)
-                .iter()
-                .all(|&m| m == OUTPUT_MASK_UNITY)
+                .chunks(2)
+                .all(|b| u16::from_le_bytes([b[0], b[1]]) == OUTPUT_MASK_ALL_ON)
         );
     }
 

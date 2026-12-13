@@ -1,13 +1,12 @@
 ---
 title: SetOutputMask
-description: SetOutputMask, which attenuates the output per transducer
+description: SetOutputMask, which turns the output off per transducer
 sidebar:
   order: 9
 srcPath: crates/tixel-rs/src/commands/operation/output_mask.rs
 ---
 
 import CodeTabs from "@components/CodeTabs.astro";
-import Math from "@components/Math.astro";
 import sample from "@codes/rust/examples/api/command/output-mask.rs?raw";
 import fullSample from "@codes/rust/examples/api/command/output-mask-example.rs?raw";
 import pyFullSample from "@codes/python/examples/api/command/output-mask-example.py?raw";
@@ -16,23 +15,22 @@ import csFullSample from "@codes/csharp/examples/api/command/output-mask-example
 import csSample from "@codes/csharp/examples/api/command/output-mask.cs?raw";
 import { excerpt } from "@lib/excerpt";
 
-`SetOutputMask` is a command that sets a gain per transducer to attenuate the output.
-The gain is applied to the Pattern intensity; `0xFF` is unity and `0x00` is silence.
+`SetOutputMask` is a command that turns the output of each transducer on or off.
+A transducer that is off is silent regardless of the Pattern intensity.
 
 ## API
 
 <CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
-| Field      | Type             | Description                              |
-| ---------- | ---------------- | ---------------------------------------- |
-| `masks`    | `Vec<Vec<u8>>`   | Gain of each transducer, per device      |
+| Field      | Type             | Description                                   |
+| ---------- | ---------------- | --------------------------------------------- |
+| `masks`    | `Vec<Vec<bool>>` | On (`true`) / off of each transducer, per device |
 
 `Geometry::output_mask_buffer` allocates a mask for all devices.
-It is initialized to `0xFF` everywhere (every transducer outputs at unity).
+It is initialized to `true` everywhere (every transducer outputs).
 
-The output intensity is <Math tex="\lfloor \text{intensity} \times \text{mask} / 255 \rfloor" />.
 The mask is kept independently of the Pattern, so it stays in effect when the Pattern is replaced.
-[Clear](/tixel-sdk/en/api/command/clear/) resets it to `0xFF` for every transducer.
+[Clear](/tixel-sdk/en/api/command/clear/) turns every transducer back on.
 
 ## Example
 

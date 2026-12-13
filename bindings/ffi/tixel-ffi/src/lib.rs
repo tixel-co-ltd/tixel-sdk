@@ -557,7 +557,7 @@ pub unsafe extern "C" fn tixel_op_set_output_mask(
         values: *const u8,
         lens: *const usize,
         num_devices: usize,
-    ) -> Option<Vec<Vec<u8>>> {
+    ) -> Option<Vec<Vec<bool>>> {
         let lens = unsafe { slice_ref(lens, num_devices) }?;
         let mut rest = unsafe { slice_ref(values, total_len(lens)?) }?;
         Some(
@@ -565,7 +565,7 @@ pub unsafe extern "C" fn tixel_op_set_output_mask(
                 .map(|&len| {
                     let (device, tail) = rest.split_at(len);
                     rest = tail;
-                    device.to_vec()
+                    device.iter().map(|&on| on != 0).collect()
                 })
                 .collect(),
         )

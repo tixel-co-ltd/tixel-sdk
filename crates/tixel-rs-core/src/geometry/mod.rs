@@ -71,8 +71,8 @@ impl Geometry {
     }
 
     #[must_use]
-    pub fn output_mask_buffer(&self) -> Vec<Vec<u8>> {
-        self.buffer_filled_with(tixel_protocol::OUTPUT_MASK_UNITY)
+    pub fn output_mask_buffer(&self) -> Vec<Vec<bool>> {
+        self.buffer_filled_with(true)
     }
 
     #[must_use]

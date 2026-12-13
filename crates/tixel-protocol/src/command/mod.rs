@@ -42,7 +42,7 @@ pub use foci::{
 pub use gateway_config::{GatewayConfigPayload, WATCHDOG_TIMEOUT_MS};
 pub use modulation::{ConfigModulationRequest, MOD_DIVIDER_HOLD, MOD_DIVIDER_MIN, NUM_MOD_BANKS};
 pub use output_mask::{
-    OUTPUT_MASK_BLOCK_SIZE, OUTPUT_MASK_LANE_SIZE, OUTPUT_MASK_UNIT_SIZE, OUTPUT_MASK_UNITY,
+    OUTPUT_MASK_ALL_ON, OUTPUT_MASK_BLOCK_SIZE, OUTPUT_MASK_LANE_SIZE, OUTPUT_MASK_UNIT_SIZE,
 };
 pub use pattern::{
     ChangeModulationBankRequest, ChangePatternBankRequest, ConfigPatternRequest, EmissionComponent,

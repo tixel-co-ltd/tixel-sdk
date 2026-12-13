@@ -176,7 +176,7 @@ namespace Tixel.Tests
             Assert.Throws<TixelException>(() => Frames.Encode(geometry, new List<ICommand>
             {
                 Single(),
-                new SetOutputMask(new[] { new byte[1] }),
+                new SetOutputMask(new[] { new bool[1] }),
             }));
         }
     }

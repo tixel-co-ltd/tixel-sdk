@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use tixel_protocol::{
     ALL_NODES, ConfigPatternRequest, ErrorKind, GatewayConfigPayload, LANES_PER_UNIT,
-    PATTERN_DATA_SIZE, PatternBank, Tag, TixelHeader,
+    OUTPUT_MASK_UNIT_SIZE, PATTERN_DATA_SIZE, PatternBank, Tag, TixelHeader,
 };
 use tixel_rs::commands::{Modulation, Pattern, SetSilencer, Synchronize, each};
 use tixel_rs::geometry::{Geometry, Tixel};
@@ -258,7 +258,7 @@ fn invalid_requests_return_the_specified_error_kind() {
         ),
         (
             Tag::ArrayWriteOutputMask,
-            vec![0; lanes + 1],
+            vec![0; OUTPUT_MASK_UNIT_SIZE + 1],
             ErrorKind::InvalidPacketSize,
         ),
         (

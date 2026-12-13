@@ -48,13 +48,13 @@ namespace Tixel
 
         public bool IsEmpty => NumDevices == 0;
 
-        public byte[][] OutputMaskBuffer()
+        public bool[][] OutputMaskBuffer()
         {
-            var masks = new byte[NumDevices][];
+            var masks = new bool[NumDevices][];
             for (var dev = 0; dev < masks.Length; dev++)
             {
-                masks[dev] = new byte[this[dev].NumTransducers];
-                Array.Fill(masks[dev], Params.OutputMaskUnity);
+                masks[dev] = new bool[this[dev].NumTransducers];
+                Array.Fill(masks[dev], true);
             }
             return masks;
         }

@@ -266,7 +266,7 @@ impl Geometry {
             .call_method1("_with_num_devices", (self.0.num_devices(),))
     }
 
-    fn output_mask_buffer(&self) -> Vec<Vec<u8>> {
+    fn output_mask_buffer(&self) -> Vec<Vec<bool>> {
         self.0.output_mask_buffer()
     }
 

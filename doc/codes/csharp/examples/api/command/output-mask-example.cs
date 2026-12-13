@@ -19,10 +19,7 @@ internal static class Sample
             var positions = device.Positions;
             for (var i = 0; i < positions.Length; i++)
             {
-                if (positions[i].X > device.Center.X)
-                {
-                    masks[device.Idx][i] = 0x80;
-                }
+                masks[device.Idx][i] = positions[i].X <= device.Center.X;
             }
         }
 

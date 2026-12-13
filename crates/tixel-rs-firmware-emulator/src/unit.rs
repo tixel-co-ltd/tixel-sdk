@@ -4,11 +4,11 @@ use tixel_protocol::{
     DownstreamFlagsResponse, ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC,
     EnableSyncAtWire, EnableSyncRequest, ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion,
     FlashFirmwareRequest, FocusWord, GATEWAY_UID_LEN, GatewayConfigPayload, LANES_PER_UNIT,
-    MAX_FOCI, NUM_BLOCKS_PER_LANE, PATTERN_DATA_SIZE, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES,
-    PWE_TABLE_SIZE, ReadLastFaultResponse, ReadPhaseCorrectionResponse, ReadRelayDiagResponse,
-    ReadSyncDiagResponse, SyncState, SyncStatus, Tag, TixelHeader, UnitInfoResponse,
-    WriteBufRequest, WriteFirmwareBufRequest, WritePatternComponentRequest,
-    WritePatternFociRequest, WritePatternFusedRequest,
+    MAX_FOCI, NUM_BLOCKS_PER_LANE, OUTPUT_MASK_LANE_SIZE, PATTERN_DATA_SIZE,
+    PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, ReadLastFaultResponse,
+    ReadPhaseCorrectionResponse, ReadRelayDiagResponse, ReadSyncDiagResponse, SyncState,
+    SyncStatus, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest, WriteFirmwareBufRequest,
+    WritePatternComponentRequest, WritePatternFociRequest, WritePatternFusedRequest,
 };
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
@@ -472,7 +472,13 @@ impl Unit {
                 let (header, data) = payload.split_at(header_len);
                 Ok(self.per_lane(tag, header, data, PATTERN_FUSED_LANE_SIZE))
             }
-            Tag::ArrayWriteOutputMask | Tag::ArrayWritePhaseCorrection => {
+            Tag::ArrayWriteOutputMask => {
+                if payload.len() != lanes * OUTPUT_MASK_LANE_SIZE {
+                    return Err(ErrorKind::InvalidPacketSize);
+                }
+                Ok(self.per_lane(tag, &[], payload, OUTPUT_MASK_LANE_SIZE))
+            }
+            Tag::ArrayWritePhaseCorrection => {
                 if payload.len() != lanes * PATTERN_DATA_SIZE {
                     return Err(ErrorKind::InvalidPacketSize);
                 }

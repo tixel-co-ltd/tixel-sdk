@@ -328,11 +328,6 @@ pub extern "C" fn tixel_core_params_pwe_table_size() -> usize {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn tixel_core_params_output_mask_unity() -> u8 {
-    tixel_protocol::OUTPUT_MASK_UNITY
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn tixel_core_sampling_config_freq_4k() -> u16 {
     SamplingConfig::FREQ_4K.divide().get()
 }

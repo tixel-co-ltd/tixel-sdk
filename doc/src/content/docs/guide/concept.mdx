@@ -39,7 +39,7 @@ Tixel は多数の超音波振動子の位相と振幅を制御し, 空間中に
   SIL -- Phase --> PWM`}
 />
 
-- Pattern の振幅には出力マスク ([SetOutputMask](/tixel-sdk/api/command/output-mask/)) が掛かり, 位相には位相補正 ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/)) が加わります.
+- 出力マスク ([SetOutputMask](/tixel-sdk/api/command/output-mask/)) で Off にした振動子は振幅が 0 になり, 位相には位相補正 ([SetPhaseCorrection](/tixel-sdk/api/command/phase-correction/)) が加わります.
 - 振幅には Modulation の値が掛かります.
 - 位相と振幅の急な変化は [Silencer](/tixel-sdk/guide/silencer/) が補間します.
 - 振幅は [パルス幅テーブル](/tixel-sdk/guide/pulse-width/) でパルス幅に変換され, PWM 信号として出力されます.

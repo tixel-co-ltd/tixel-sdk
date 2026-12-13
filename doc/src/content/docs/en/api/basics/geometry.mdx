@@ -53,7 +53,7 @@ Provides information about the whole layout and access to each `Device`.
 | `center()`             | `Point3<f32>`                      | Center of the whole array             |
 | `phase_buffer()`       | `Vec<Vec<Phase>>`                  | Allocate a phase buffer (initialized to 0) |
 | `intensity_buffer()`   | `Vec<Vec<Intensity>>`              | Allocate an intensity buffer (initialized to the maximum) |
-| `output_mask_buffer()` | `Vec<Vec<u8>>`                     | Allocate an output mask buffer for `SetOutputMask` (initialized to `0xFF`) |
+| `output_mask_buffer()` | `Vec<Vec<bool>>`                   | Allocate an output mask buffer for `SetOutputMask` (initialized to `true`) |
 | `is_empty()`           | `bool`                             | Whether there are no devices          |
 | `iter()` / `&geometry` | `Iterator<Item = &Device>`         | Iterate over each `Device`            |
 | `geometry[i]`          | `&Device`                          | Get the `i`-th `Device`               |
