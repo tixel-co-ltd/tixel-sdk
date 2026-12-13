@@ -165,7 +165,7 @@ pub(crate) fn extract_states(units: &[Unit], mod_enabled: bool) -> Vec<TransStat
             TransState {
                 amp: (PI * f32::from(drive.pulse_width) / PULSE_WIDTH_PERIOD).sin(),
                 phase: 2.0 * PI * f32::from(drive.phase) / PHASE_PERIOD,
-                enable: unit.blocks()[device].output_mask()[ch] != 0,
+                enable: unit.blocks()[device].output_mask()[ch],
             }
         }));
     }
@@ -342,7 +342,7 @@ mod tests {
 
         let masks = vec![
             (0..Tixel::NUM_TRANSDUCERS)
-                .map(|i| if i % 2 == 0 { 0xFF } else { 0 })
+                .map(|i| i % 2 == 0)
                 .collect::<Vec<_>>(),
         ];
         h.send(SetOutputMask { masks });

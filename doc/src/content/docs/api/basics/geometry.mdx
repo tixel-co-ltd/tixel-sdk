@@ -53,7 +53,7 @@ import { excerpt } from "@lib/excerpt";
 | `center()`             | `Point3<f32>`                      | アレイ全体の中心座標                  |
 | `phase_buffer()`       | `Vec<Vec<Phase>>`                  | 位相バッファを確保 (初期値 0)         |
 | `intensity_buffer()`   | `Vec<Vec<Intensity>>`              | 振幅バッファを確保 (初期値最大)       |
-| `output_mask_buffer()` | `Vec<Vec<u8>>`                     | `SetOutputMask` 用の出力マスクバッファを確保 (初期値 `0xFF`) |
+| `output_mask_buffer()` | `Vec<Vec<bool>>`                   | `SetOutputMask` 用の出力マスクバッファを確保 (初期値 `true`) |
 | `is_empty()`           | `bool`                             | デバイスが 1 台も無いか               |
 | `iter()` / `&geometry` | `Iterator<Item = &Device>`         | 各 `Device` を走査                    |
 | `geometry[i]`          | `&Device`                          | `i` 番目の `Device` を取得            |

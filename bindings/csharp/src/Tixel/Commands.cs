@@ -90,9 +90,9 @@ namespace Tixel
 
     public sealed class SetOutputMask : ICommand
     {
-        private readonly byte[][] _masks;
+        private readonly bool[][] _masks;
 
-        public SetOutputMask(byte[][] masks)
+        public SetOutputMask(bool[][] masks)
         {
             _masks = masks ?? throw new ArgumentNullException(nameof(masks));
         }
@@ -105,7 +105,10 @@ namespace Tixel
             {
                 var mask = _masks[i] ?? throw new ArgumentNullException(nameof(_masks));
                 lens[i] = (UIntPtr)mask.Length;
-                flat.AddRange(mask);
+                foreach (var on in mask)
+                {
+                    flat.Add(on ? (byte)1 : (byte)0);
+                }
             }
             return NativeClient.tixel_op_set_output_mask(flat.ToArray(), lens, (UIntPtr)_masks.Length);
         }

@@ -159,7 +159,7 @@ pub struct SetOutputMaskPy(pub(crate) Arc<SetOutputMaskCmd>);
 #[pymethods]
 impl SetOutputMaskPy {
     #[new]
-    fn new(masks: Vec<Vec<u8>>) -> Self {
+    fn new(masks: Vec<Vec<bool>>) -> Self {
         Self(Arc::new(SetOutputMaskCmd(SetOutputMask { masks })))
     }
 }

@@ -41,7 +41,6 @@ namespace Tixel
         public static readonly int EmissionMaxIndices = (int)NativeCore.tixel_core_params_emission_max_indices();
         public static readonly byte NumFociMax = NativeCore.tixel_core_params_num_foci_max();
         public static readonly ushort PulseWidthPeriod = NativeCore.tixel_core_params_pulse_width_period();
-        public static readonly byte OutputMaskUnity = NativeCore.tixel_core_params_output_mask_unity();
         public static readonly int PweTableSize = (int)NativeCore.tixel_core_params_pwe_table_size();
         public static readonly ushort Port = NativeCore.tixel_core_params_port();
     }

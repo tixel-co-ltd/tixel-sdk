@@ -125,9 +125,6 @@ namespace Tixel
         internal static extern UIntPtr tixel_core_params_pwe_table_size();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern byte tixel_core_params_output_mask_unity();
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern ushort tixel_core_sampling_config_freq_4k();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]

@@ -302,7 +302,7 @@ namespace Tixel.Tests
             Assert.Equal(1, frames.Length);
 
             var e = Assert.Throws<TixelException>(() =>
-                frames.EncodeInto(geometry, new SetOutputMask(new[] { new byte[1] })));
+                frames.EncodeInto(geometry, new SetOutputMask(new[] { new bool[1] })));
             Assert.Equal(TixelErrorCode.InvalidArgument, e.Code);
         }
 

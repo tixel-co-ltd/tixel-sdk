@@ -1,12 +1,12 @@
 use tixel_protocol::{
     ChangeModulationBankRequest, ChangePatternBankRequest, ConfigFociPatternRequest,
     ConfigModulationRequest, ConfigPatternRequest, ConfigSilencerRequest, ErrorKind, FocusWord,
-    Intensity, MAX_COORD_SHIFT, MAX_FOCI, MAX_PULSE_WIDTH, MOD_BUF_SIZE, OUTPUT_MASK_UNITY,
-    PATTERN_DATA_SIZE, PATTERN_DIVIDER_SILENCED_MIN, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES,
-    PWE_TABLE_SIZE, Phase, SILENCER_FLAG_STRICT_MODE, SILENCER_FLAGS_MASK,
-    SILENCER_MODE_FIXED_COMPLETION_TIME, SILENCER_MODE_MAX, TRANSDUCERS_PER_BLOCK, Tag,
-    TransitionMode, WritePatternComponentRequest, WritePatternFociRequest,
-    WritePatternFusedRequest, unpack_emission,
+    Intensity, MAX_COORD_SHIFT, MAX_FOCI, MAX_PULSE_WIDTH, MOD_BUF_SIZE, OUTPUT_MASK_BLOCK_SIZE,
+    OUTPUT_MASK_LANE_SIZE, PATTERN_DATA_SIZE, PATTERN_DIVIDER_SILENCED_MIN,
+    PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, Phase, SILENCER_FLAG_STRICT_MODE,
+    SILENCER_FLAGS_MASK, SILENCER_MODE_FIXED_COMPLETION_TIME, SILENCER_MODE_MAX,
+    TRANSDUCERS_PER_BLOCK, Tag, TransitionMode, WritePatternComponentRequest,
+    WritePatternFociRequest, WritePatternFusedRequest, unpack_emission,
 };
 use zerocopy::little_endian::U32;
 use zerocopy::{Immutable, KnownLayout, TryFromBytes};
@@ -51,7 +51,7 @@ pub struct Block {
     phase: [PhaseSilencer; CHANNELS],
     intensity: [IntensitySilencer; CHANNELS],
     pulse_width: [u8; PWE_TABLE_SIZE],
-    mask: [u8; CHANNELS],
+    mask: [bool; CHANNELS],
     correction: [u8; CHANNELS],
     stored_correction: Option<[u8; CHANNELS]>,
     foci: Option<FociConfig>,
@@ -132,7 +132,7 @@ impl Block {
             phase: [PhaseSilencer::new(0); CHANNELS],
             intensity: [IntensitySilencer::new(0); CHANNELS],
             pulse_width: *PWE_TABLE_DEFAULT,
-            mask: [OUTPUT_MASK_UNITY; CHANNELS],
+            mask: [true; CHANNELS],
             correction: [0; CHANNELS],
             stored_correction: None,
             foci: None,
@@ -177,7 +177,7 @@ impl Block {
     }
 
     #[must_use]
-    pub const fn output_mask(&self) -> &[u8; CHANNELS] {
+    pub const fn output_mask(&self) -> &[bool; CHANNELS] {
         &self.mask
     }
 
@@ -219,7 +219,7 @@ impl Block {
         let intensities = self.pattern_intensities(bank, index);
         std::array::from_fn(|ch| Drive {
             phase: self.output[ch].phase,
-            pulse_width: self.pulse_width[usize::from(mul_255(intensities[ch].0, self.mask[ch]))],
+            pulse_width: self.pulse_width[usize::from(self.masked(intensities[ch].0, ch))],
         })
     }
 
@@ -247,7 +247,7 @@ impl Block {
         self.strict = None;
         self.pattern_usage = 1;
         self.modulation_usage = 1;
-        self.mask = [OUTPUT_MASK_UNITY; CHANNELS];
+        self.mask = [true; CHANNELS];
         self.pulse_width = *PWE_TABLE_DEFAULT;
         self.foci = None;
         self.positions = None;
@@ -279,7 +279,7 @@ impl Block {
         let (phases, intensities) = (self.pattern_phases[slot], self.pattern_intensities[slot]);
         for ch in 0..CHANNELS {
             let phase = phases[ch].0.wrapping_add(self.correction[ch]);
-            let intensity = mul_255(mul_255(intensities[ch].0, self.mask[ch]), factor);
+            let intensity = mul_255(self.masked(intensities[ch].0, ch), factor);
             let (phase, intensity) = if transparent {
                 (
                     self.phase[ch].force(phase),
@@ -297,6 +297,10 @@ impl Block {
             };
         }
         self.wave_count = self.wave_count.wrapping_add(1);
+    }
+
+    const fn masked(&self, intensity: u8, ch: usize) -> u8 {
+        if self.mask[ch] { intensity } else { 0 }
     }
 
     fn own<'a>(&self, lane: &'a [u8]) -> &'a [u8] {
@@ -391,16 +395,20 @@ impl Block {
                 self.pulse_width[offset..offset + data.len()].copy_from_slice(data);
                 Ok(())
             }
-            Tag::ArrayWriteOutputMask | Tag::ArrayWritePhaseCorrection => {
+            Tag::ArrayWriteOutputMask => {
+                if payload.len() < OUTPUT_MASK_LANE_SIZE {
+                    return Err(ErrorKind::InvalidPacketSize);
+                }
+                let at = usize::from(self.block_id - 1) * OUTPUT_MASK_BLOCK_SIZE;
+                let bits = u16::from_le_bytes([payload[at], payload[at + 1]]);
+                self.mask = core::array::from_fn(|ch| bits >> ch & 1 == 1);
+                Ok(())
+            }
+            Tag::ArrayWritePhaseCorrection => {
                 if payload.len() < PATTERN_DATA_SIZE {
                     return Err(ErrorKind::InvalidPacketSize);
                 }
-                let values = self.own(payload).try_into().expect("one block's slice");
-                if tag == Tag::ArrayWriteOutputMask {
-                    self.mask = values;
-                } else {
-                    self.correction = values;
-                }
+                self.correction = self.own(payload).try_into().expect("one block's slice");
                 Ok(())
             }
             Tag::ArrayStorePhaseCorrection => {
@@ -728,8 +736,9 @@ mod tests {
     fn the_mask_and_correction_apply_before_the_silencer() {
         let mut block = Block::new(2);
         block.handle(Tag::ArrayConfigSilencer, &silencer(0, 0, 0xFF00, 0xFF00));
-        let mut mask = vec![255u8; PATTERN_DATA_SIZE];
-        mask[CHANNELS..2 * CHANNELS].fill(128);
+        let mut mask = vec![0xFFu8; OUTPUT_MASK_LANE_SIZE];
+        mask[OUTPUT_MASK_BLOCK_SIZE..2 * OUTPUT_MASK_BLOCK_SIZE]
+            .copy_from_slice(&0x3FFEu16.to_le_bytes());
         block.handle(Tag::ArrayWriteOutputMask, &mask);
         let mut correction = vec![0u8; PATTERN_DATA_SIZE];
         correction[CHANNELS..2 * CHANNELS].fill(10);
@@ -753,11 +762,17 @@ mod tests {
         block.handle(Tag::ArrayChangePatternBank, change.as_bytes());
         block.tick();
         assert_eq!(
-            block.output()[0],
-            Drive {
-                phase: 10,
-                pulse_width: PWE_TABLE_DEFAULT[128]
-            }
+            block.output()[..2],
+            [
+                Drive {
+                    phase: 10,
+                    pulse_width: PWE_TABLE_DEFAULT[0]
+                },
+                Drive {
+                    phase: 10,
+                    pulse_width: PWE_TABLE_DEFAULT[255]
+                }
+            ]
         );
     }
 

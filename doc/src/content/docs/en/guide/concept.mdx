@@ -39,7 +39,7 @@ The drive signal sent to each transducer is generated through the following data
   SIL -- Phase --> PWM`}
 />
 
-- The output mask ([SetOutputMask](/tixel-sdk/en/api/command/output-mask/)) is applied to the Pattern's amplitude, and the phase correction ([SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) is added to its phase.
+- A transducer turned off by the output mask ([SetOutputMask](/tixel-sdk/en/api/command/output-mask/)) has zero amplitude, and the phase correction ([SetPhaseCorrection](/tixel-sdk/en/api/command/phase-correction/)) is added to its phase.
 - The amplitude is multiplied by the Modulation value.
 - Abrupt changes of phase and amplitude are interpolated by the [Silencer](/tixel-sdk/en/guide/silencer/).
 - The amplitude is converted into a pulse width by the [pulse width table](/tixel-sdk/en/guide/pulse-width/) and output as a PWM signal.

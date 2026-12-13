@@ -9,11 +9,10 @@ async def main() -> None:
     geometry = Geometry([Tixel()])
     option = TransportOption()
     with await Client.open(geometry, option) as client:
-        masks = [bytearray(mask) for mask in geometry.output_mask_buffer()]
+        masks = geometry.output_mask_buffer()
         for mask, device in zip(masks, geometry):
             for i, position in enumerate(device.positions()):
-                if position[0] > device.center()[0]:
-                    mask[i] = 0x80
+                mask[i] = position[0] <= device.center()[0]
 
         await client.send(SetOutputMask(masks))
 

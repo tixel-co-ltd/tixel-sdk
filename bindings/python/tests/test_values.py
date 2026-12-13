@@ -411,7 +411,7 @@ def test_frames_are_re_encoded_in_place() -> None:
     assert len(frames) == encoded
     assert isinstance(held, tixel.Frame)
 
-    invalid = tixel.commands.SetOutputMask([[0xFF]])
+    invalid = tixel.commands.SetOutputMask([[True]])
     with pytest.raises(tixel.TixelError):
         frames.encode_into(geometry, invalid)
     assert frames.is_empty()

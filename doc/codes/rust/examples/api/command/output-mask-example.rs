@@ -13,10 +13,8 @@ async fn main() -> anyhow::Result<()> {
 
     let mut masks = geometry.output_mask_buffer();
     for (mask, device) in masks.iter_mut().zip(&geometry) {
-        for (gain, position) in mask.iter_mut().zip(device.positions()) {
-            if position.x > device.center().x {
-                *gain = 0x80;
-            }
+        for (on, position) in mask.iter_mut().zip(device.positions()) {
+            *on = position.x <= device.center().x;
         }
     }
 

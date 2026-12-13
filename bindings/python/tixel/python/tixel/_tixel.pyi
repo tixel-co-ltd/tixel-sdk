@@ -454,7 +454,7 @@ class SetSilencer:
 
 @final
 class SetOutputMask:
-    def __new__(cls, masks: Sequence[Sequence[int]]) -> SetOutputMask: ...
+    def __new__(cls, masks: Sequence[Sequence[bool]]) -> SetOutputMask: ...
 
 @final
 class SetPhaseCorrection:

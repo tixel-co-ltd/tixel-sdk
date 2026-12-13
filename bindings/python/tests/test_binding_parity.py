@@ -325,7 +325,7 @@ def test_command_contents_are_checked_when_encoded() -> None:
     geometry = one_device()
     point = ControlPoint([0.0, 0.0, 150.0], Phase.ZERO)
     for command in (
-        SetOutputMask([[0xFF] * 3]),
+        SetOutputMask([[True] * 3]),
         FociStm(SamplingConfig.FREQ_4K, [], FociStmOption()),
         WriteFociBuffer(PatternBank.B0, 0, []),
         FociStm(SamplingConfig.FREQ_4K, [ControlPoints([], 0xFF)], FociStmOption()),
