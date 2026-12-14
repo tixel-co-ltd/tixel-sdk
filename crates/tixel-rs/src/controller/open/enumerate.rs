@@ -88,7 +88,7 @@ impl Default for InitializerConfig {
 }
 
 pub(crate) struct Initializer<'a, T> {
-    channel: &'a Channel<T>,
+    transport: &'a T,
     pub(crate) config: InitializerConfig,
     pub(crate) msg_id: u16,
     discover_msg_ids: Vec<u16>,
@@ -98,9 +98,9 @@ pub(crate) struct Initializer<'a, T> {
 }
 
 impl<'a, T: Transport> Initializer<'a, T> {
-    pub(crate) fn new(channel: &'a Channel<T>, config: InitializerConfig) -> Self {
+    pub(crate) fn new(transport: &'a T, config: InitializerConfig) -> Self {
         Self {
-            channel,
+            transport,
             config,
             msg_id: 0,
             discover_msg_ids: Vec::new(),
@@ -180,7 +180,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
     }
 
     async fn sleep(&self, duration: Duration) {
-        self.channel.transport().sleep(duration).await;
+        self.transport.sleep(duration).await;
     }
 
     async fn reset_id(&mut self) -> Result<(), InitError> {
@@ -364,7 +364,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
     }
 
     fn scope_id(&self) -> u32 {
-        self.channel.all_nodes().scope_id()
+        self.transport.all_devices_dst().scope_id()
     }
 
     fn describe(&self, addr: Ipv6Addr) -> String {
@@ -388,7 +388,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
     }
 
     async fn send_multicast<I: Instruction>(&mut self, instruction: I) -> Result<(), InitError> {
-        self.send(self.channel.all_nodes(), &instruction).await
+        self.send(self.transport.all_devices_dst(), &instruction)
+            .await
     }
 
     async fn send_to<I: Instruction>(
@@ -396,7 +397,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
         addr: Ipv6Addr,
         instruction: &I,
     ) -> Result<(), InitError> {
-        self.send(self.channel.unicast_dst(addr), instruction).await
+        self.send(self.transport.unicast_dst(addr), instruction)
+            .await
     }
 
     async fn send<I: Instruction>(
@@ -407,7 +409,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         let frame = build_frame(self.msg_id, I::tag(), |buf: &mut BytesMut| {
             instruction.serialize(buf);
         });
-        self.channel.send(dst, &frame).await.map_err(io_err)
+        self.transport.send(dst, &frame).await.map_err(io_err)
     }
 
     async fn wait_for_response(
@@ -415,10 +417,10 @@ impl<'a, T: Transport> Initializer<'a, T> {
         expected_msg_id: u16,
         timeout: Duration,
     ) -> Result<Option<RxFrame>, InitError> {
-        let deadline = T::after(self.channel.transport().now(), timeout);
+        let deadline = T::after(self.transport.now(), timeout);
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
-            while let Some((len, src)) = self.channel.try_recv(&mut buf).map_err(io_err)? {
+            while let Some((len, src)) = self.transport.try_recv(&mut buf).map_err(io_err)? {
                 let Some(frame) = parse_frame(src, &buf[..len]) else {
                     continue;
                 };
@@ -430,7 +432,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                 }
             }
             if !self
-                .channel
+                .transport
                 .readable_until(Some(deadline))
                 .await
                 .map_err(io_err)?
@@ -445,11 +447,11 @@ impl<'a, T: Transport> Initializer<'a, T> {
         window: Duration,
     ) -> Result<Vec<RxFrame>, InitError> {
         let expected = self.msg_id;
-        let deadline = T::after(self.channel.transport().now(), window);
+        let deadline = T::after(self.transport.now(), window);
         let mut out = Vec::new();
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
-            while let Some((len, src)) = self.channel.try_recv(&mut buf).map_err(io_err)? {
+            while let Some((len, src)) = self.transport.try_recv(&mut buf).map_err(io_err)? {
                 let Some(frame) = parse_frame(src, &buf[..len]) else {
                     continue;
                 };
@@ -460,7 +462,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                 }
             }
             if !self
-                .channel
+                .transport
                 .readable_until(Some(deadline))
                 .await
                 .map_err(io_err)?
@@ -737,13 +739,13 @@ mod tests {
         Rc::new(RefCell::new(sim))
     }
 
-    fn channel(sim: &Rc<RefCell<Sim>>) -> Channel<SimTransport> {
-        Channel::new(SimTransport(sim.clone()))
+    fn transport(sim: &Rc<RefCell<Sim>>) -> SimTransport {
+        SimTransport(sim.clone())
     }
 
-    fn initializer(channel: &Channel<SimTransport>) -> Initializer<'_, SimTransport> {
+    fn initializer(transport: &SimTransport) -> Initializer<'_, SimTransport> {
         Initializer::new(
-            channel,
+            transport,
             InitializerConfig {
                 reset_settle: Duration::from_millis(1),
                 reset_collect: Duration::from_millis(20),
@@ -758,8 +760,8 @@ mod tests {
 
     #[tokio::test]
     async fn two_units_answering_one_discover_fail_enumeration() {
-        let channel = channel(&shared(Sim::new(2, true)));
-        let mut init = initializer(&channel);
+        let transport = transport(&shared(Sim::new(2, true)));
+        let mut init = initializer(&transport);
         match init.initialize_once().await {
             Err(InitError::Retry { reason }) => {
                 assert!(reason.contains("extra discovery responses"), "{reason}");
@@ -770,8 +772,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_healthy_chain_does_not_report_extra_discover_responses() {
-        let channel = channel(&shared(Sim::new(2, false)));
-        let mut init = initializer(&channel);
+        let transport = transport(&shared(Sim::new(2, false)));
+        let mut init = initializer(&transport);
         let assigned = init.initialize_once().await.unwrap();
         assert_eq!(assigned.len(), 2);
         assert_eq!(init.extra_discover_responses, 0);
@@ -782,8 +784,8 @@ mod tests {
         let mut sim = Sim::new(2, false);
         sim.unanswered_assign_ids = 10;
         let sim = shared(sim);
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         let assigned = init.initialize_once().await.unwrap();
         assert_eq!(assigned.len(), 2);
         assert_eq!(sim.borrow().assign_ids, 12);
@@ -792,8 +794,8 @@ mod tests {
     #[tokio::test]
     async fn a_shared_address_without_auto_recovery_is_reported() {
         let sim = shared(Sim::colliding(3, 2, 1));
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         init.config.auto_bump_mac_salt = false;
         match init.initialize_once().await {
             Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
@@ -805,8 +807,8 @@ mod tests {
     #[tokio::test]
     async fn a_shared_address_moves_the_assigned_unit_and_retries() {
         let sim = shared(Sim::colliding(3, 2, 1));
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         match init.initialize_once().await {
             Err(InitError::Retry { reason }) => assert!(reason.contains("new address"), "{reason}"),
             other => panic!("expected Retry, got {other:?}"),
@@ -817,8 +819,8 @@ mod tests {
     #[tokio::test]
     async fn a_shared_address_recovers_within_the_retry_budget() {
         let sim = shared(Sim::colliding(6, 5, 1));
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         let assigned = init.initialize().await.unwrap();
         assert_eq!(assigned.len(), 6);
         let addrs: HashSet<_> = assigned.iter().map(|entry| entry.addr).collect();
@@ -829,8 +831,8 @@ mod tests {
     #[tokio::test]
     async fn a_bump_buys_the_extra_cycles_its_reboot_costs() {
         let sim = shared(Sim::colliding(6, 5, 1));
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         init.config.retry = 1;
         let assigned = init.initialize().await.unwrap();
         assert_eq!(assigned.len(), 6, "one retry alone cannot cover a reboot");
@@ -842,8 +844,8 @@ mod tests {
         let mut sim = Sim::colliding(3, 2, 1);
         sim.flap_link_after_bump = true;
         let sim = shared(sim);
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         let assigned = init.initialize().await.unwrap();
         assert_eq!(
             assigned.len(),
@@ -858,8 +860,8 @@ mod tests {
         let mut sim = Sim::colliding(3, 2, 1);
         sim.bump_is_ineffective = true;
         let sim = shared(sim);
-        let channel = channel(&sim);
-        let mut init = initializer(&channel);
+        let transport = transport(&sim);
+        let mut init = initializer(&transport);
         match init.initialize().await {
             Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
             other => panic!("expected DuplicateAddress, got {other:?}"),

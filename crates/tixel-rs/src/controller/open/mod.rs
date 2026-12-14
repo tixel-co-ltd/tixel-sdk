@@ -5,15 +5,15 @@ use alloc::vec::Vec;
 pub use enumerate::{InitError, UnitEntry};
 
 use crate::transport::Transport;
-use crate::udp::{Channel, UdpError};
+use crate::udp::UdpError;
 
 use enumerate::{Initializer, InitializerConfig};
 
 pub(crate) async fn open<T: Transport>(
-    channel: &Channel<T>,
+    transport: &T,
     expected_units: usize,
 ) -> Result<(Vec<UnitEntry>, u16), UdpError> {
-    let mut initializer = Initializer::new(channel, InitializerConfig::default());
+    let mut initializer = Initializer::new(transport, InitializerConfig::default());
     let units = initializer
         .initialize()
         .await
