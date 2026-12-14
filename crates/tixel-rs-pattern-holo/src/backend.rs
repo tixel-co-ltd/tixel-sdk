@@ -6,7 +6,7 @@ use tixel_rs_core::value::{Intensity, Phase};
 use crate::amplitude_target::AmplitudeTarget;
 use crate::constraint::IntensityConstraint;
 use crate::directivity::Directivity;
-use crate::propagation::{max_coefficient, phase_and_intensity, propagate};
+use crate::propagation::{phase_of, propagate};
 
 pub trait LinAlgBackend {
     type Matrix;
@@ -149,13 +149,29 @@ fn hadamard_normalize(x: &mut DVector<Complex<f32>>, r: &DVector<Complex<f32>>) 
     }
 }
 
+fn max_coefficient(q: &[Complex<f32>]) -> f32 {
+    q.iter()
+        .map(nalgebra::Complex::norm_sqr)
+        .fold(0.0_f32, f32::max)
+        .sqrt()
+}
+
+fn phase_and_intensity(
+    v: Complex<f32>,
+    constraint: IntensityConstraint,
+    max_coefficient: f32,
+) -> (Phase, Intensity) {
+    (phase_of(v), constraint.convert(v.norm(), max_coefficient))
+}
+
 #[cfg(test)]
 mod tests {
     use tixel_rs_core::geometry::{Geometry, TransducerMask, Vector3};
 
     use super::*;
     use crate::amp::Pa;
-    use crate::propagation::{enabled_transducers, target_amplitudes, wavenumber};
+    use crate::linear_synthesis::synthesis::{enabled_transducers, target_amplitudes};
+    use crate::propagation::wavenumber;
     use crate::test_utils::{geometry, wavelength};
 
     fn foci(g: &Geometry, nf: usize) -> Vec<AmplitudeTarget> {

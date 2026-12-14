@@ -14,6 +14,8 @@ pub struct DeviceInfoResponse {
     pub uid: [u8; GATEWAY_UID_LEN],
 }
 
+const _: () = assert!(size_of::<DeviceInfoResponse>() == 16);
+
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 #[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
@@ -21,6 +23,8 @@ pub struct ArrayDeviceInfo {
     bootloader_version: [u8; size_of::<FirmwareVersion>()],
     pub uid: [u8; ARRAY_UID_LEN],
 }
+
+const _: () = assert!(size_of::<ArrayDeviceInfo>() == 12);
 
 impl ArrayDeviceInfo {
     pub fn new(bootloader_version: FirmwareVersion, uid: [u8; ARRAY_UID_LEN]) -> Self {

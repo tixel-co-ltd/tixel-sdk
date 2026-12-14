@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+const DEFAULT_BG_RGB: [f32; 3] = [0.467, 0.463, 0.482];
+const FIELD_TEXELS_PER_MM: f32 = 2.0;
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[serde(default)]
 pub(crate) struct Settings {
@@ -28,14 +31,14 @@ impl Default for Settings {
             mod_enabled: false,
             playing: true,
             colormap: 0,
-            bg: crate::render::DEFAULT_BG_RGB,
+            bg: DEFAULT_BG_RGB,
             gizmo_on: true,
             gizmo_rotate: false,
             fov: 60.0,
             near: 1.0,
             far: 5000.0,
             move_speed: 6.0,
-            slice_resolution: crate::render::FIELD_TEXELS_PER_MM,
+            slice_resolution: FIELD_TEXELS_PER_MM,
         }
     }
 }

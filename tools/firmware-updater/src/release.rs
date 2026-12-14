@@ -10,31 +10,15 @@ use tixel_firmware_bundle::FirmwareBundle;
 const REPO: &str = "tixel-co-ltd/tixel-sdk";
 const TAG_PREFIX: &str = "firmware-v";
 
-pub(crate) fn parse_version(version: &str) -> Option<(u8, u8, u16)> {
-    let mut parts = version.trim_start_matches('v').split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts.next()?.parse().ok()?;
-    parts.next().is_none().then_some((major, minor, patch))
+pub(crate) fn list() -> Result<Vec<String>> {
+    let json = get(
+        &format!("https://api.github.com/repos/{REPO}/releases?per_page=100"),
+        Duration::from_secs(30),
+    )?;
+    versions_from_releases(&json)
 }
 
-fn get(url: &str, timeout: Duration) -> Result<Vec<u8>> {
-    let resp = ureq::get(url)
-        .header("User-Agent", "tixel-firmware-updater")
-        .config()
-        .timeout_global(Some(timeout))
-        .build()
-        .call()
-        .with_context(|| format!("failed to download {url}"))?;
-    let mut bytes = Vec::new();
-    resp.into_body()
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .with_context(|| format!("failed to read {url}"))?;
-    Ok(bytes)
-}
-
-pub(crate) fn versions_from_releases(json: &[u8]) -> Result<Vec<String>> {
+fn versions_from_releases(json: &[u8]) -> Result<Vec<String>> {
     let releases: serde_json::Value =
         serde_json::from_slice(json).context("failed to parse the GitHub releases response")?;
     let releases = releases
@@ -48,14 +32,6 @@ pub(crate) fn versions_from_releases(json: &[u8]) -> Result<Vec<String>> {
     versions.sort_by_key(|v| std::cmp::Reverse(v.0));
     versions.dedup_by(|a, b| a.0 == b.0);
     Ok(versions.into_iter().map(|(_, v)| v).collect())
-}
-
-pub(crate) fn list() -> Result<Vec<String>> {
-    let json = get(
-        &format!("https://api.github.com/repos/{REPO}/releases?per_page=100"),
-        Duration::from_secs(30),
-    )?;
-    versions_from_releases(&json)
 }
 
 pub(crate) fn fetch(version: &str, force_download: bool) -> Result<PathBuf> {
@@ -83,6 +59,30 @@ pub(crate) fn fetch(version: &str, force_download: bool) -> Result<PathBuf> {
         })
         .with_context(|| format!("failed to cache the bundle at {}", dest.display()))?;
     Ok(dest)
+}
+
+fn parse_version(version: &str) -> Option<(u8, u8, u16)> {
+    let mut parts = version.trim_start_matches('v').split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    parts.next().is_none().then_some((major, minor, patch))
+}
+
+fn get(url: &str, timeout: Duration) -> Result<Vec<u8>> {
+    let resp = ureq::get(url)
+        .header("User-Agent", "tixel-firmware-updater")
+        .config()
+        .timeout_global(Some(timeout))
+        .build()
+        .call()
+        .with_context(|| format!("failed to download {url}"))?;
+    let mut bytes = Vec::new();
+    resp.into_body()
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .with_context(|| format!("failed to read {url}"))?;
+    Ok(bytes)
 }
 
 #[cfg(test)]

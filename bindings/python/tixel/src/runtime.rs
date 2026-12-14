@@ -61,11 +61,7 @@ enum State {
 
 static STATE: Mutex<State> = Mutex::new(State::Uninit);
 
-fn shutdown_error() -> PyErr {
-    PyRuntimeError::new_err("tixel runtime has been shut down")
-}
-
-fn with_runtime<R>(py: Python<'_>, f: impl FnOnce(&Runtime) -> Option<R>) -> PyResult<R> {
+fn with_runtime<R>(py: Python<'_>, f: impl FnOnce(&Runtime) -> R) -> PyResult<R> {
     let mut state = STATE
         .lock_py_attached(py)
         .unwrap_or_else(PoisonError::into_inner);
@@ -73,23 +69,21 @@ fn with_runtime<R>(py: Python<'_>, f: impl FnOnce(&Runtime) -> Option<R>) -> PyR
         *state = State::Running(Runtime::new());
     }
     match &*state {
-        State::Running(runtime) => f(runtime).ok_or_else(shutdown_error),
-        State::Shutdown => Err(shutdown_error()),
+        State::Running(runtime) => Ok(f(runtime)),
+        State::Shutdown => Err(PyRuntimeError::new_err("tixel runtime has been shut down")),
         State::Uninit => unreachable!(),
     }
 }
 
 pub(crate) fn completions(py: Python<'_>) -> PyResult<Completions> {
-    with_runtime(py, |runtime| Some(runtime.completions.clone()))
+    with_runtime(py, |runtime| runtime.completions.clone())
 }
 
 pub(crate) fn spawn<F: Future<Output = ()> + Send + 'static>(
     py: Python<'_>,
     future: F,
 ) -> PyResult<tokio::task::AbortHandle> {
-    with_runtime(py, |runtime| {
-        Some(runtime.tokio.spawn(future).abort_handle())
-    })
+    with_runtime(py, |runtime| runtime.tokio.spawn(future).abort_handle())
 }
 
 #[pyfunction]

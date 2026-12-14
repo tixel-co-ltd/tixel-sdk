@@ -1,5 +1,4 @@
-use std::ffi::{CString, c_char, c_void};
-use std::mem::ManuallyDrop;
+use std::ffi::c_char;
 use std::ptr::NonNull;
 
 use tixel_rs_core::value::{Intensity, Phase, SamplingConfig};
@@ -44,14 +43,6 @@ pub const TIXEL_ERR_DEVICE: i32 = -3;
 pub const TIXEL_ERR_NETWORK: i32 = -4;
 pub const TIXEL_ERR_INVALID_ARGUMENT: i32 = -5;
 pub const TIXEL_ERR_ABORTED: i32 = -7;
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct TixelFirmwareVersion {
-    pub major: u8,
-    pub minor: u8,
-    pub patch: u16,
-}
 
 #[repr(transparent)]
 pub struct Buffer<T>(pub Vec<Vec<T>>);
@@ -150,6 +141,11 @@ pub unsafe fn into_handle_or_err<T, E: std::fmt::Display>(
     }
 }
 
+pub unsafe fn invalid_argument(out_err: *mut c_char, out_err_len: usize, message: &str) -> i32 {
+    unsafe { write_cstr(out_err, out_err_len, message) };
+    TIXEL_ERR_INVALID_ARGUMENT
+}
+
 pub unsafe fn finish<E: std::fmt::Display>(
     result: Result<(), E>,
     out_err: *mut c_char,
@@ -157,10 +153,7 @@ pub unsafe fn finish<E: std::fmt::Display>(
 ) -> i32 {
     match result {
         Ok(()) => TIXEL_OK,
-        Err(e) => {
-            unsafe { write_cstr(out_err, out_err_len, &e.to_string()) };
-            TIXEL_ERR_INVALID_ARGUMENT
-        }
+        Err(e) => unsafe { invalid_argument(out_err, out_err_len, &e.to_string()) },
     }
 }
 
@@ -176,56 +169,6 @@ pub fn first_error(codes: &[i32]) -> i32 {
 #[must_use]
 pub fn to_sampling_config(divide: u16) -> Option<SamplingConfig> {
     std::num::NonZeroU16::new(divide).map(SamplingConfig::new)
-}
-
-pub type CompletionFn =
-    extern "C" fn(code: i32, value: *mut c_void, msg: *const c_char, user_data: *mut c_void);
-
-pub type CompletionCallback = Option<CompletionFn>;
-
-pub struct CompletionCtx {
-    cb: CompletionFn,
-    user_data: *mut c_void,
-}
-
-unsafe impl Send for CompletionCtx {}
-
-impl CompletionCtx {
-    #[must_use]
-    pub fn new(cb: CompletionCallback, user_data: *mut c_void) -> Option<Self> {
-        Some(Self { cb: cb?, user_data })
-    }
-
-    pub fn ok(self, value: *mut c_void) {
-        let this = ManuallyDrop::new(self);
-        (this.cb)(TIXEL_OK, value, std::ptr::null(), this.user_data);
-    }
-
-    pub fn err(self, message: &str) {
-        self.fail(TIXEL_ERR, message);
-    }
-
-    pub fn invalid_argument(self, message: &str) {
-        self.fail(TIXEL_ERR_INVALID_ARGUMENT, message);
-    }
-
-    pub fn fail(self, code: i32, message: &str) {
-        let this = ManuallyDrop::new(self);
-        let msg = CString::new(message.replace('\0', " ")).unwrap_or_default();
-        (this.cb)(code, std::ptr::null_mut(), msg.as_ptr(), this.user_data);
-    }
-}
-
-impl Drop for CompletionCtx {
-    fn drop(&mut self) {
-        let msg = c"operation aborted";
-        (self.cb)(
-            TIXEL_ERR_ABORTED,
-            std::ptr::null_mut(),
-            msg.as_ptr(),
-            self.user_data,
-        );
-    }
 }
 
 #[must_use]

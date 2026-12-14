@@ -23,9 +23,6 @@ namespace Tixel
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr tixel_core_geometry_new(DeviceNative[] devices, UIntPtr len, byte[] outErr, UIntPtr outErrLen);
 
-
-
-
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern UIntPtr tixel_core_geometry_num_devices(GeometryHandle geometry);
 
@@ -95,8 +92,6 @@ namespace Tixel
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern ushort tixel_core_params_pulse_width_period();
 
-
-
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern ushort tixel_core_params_port();
 
@@ -157,6 +152,16 @@ namespace Tixel
                 $"but this binding requires exactly {Major}.{Minor}.{Patch}. " +
                 "The managed package and the native library are from different releases.");
         }
+
+        internal static void Check(Func<byte[], UIntPtr, int> call)
+        {
+            var err = new byte[ErrorBufferLength];
+            var code = call(err, (UIntPtr)err.Length);
+            if (code != 0)
+            {
+                throw TixelException.FromNative(code, err);
+            }
+        }
     }
 
     internal static class OptionNative
@@ -164,7 +169,7 @@ namespace Tixel
         internal static TixelException OutOfRange(string field) =>
             new TixelException($"`{field}` is out of the range the native library accepts", TixelErrorCode.InvalidArgument);
 
-        internal static void Apply(string field, int code)
+        internal static void ThrowIfOutOfRange(string field, int code)
         {
             if (code != 0)
             {

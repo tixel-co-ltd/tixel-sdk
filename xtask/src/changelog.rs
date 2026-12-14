@@ -1,6 +1,6 @@
-use crate::util::{DynError, repo_root, run, succeeds, workspace_version};
+use crate::util::{self, DynError, repo_root, succeeds, workspace_version};
 
-pub fn run_changelog() -> Result<(), DynError> {
+pub fn run() -> Result<(), DynError> {
     let root = repo_root();
     let tag = format!("v{}", workspace_version()?);
     let tag_ref = format!("refs/tags/{tag}");
@@ -8,5 +8,5 @@ pub fn run_changelog() -> Result<(), DynError> {
     if !succeeds("git", &["rev-parse", "-q", "--verify", &tag_ref], &root)? {
         args.extend(["--tag", &tag]);
     }
-    run("git-cliff", &args, &root)
+    util::run("git-cliff", &args, &root)
 }

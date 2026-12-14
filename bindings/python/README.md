@@ -12,7 +12,7 @@ Python bindings for the tixel-rs SDK built with PyO3 and maturin.
 | `tixel-emulator` | `tixel_emulator` | `tixel-rs-emulator` (in-process record, rms, instant) and the UDP firmware emulator | MIT |
 
 `tixel-python-capsule` is an internal rlib holding the cross-wheel `PyCapsule` contracts,
-and `tixel-python-cell` is the shared buffer cell behind the pattern and modulation buffers.
+and `tixel-python-cell` is the shared buffer cell behind the pattern buffers.
 
 ## Build
 

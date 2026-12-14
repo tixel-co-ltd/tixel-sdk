@@ -2,8 +2,8 @@ use std::ffi::c_char;
 use std::time::Duration;
 
 use tixel_ffi_abi::{
-    TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, handle_ref, into_handle, into_handle_or_err,
-    slice_mut, slice_ref, to_ns, write_cstr, write_out,
+    TIXEL_ERR, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, handle_ref, into_handle,
+    into_handle_or_err, invalid_argument, slice_mut, slice_ref, to_ns, write_cstr, write_out,
 };
 use tixel_protocol::ULTRASOUND_PERIOD;
 use tixel_rs_core::geometry::Device;
@@ -135,15 +135,15 @@ pub unsafe extern "C" fn tixel_core_transducer_position(
     out: *mut f32,
 ) -> i32 {
     let Some(device) = (unsafe { device(geometry, dev) }) else {
-        return -1;
+        return TIXEL_ERR;
     };
     if tr >= device.num_transducers() {
-        return -1;
+        return TIXEL_ERR;
     }
     let v = device.position(tr);
     match unsafe { write_floats(out, [v.x, v.y, v.z]) } {
-        Some(()) => 0,
-        None => -1,
+        Some(()) => TIXEL_OK,
+        None => TIXEL_ERR,
     }
 }
 
@@ -345,10 +345,7 @@ unsafe fn write_sampling_config(
 ) -> i32 {
     match config {
         Ok(config) => unsafe { write_out(out, config.divide().get()) },
-        Err(e) => {
-            unsafe { write_cstr(out_err, out_err_len, &e.to_string()) };
-            TIXEL_ERR_INVALID_ARGUMENT
-        }
+        Err(e) => unsafe { invalid_argument(out_err, out_err_len, &e.to_string()) },
     }
 }
 

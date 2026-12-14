@@ -1,16 +1,10 @@
 use core::hash::{Hash, Hasher};
 
-use pyo3::exceptions::PyZeroDivisionError;
 use pyo3::prelude::*;
-use tixel_python_capsule::extract::number_f32;
+use tixel_python_capsule::convert::{hash_f32, non_zero_divisor, number_f32};
 use tixel_rs_core::common::{
     Angle as CoreAngle, Freq as CoreFreq, Length as CoreLength, Velocity as CoreVelocity,
 };
-use tixel_rs_core::value::{SamplingConfig as CoreSamplingConfig, SamplingConfigError};
-
-pub(crate) fn hash_f32<H: Hasher>(value: f32, state: &mut H) {
-    (value + 0.0).to_bits().hash(state);
-}
 
 macro_rules! float_unit_eq_hash {
     ($ty:ident, $value:ident) => {
@@ -77,9 +71,7 @@ impl Freq {
     }
 
     fn __truediv__(&self, rhs: f32) -> PyResult<Freq> {
-        if rhs == 0.0 {
-            return Err(PyZeroDivisionError::new_err("division by zero"));
-        }
+        non_zero_divisor(rhs)?;
         Ok(Freq(self.0 / rhs))
     }
 
@@ -204,13 +196,6 @@ impl Angle {
     fn __repr__(&self) -> String {
         format!("{:?}", self.0)
     }
-}
-
-fn non_zero_divisor(rhs: f32) -> PyResult<()> {
-    if rhs == 0.0 {
-        return Err(PyZeroDivisionError::new_err("division by zero"));
-    }
-    Ok(())
 }
 
 #[pyclass(
@@ -352,12 +337,6 @@ impl AngleUnit {
 
 #[pyclass(name = "_SecUnit", module = "tixel_core")]
 pub(crate) struct SecUnit;
-
-impl Freq {
-    pub(crate) fn sampling_config(self) -> Result<CoreSamplingConfig, SamplingConfigError> {
-        CoreSamplingConfig::from_freq(self.0)
-    }
-}
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let py = m.py();

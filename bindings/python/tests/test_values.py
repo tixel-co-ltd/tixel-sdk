@@ -1,6 +1,6 @@
 import inspect
 from collections.abc import Hashable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -24,10 +24,6 @@ from tixel.value import (
     TransitionMode,
 )
 from tixel_pattern_holo import Pa, dB, kPa
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 EQUAL_PAIRS: list[tuple[Hashable, Hashable]] = [
@@ -113,14 +109,14 @@ def test_distinct_values_compare_unequal(lhs: object, rhs: object) -> None:
 )
 def test_an_invalid_sampling_config_cannot_be_constructed(value: object, message: str) -> None:
     with pytest.raises(tixel.InvalidArgumentError, match=message):
-        SamplingConfig(loose(value))
+        SamplingConfig(cast(Any, value))
 
 
 def test_value_types_are_immutable() -> None:
     with pytest.raises(AttributeError):
-        loose(Phase(1)).value = 2
+        cast(Any, Phase(1)).value = 2
     with pytest.raises(AttributeError):
-        loose(10 * mm).mm = 2.0
+        cast(Any, 10 * mm).mm = 2.0
 
 
 @pytest.mark.parametrize("secs", [1e20, float("nan"), float("inf"), -1.0])
@@ -161,7 +157,7 @@ def test_phase_conversions() -> None:
     assert [10, 20, 30][Phase(1)] == 20
     assert int(Phase(7)) == 7
     with pytest.raises(TypeError):
-        Phase(loose(1.5))
+        Phase(cast(Any, 1.5))
     assert not hasattr(Phase(0), "radian")
 
 
@@ -185,7 +181,7 @@ def test_firmware_config_takes_keywords_only() -> None:
     assert config.watchdog_timeout is None
     assert tixel.FirmwareConfig(ptp_max_rate_ppb=100).ptp_max_rate_ppb == 100
     with pytest.raises(TypeError):
-        loose(tixel.FirmwareConfig)(tixel.Duration.from_millis(1))
+        cast(Any, tixel.FirmwareConfig)(tixel.Duration.from_millis(1))
 
 
 def test_params_mirror_the_rust_constants() -> None:
@@ -210,7 +206,7 @@ def test_geometry_helpers() -> None:
     np.testing.assert_array_equal(point(1 * mm, 2 * mm, 3 * m), [1.0, 2.0, 3000.0])
     np.testing.assert_array_equal(offset(1 * mm, 2 * mm, 3 * mm), [1.0, 2.0, 3.0])
     with pytest.raises(TypeError):
-        offset(loose(1.0), 2 * mm, 3 * mm)
+        offset(cast(Any, 1.0), 2 * mm, 3 * mm)
 
     geometry = Geometry([Tixel([0.0, 0.0, 0.0]), Tixel([Tixel.DEVICE_WIDTH, 0.0, 0.0])])
     assert repr(geometry) == f"Geometry(num_devices=2, num_transducers={2 * Tixel.NUM_TRANSDUCERS})"
@@ -261,7 +257,7 @@ def test_control_points_expose_their_fields() -> None:
     assert control_point == ControlPoint([1.0, 2.0, 3.0], 0x20)
     assert control_point != ControlPoint([1.0, 2.0, 3.0], Phase.ZERO)
     with pytest.raises(TypeError):
-        loose(ControlPoint)([1.0, 2.0, 3.0])
+        cast(Any, ControlPoint)([1.0, 2.0, 3.0])
 
     control_points = ControlPoints([control_point, ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)], Intensity(0x80))
     assert control_points.points == [control_point, ControlPoint([4.0, 5.0, 6.0], Phase.ZERO)]
@@ -291,7 +287,7 @@ def test_control_points_from_an_n_by_3_ndarray() -> None:
     with pytest.raises(TypeError, match="masked arrays"):
         ControlPoints(np.ma.masked_array(rows), 0x80)
     with pytest.raises(TypeError, match="a ControlPoint, a sequence of ControlPoint"):
-        loose(ControlPoints)([[1.0, 2.0, 3.0]], 0x80)
+        cast(Any, ControlPoints)([[1.0, 2.0, 3.0]], 0x80)
 
 
 def test_modulation_options_expose_their_fields() -> None:
@@ -347,15 +343,15 @@ def test_modulation_buffer_numpy_round_trip() -> None:
     np.testing.assert_array_equal(buf.to_numpy(), values[::-2])
 
     with pytest.raises(TypeError, match="uint8"):
-        buf.copy_from(loose(values.astype(np.int64)))
+        buf.copy_from(cast(Any, values.astype(np.int64)))
     with pytest.raises(tixel.InvalidArgumentError, match="shape"):
-        buf.copy_from(loose(values.reshape(2, 4)))
+        buf.copy_from(cast(Any, values.reshape(2, 4)))
     with pytest.raises(TypeError, match="ndarray"):
-        buf.copy_from(loose([1, 2, 3]))
+        buf.copy_from(cast(Any, [1, 2, 3]))
     with pytest.raises(TypeError):
-        modulation.ModulationBuffer.from_array(loose("abc"))
+        modulation.ModulationBuffer.from_array(cast(Any, "abc"))
     with pytest.raises(TypeError, match="uint8"):
-        modulation.ModulationBuffer.from_array(loose(values.astype(np.float32)))
+        modulation.ModulationBuffer.from_array(cast(Any, values.astype(np.float32)))
     np.testing.assert_array_equal(buf.to_numpy(), values[::-2])
 
     tixel.commands.Modulation(SamplingConfig.FREQ_4K, buf)
@@ -366,7 +362,7 @@ def test_modulation_names_follow_rust() -> None:
     modulation.constant(amplitude=0x40, dst=buf)
     assert list(buf) == [0x40, 0x40]
     with pytest.raises(TypeError):
-        loose(modulation.constant)(intensity=0x40, dst=buf)
+        cast(Any, modulation.constant)(intensity=0x40, dst=buf)
 
     assert modulation.samples_per_period(10, 200 * Hz) == 20
     assert modulation.samples_per_period(10, 3 * Hz) is None
@@ -374,7 +370,7 @@ def test_modulation_names_follow_rust() -> None:
     assert modulation.samples_per_period(10, 200.0 * Hz) == 20
     assert modulation.samples_per_period(10, 0.5 * Hz) == 8000
     with pytest.raises(TypeError):
-        modulation.samples_per_period(10, loose(200))
+        modulation.samples_per_period(10, cast(Any, 200))
 
 
 def test_amplitude_accessors_follow_rust() -> None:
@@ -394,7 +390,7 @@ def test_holo_wavelength_must_be_a_length() -> None:
     geometry = Geometry([Tixel([0.0, 0.0, 0.0])])
     foci = [holo.AmplitudeTarget(geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm), 2.5e3 * Pa)]
     with pytest.raises(TypeError, match="Length"):
-        holo.naive(geometry, foci, loose(8.5), holo.NaiveOption(), geometry.phase_buffer(), geometry.intensity_buffer())
+        holo.naive(geometry, foci, cast(Any, 8.5), holo.NaiveOption(), geometry.phase_buffer(), geometry.intensity_buffer())
 
 
 def test_frames_are_re_encoded_in_place() -> None:
@@ -416,7 +412,7 @@ def test_frames_are_re_encoded_in_place() -> None:
         frames.encode_into(geometry, invalid)
     assert frames.is_empty()
     with pytest.raises(TypeError):
-        frames.encode_into(geometry, loose(1))
+        frames.encode_into(geometry, cast(Any, 1))
 
 
 def test_signatures_are_introspectable() -> None:

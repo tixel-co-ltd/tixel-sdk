@@ -1,12 +1,45 @@
+use std::ffi::{c_char, c_void};
+use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
 
-use tixel_ffi_abi::TIXEL_ERR_ABORTED;
+use tixel_ffi_abi::{
+    ModulationBuffer, TIXEL_ERR, TIXEL_ERR_ABORTED, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK,
+    drop_handle, handle_ref, into_handle, to_ns,
+};
+use tixel_rs::commands::{FixedCompletionTime, FociStmOption, PWE_TABLE_SIZE};
 use tixel_rs::geometry::Tixel;
 use tixel_rs::protocol::Tag;
-use tixel_rs::{Interface, TransportOption};
+use tixel_rs::value::{Intensity, Phase, PulseWidth};
+use tixel_rs::{Error, FirmwareConfig, Frames, Geometry, Interface, TransportOption};
 use tixel_rs_firmware_emulator::UdpEmulator;
 
-use super::*;
+use crate::client::{
+    ClientHandle, CompletionCallback, CompletionCtx, spawn_completion, tixel_cancel_token_cancel,
+    tixel_cancel_token_free, tixel_cancel_token_new, tixel_client_free, tixel_client_num_devices,
+    tixel_client_open, tixel_client_read_config, tixel_client_read_firmware_version,
+    tixel_client_send, tixel_client_send_streaming, tixel_client_store_phase_correction,
+};
+use crate::command::{
+    OwnedCommand, tixel_command_each, tixel_command_sequence, tixel_frames_encode_into,
+    tixel_frames_free, tixel_frames_new, tixel_frames_num_frames, tixel_op_free,
+};
+use crate::firmware::{
+    FirmwareConfigArray, FirmwareVersionArray, TixelFirmwareConfig,
+    tixel_firmware_config_array_free, tixel_firmware_config_array_len,
+    tixel_firmware_config_default, tixel_firmware_version_array_free,
+    tixel_firmware_version_array_len, tixel_firmware_version_array_num_units,
+};
+use crate::op::{
+    TixelStmControlPoint, tixel_foci_stm_option_default_sound_speed,
+    tixel_op_activate_modulation_bank, tixel_op_activate_pattern_bank, tixel_op_foci_stm,
+    tixel_op_modulation, tixel_op_pattern, tixel_op_pattern_stm, tixel_op_set_pulse_width_table,
+    tixel_op_set_silencer_disable, tixel_op_set_silencer_update_rate,
+    tixel_op_write_modulation_buffer, tixel_op_write_pattern_intensity,
+    tixel_op_write_pattern_phase, tixel_pulse_width_from_duty, tixel_pulse_width_new,
+    tixel_silencer_default_completion_time,
+};
+use crate::udp;
 
 extern "C" fn report_code(
     code: i32,
@@ -447,6 +480,50 @@ fn a_null_client_completes_with_an_error() {
         (TIXEL_ERR, 0, "null client"),
         (code, value, message.as_str())
     );
+}
+
+fn open(geometry: *const Geometry, iface_kind: u8) -> Completion {
+    wait(|cb, user_data| unsafe {
+        tixel_client_open(
+            geometry,
+            iface_kind,
+            std::ptr::null(),
+            udp::TixelTransportOption::from(&TransportOption::default()),
+            std::ptr::null(),
+            cb,
+            user_data,
+        );
+    })
+}
+
+#[test]
+fn a_rejected_client_open_reports_the_reason() {
+    let (code, client, message) = open(std::ptr::null(), udp::TIXEL_IFACE_AUTO);
+    assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
+    assert_eq!(0, client);
+    assert_eq!("null argument", message);
+
+    let geometry = Geometry::new(vec![Tixel::default()]);
+    let (code, client, message) = open(&raw const geometry, udp::TIXEL_IFACE_NAME);
+    assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
+    assert_eq!(0, client);
+    assert_eq!("null iface", message);
+}
+
+#[test]
+fn a_client_open_without_a_callback_does_nothing() {
+    let geometry = Geometry::new(vec![Tixel::default()]);
+    unsafe {
+        tixel_client_open(
+            &raw const geometry,
+            udp::TIXEL_IFACE_AUTO,
+            std::ptr::null(),
+            udp::TixelTransportOption::from(&TransportOption::default()),
+            std::ptr::null(),
+            None,
+            std::ptr::null_mut(),
+        );
+    }
 }
 
 #[test]

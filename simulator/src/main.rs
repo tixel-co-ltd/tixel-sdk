@@ -4,7 +4,6 @@ mod geometry;
 #[cfg(test)]
 mod harness;
 mod render;
-mod scene;
 mod settings;
 
 use anyhow::{Context, Result};
@@ -15,7 +14,7 @@ use tixel_rs::protocol::TIXEL_UDP_PORT;
 use tracing_subscriber::EnvFilter;
 
 use crate::app::SimulatorApp;
-use crate::scene::Scene;
+use crate::emulator::Emulator;
 
 #[derive(Parser)]
 #[command(about = "Serve emulated Tixel Units on [::1] and draw the sound field they emit")]
@@ -38,16 +37,16 @@ fn main() -> Result<()> {
     let args = Args::parse();
 
     let geometry = Geometry::new(vec![Tixel::default()]);
-    let scene = Scene::new(args.port, geometry.num_devices())
+    let emulator = Emulator::new(args.port, geometry.num_devices())
         .context("binding the emulated Units; is another simulator or udp-emulator running?")?;
-    let interface = if scene.port() == TIXEL_UDP_PORT {
+    let interface = if emulator.port() == TIXEL_UDP_PORT {
         "loopback".to_owned()
     } else {
-        format!("loopback:{}", scene.port())
+        format!("loopback:{}", emulator.port())
     };
     tracing::info!(
         "emulated Units on [::1]:{}; connect with the interface `{interface}` and set the geometry in the Geometry tab",
-        scene.port()
+        emulator.port()
     );
 
     let mut viewport = egui::ViewportBuilder::default()
@@ -64,7 +63,7 @@ fn main() -> Result<()> {
     eframe::run_native(
         "tixel-simulator",
         options,
-        Box::new(move |cc| Ok(Box::new(SimulatorApp::new(cc, scene, &geometry)))),
+        Box::new(move |cc| Ok(Box::new(SimulatorApp::new(cc, emulator, &geometry)))),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
 }

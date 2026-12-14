@@ -6,9 +6,11 @@ mod datagram;
 mod future;
 mod logging;
 mod ops;
+mod push_command;
 mod runtime;
 mod stm;
 mod udp;
+mod value;
 
 #[pymodule(gil_used = false)]
 fn _tixel(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -18,7 +20,7 @@ fn _tixel(m: &Bound<'_, PyModule>) -> PyResult<()> {
         .call_method1("register", (m.getattr("_shutdown_runtime")?,))?;
     m.add(
         "ULTRASOUND_PERIOD",
-        tixel_python_capsule::extract::duration_to_py(m.py(), tixel_rs::common::ULTRASOUND_PERIOD)?,
+        tixel_python_capsule::convert::duration_to_py(m.py(), tixel_rs::common::ULTRASOUND_PERIOD)?,
     )?;
     m.add("ULTRASOUND_FREQ_HZ", tixel_rs::params::ULTRASOUND_FREQ_HZ)?;
     m.add("MOD_BUFFER_SAMPLES", tixel_rs::params::MOD_BUFFER_SAMPLES)?;
@@ -31,17 +33,11 @@ fn _tixel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PWE_TABLE_SIZE", tixel_rs::commands::PWE_TABLE_SIZE)?;
     m.add("PULSE_WIDTH_PERIOD", tixel_rs::value::PULSE_WIDTH_PERIOD)?;
     m.add("PORT", tixel_rs::protocol::TIXEL_UDP_PORT)?;
-    m.add_class::<client::Client>()?;
-    m.add_class::<client::FirmwareVersion>()?;
-    m.add_class::<client::FirmwareConfig>()?;
-    m.add_class::<udp::Interface>()?;
-    m.add_class::<udp::TransportOption>()?;
-    m.add_class::<datagram::Each>()?;
-    m.add_function(wrap_pyfunction!(datagram::each, m)?)?;
-    m.add_class::<datagram::Frames>()?;
-    m.add_class::<datagram::Frame>()?;
-    m.add_class::<datagram::Pattern>()?;
-    m.add_class::<datagram::Modulation>()?;
+    client::register(m)?;
+    udp::register(m)?;
+    push_command::register(m)?;
+    datagram::register(m)?;
+    value::register(m)?;
     ops::register(m)?;
     stm::register(m)?;
     logging::register(m)?;

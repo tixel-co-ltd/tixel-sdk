@@ -1,7 +1,8 @@
 use eframe::egui;
 
 use super::SimulatorApp;
-use crate::emulator::{MAX_UNITS, Playback, UnitState};
+use crate::emulator::{Playback, UnitState};
+use crate::geometry::MAX_UNITS;
 use crate::render::{RESOLUTION_MAX, RESOLUTION_MIN, SLICE_MAX_MM, SLICE_MIN_MM};
 use crate::settings::Settings;
 
@@ -10,39 +11,6 @@ const AXIS_COLORS: [egui::Color32; 3] = [
     egui::Color32::from_rgb(0x4a, 0xde, 0x80),
     egui::Color32::from_rgb(0x60, 0xa5, 0xfa),
 ];
-
-fn vec3_fields(
-    ui: &mut egui::Ui,
-    title: &str,
-    labels: [&str; 3],
-    values: [f32; 3],
-    bounds: Option<[(f32, f32); 3]>,
-    mut set: impl FnMut(usize, f32),
-) {
-    ui.vertical(|ui| {
-        ui.label(egui::RichText::new(title).strong());
-        for axis in 0..3 {
-            ui.horizontal(|ui| {
-                ui.colored_label(AXIS_COLORS[axis], labels[axis]);
-                let mut value = values[axis];
-                let mut drag = egui::DragValue::new(&mut value)
-                    .speed(0.5)
-                    .max_decimals(1)
-                    .clamp_existing_to_range(false);
-                if let Some(bounds) = bounds {
-                    drag = drag.range(bounds[axis].0..=bounds[axis].1);
-                }
-                if ui.add(drag).changed() {
-                    set(axis, value);
-                }
-            });
-        }
-    });
-}
-
-fn renderer_missing(ui: &mut egui::Ui) {
-    ui.label("The renderer is unavailable.");
-}
 
 pub(super) fn geometry(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     let count = app.drafts.len();
@@ -155,7 +123,7 @@ pub(super) fn slice(app: &mut SimulatorApp, ui: &mut egui::Ui) {
         }
     });
     let Some(r) = &mut app.renderer else {
-        renderer_missing(ui);
+        ui.label("The renderer is unavailable.");
         return;
     };
     ui.horizontal_top(|ui| {
@@ -229,7 +197,7 @@ pub(super) fn slice(app: &mut SimulatorApp, ui: &mut egui::Ui) {
 pub(super) fn camera(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     let settings = &mut app.settings;
     let Some(r) = &mut app.renderer else {
-        renderer_missing(ui);
+        ui.label("The renderer is unavailable.");
         return;
     };
     ui.horizontal(|ui| {
@@ -285,73 +253,41 @@ pub(super) fn camera(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     });
 }
 
+fn vec3_fields(
+    ui: &mut egui::Ui,
+    title: &str,
+    labels: [&str; 3],
+    values: [f32; 3],
+    bounds: Option<[(f32, f32); 3]>,
+    mut set: impl FnMut(usize, f32),
+) {
+    ui.vertical(|ui| {
+        ui.label(egui::RichText::new(title).strong());
+        for axis in 0..3 {
+            ui.horizontal(|ui| {
+                ui.colored_label(AXIS_COLORS[axis], labels[axis]);
+                let mut value = values[axis];
+                let mut drag = egui::DragValue::new(&mut value)
+                    .speed(0.5)
+                    .max_decimals(1)
+                    .clamp_existing_to_range(false);
+                if let Some(bounds) = bounds {
+                    drag = drag.range(bounds[axis].0..=bounds[axis].1);
+                }
+                if ui.add(drag).changed() {
+                    set(axis, value);
+                }
+            });
+        }
+    });
+}
+
 pub(super) fn environment(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     ui.add(
         egui::Slider::new(&mut app.settings.sound_speed, 300_000.0..=360_000.0)
             .step_by(500.0)
             .text("Sound speed (mm/s)"),
     );
-}
-
-pub(super) fn settings(settings: &mut Settings, ui: &mut egui::Ui) {
-    ui.horizontal(|ui| {
-        ui.label("Background color");
-        let mut srgb = settings
-            .bg
-            .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
-        if ui.color_edit_button_srgb(&mut srgb).changed() {
-            settings.bg = srgb.map(|v| f32::from(v) / 255.0);
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label("Animation");
-        let label = if settings.playing { "Pause" } else { "Play" };
-        if ui.button(label).clicked() {
-            settings.playing = !settings.playing;
-        }
-    });
-    ui.checkbox(&mut settings.show_markers, "Show Units");
-    ui.checkbox(&mut settings.mod_enabled, "Apply modulation");
-    if ui.button("Reset to defaults").clicked() {
-        *settings = Settings::default();
-    }
-}
-
-fn waveform(ui: &mut egui::Ui, values: &[u8], y: impl Fn(u8) -> f32, color: egui::Color32) {
-    if values.len() < 2 {
-        return;
-    }
-    let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 60.0), egui::Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
-    let denom = (values.len() - 1) as f32;
-    let points = values
-        .iter()
-        .enumerate()
-        .map(|(i, &v)| {
-            egui::pos2(
-                rect.left() + i as f32 / denom * rect.width(),
-                rect.top() + y(v) / 60.0 * rect.height(),
-            )
-        })
-        .collect();
-    painter.add(egui::Shape::line(points, egui::Stroke::new(1.5, color)));
-}
-
-fn kv(ui: &mut egui::Ui, k: &str, v: &dyn std::fmt::Display) {
-    ui.label(k);
-    ui.monospace(v.to_string());
-    ui.end_row();
-}
-
-fn playback(ui: &mut egui::Ui, id: (&str, usize), playback: &Playback, unit: &str) {
-    egui::Grid::new(id).show(ui, |ui| {
-        kv(ui, "Bank", &playback.bank);
-        kv(ui, "Divider", &playback.divider);
-        kv(ui, &format!("Size ({unit})"), &playback.size);
-        kv(ui, "Index", &playback.index);
-    });
 }
 
 pub(super) fn state(unit_states: &[UnitState], ui: &mut egui::Ui) {
@@ -399,6 +335,67 @@ pub(super) fn state(unit_states: &[UnitState], ui: &mut egui::Ui) {
                     playback(ui, ("pattern", idx), &unit.pattern, "patterns");
                 }
             });
+    }
+}
+
+fn playback(ui: &mut egui::Ui, id: (&str, usize), playback: &Playback, unit: &str) {
+    egui::Grid::new(id).show(ui, |ui| {
+        kv(ui, "Bank", &playback.bank);
+        kv(ui, "Divider", &playback.divider);
+        kv(ui, &format!("Size ({unit})"), &playback.size);
+        kv(ui, "Index", &playback.index);
+    });
+}
+
+fn kv(ui: &mut egui::Ui, k: &str, v: &dyn std::fmt::Display) {
+    ui.label(k);
+    ui.monospace(v.to_string());
+    ui.end_row();
+}
+
+fn waveform(ui: &mut egui::Ui, values: &[u8], y: impl Fn(u8) -> f32, color: egui::Color32) {
+    if values.len() < 2 {
+        return;
+    }
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 60.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, ui.visuals().extreme_bg_color);
+    let denom = (values.len() - 1) as f32;
+    let points = values
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| {
+            egui::pos2(
+                rect.left() + i as f32 / denom * rect.width(),
+                rect.top() + y(v) / 60.0 * rect.height(),
+            )
+        })
+        .collect();
+    painter.add(egui::Shape::line(points, egui::Stroke::new(1.5, color)));
+}
+
+pub(super) fn settings(settings: &mut Settings, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.label("Background color");
+        let mut srgb = settings
+            .bg
+            .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+        if ui.color_edit_button_srgb(&mut srgb).changed() {
+            settings.bg = srgb.map(|v| f32::from(v) / 255.0);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label("Animation");
+        let label = if settings.playing { "Pause" } else { "Play" };
+        if ui.button(label).clicked() {
+            settings.playing = !settings.playing;
+        }
+    });
+    ui.checkbox(&mut settings.show_markers, "Show Units");
+    ui.checkbox(&mut settings.mod_enabled, "Apply modulation");
+    if ui.button("Reset to defaults").clicked() {
+        *settings = Settings::default();
     }
 }
 

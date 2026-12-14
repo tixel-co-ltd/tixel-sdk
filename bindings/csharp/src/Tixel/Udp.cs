@@ -1,22 +1,14 @@
 using System;
-using System.Runtime.InteropServices;
 
 namespace Tixel
 {
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct TransportOptionNative
-    {
-        public ulong SendBufferBytes;
-        public byte InitOnOpen;
-    }
-
     internal static class TransportOptionDefaults
     {
         internal static readonly TransportOptionNative Native;
 
         static TransportOptionDefaults()
         {
-            OptionNative.Apply("preset", NativeClient.tixel_transport_option_default(out Native));
+            OptionNative.ThrowIfOutOfRange("preset", NativeClient.tixel_transport_option_default(out Native));
         }
     }
 

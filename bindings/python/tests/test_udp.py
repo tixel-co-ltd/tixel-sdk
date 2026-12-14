@@ -1,7 +1,7 @@
 import asyncio
 import inspect
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -26,10 +26,6 @@ from tixel.value import ControlPoint, ControlPoints, Phase, SamplingConfig
 
 def geometry(n: int) -> Geometry:
     return Geometry([Tixel([i * Tixel.DEVICE_WIDTH, 0.0, 0.0]) for i in range(n)])
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 @pytest.fixture
@@ -58,12 +54,12 @@ def test_fields_round_trip() -> None:
     assert tixel.TransportOption(init_on_open=False).init_on_open is False
     for removed in ("max_inflight", "sync_on_open", "heartbeat_interval", "realign_attempts"):
         with pytest.raises(TypeError):
-            loose(tixel.TransportOption)(**{removed: 1})
+            cast(Any, tixel.TransportOption)(**{removed: 1})
 
 
 def test_the_interface_selects_where_to_connect() -> None:
     with pytest.raises(TypeError):
-        tixel.TransportOption(iface=loose(None))
+        tixel.TransportOption(iface=cast(Any, None))
     named = tixel.TransportOption(iface=tixel.Interface.Name("eth0"))
     assert named.iface == tixel.Interface.Name("eth0")
     assert named.iface != tixel.Interface.Name("eth1")
@@ -71,7 +67,7 @@ def test_the_interface_selects_where_to_connect() -> None:
     assert tixel.Interface.Loopback() == tixel.Interface.Loopback(tixel.params.PORT)
     assert len({tixel.Interface.Auto, tixel.Interface.Name("eth0"), tixel.Interface.Auto}) == 2
     with pytest.raises(TypeError):
-        tixel.TransportOption(iface=loose(1))
+        tixel.TransportOption(iface=cast(Any, 1))
 
 
 def test_the_client_hides_the_low_level_socket() -> None:
@@ -83,7 +79,7 @@ def test_the_client_hides_the_low_level_socket() -> None:
 
 def test_client_open_takes_a_transport_option() -> None:
     with pytest.raises(TypeError):
-        tixel.Client.open(geometry(1), loose(tixel.Interface.Auto))
+        tixel.Client.open(geometry(1), cast(Any, tixel.Interface.Auto))
 
 
 def test_client_is_a_synchronous_context_manager() -> None:

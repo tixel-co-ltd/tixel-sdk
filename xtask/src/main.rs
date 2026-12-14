@@ -9,6 +9,7 @@ mod deadcode;
 mod doc;
 mod emulator;
 mod ffi;
+mod ffi_drift;
 mod holo_wgpu;
 mod license;
 mod py;
@@ -148,19 +149,19 @@ fn main() -> Result<(), DynError> {
         TopCmd::HoloWgpu { cmd } => holo_wgpu::run(cmd),
         TopCmd::Emulator { cmd } => emulator::run(cmd),
         TopCmd::Simulator { cmd } => simulator::run(cmd),
-        TopCmd::Console { cmd } => console::run_console(cmd),
-        TopCmd::Py { cmd } => py::run_py(cmd),
-        TopCmd::Ffi { cmd } => ffi::run_ffi(cmd),
-        TopCmd::Cs { cmd } => cs::run_cs(cmd),
-        TopCmd::Unity { cmd } => unity::run_unity(cmd),
+        TopCmd::Console { cmd } => console::run(cmd),
+        TopCmd::Py { cmd } => py::run(cmd),
+        TopCmd::Ffi { cmd } => ffi::run(cmd),
+        TopCmd::Cs { cmd } => cs::run(cmd),
+        TopCmd::Unity { cmd } => unity::run(cmd),
         TopCmd::Tool { cmd } => tool::run(cmd),
-        TopCmd::Check { cmd } => check::run_check(cmd),
-        TopCmd::Doc { cmd } => doc::run_doc(cmd),
-        TopCmd::Actions { cmd } => actions::run_actions(cmd),
+        TopCmd::Check { cmd } => check::run(cmd),
+        TopCmd::Doc { cmd } => doc::run(cmd),
+        TopCmd::Actions { cmd } => actions::run(cmd),
         TopCmd::Clean(args) => clean::run(&args),
-        TopCmd::License { cmd } => license::run_license(cmd),
-        TopCmd::Terminology => terminology::run_terminology(),
-        TopCmd::Changelog => changelog::run_changelog(),
+        TopCmd::License { cmd } => license::run(cmd),
+        TopCmd::Terminology => terminology::run(),
+        TopCmd::Changelog => changelog::run(),
         TopCmd::BumpVersion { version } => bump::run(&version),
     }
 }

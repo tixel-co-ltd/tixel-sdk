@@ -10,24 +10,181 @@ use crate::error::{Error, PayloadError, SilencerAxis};
 use crate::instruction::PATTERN_DIVIDER_HOLD;
 use tixel_protocol::MOD_DIVIDER_HOLD;
 
-pub struct Each<F>(F);
-
-#[must_use]
-pub fn each<C, F>(assign: F) -> Each<F>
-where
-    C: Command,
-    F: FnMut(&Device) -> Option<C>,
-{
-    Each(assign)
+#[derive(Clone, Debug, Default)]
+pub struct Frames {
+    frames: Vec<FrameEntry>,
+    timings: Vec<(Option<usize>, Timing)>,
 }
 
-impl<C, F> Command for Each<F>
-where
-    C: Command,
-    F: FnMut(&Device) -> Option<C>,
-{
-    fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
-        expansion.push_each(self.0)
+impl Frames {
+    pub fn encode(geometry: &Geometry, cmd: impl Command) -> Result<Self, Error> {
+        let mut frames = Self::default();
+        frames.encode_into(geometry, cmd)?;
+        Ok(frames)
+    }
+
+    pub fn encode_into(&mut self, geometry: &Geometry, cmd: impl Command) -> Result<(), Error> {
+        self.frames.clear();
+        self.timings.clear();
+        let encoded = Expansion {
+            geometry,
+            frames: self,
+            device: None,
+            next_frame: 0,
+        }
+        .push(cmd)
+        .map(|_| ())
+        .and_then(|()| check_silencer(&self.timings, geometry.num_devices()));
+        if encoded.is_err() {
+            self.frames.clear();
+        }
+        self.timings.clear();
+        encoded
+    }
+
+    fn encode_at(
+        &mut self,
+        index: usize,
+        op: &impl Operation,
+        geometry: &Geometry,
+        device: Option<usize>,
+    ) -> Result<(), Error> {
+        if geometry.is_empty() {
+            return Err(PayloadError::EmptyGeometry.into());
+        }
+        let encode = |device: &Device| -> Result<Datagram, Error> {
+            let mut buf = BytesMut::new();
+            op.encode(device, &mut buf)?;
+            Ok(Datagram {
+                tag: op.tag(),
+                payload: buf.freeze(),
+            })
+        };
+        match device {
+            Some(device) => {
+                if index == self.frames.len() {
+                    self.frames.push(FrameEntry {
+                        dist: Distribution::PerDevice,
+                        datagrams: alloc::vec![Datagram::NOP; geometry.num_devices()],
+                    });
+                }
+                self.frames[index].datagrams[device] = encode(&geometry[device])?;
+            }
+            None => {
+                let dist = op.distribution();
+                let datagrams = match dist {
+                    Distribution::Broadcast => alloc::vec![encode(&geometry[0])?],
+                    Distribution::PerDevice => geometry
+                        .iter()
+                        .map(encode)
+                        .collect::<Result<Vec<_>, Error>>()?,
+                };
+                self.frames.push(FrameEntry { dist, datagrams });
+            }
+        }
+        self.timings
+            .extend(op.timing().map(|timing| (device, timing)));
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.frames.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+
+    #[must_use]
+    pub fn frame(&self, index: usize) -> Option<Frame<'_>> {
+        self.frames.get(index).map(|entry| Frame {
+            dist: entry.dist,
+            datagrams: &entry.datagrams,
+        })
+    }
+
+    #[must_use]
+    pub fn iter(&self) -> FrameIter<'_> {
+        FrameIter {
+            frames: self,
+            index: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct FrameEntry {
+    dist: Distribution,
+    datagrams: Vec<Datagram>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Frame<'a> {
+    dist: Distribution,
+    datagrams: &'a [Datagram],
+}
+
+impl<'a> Frame<'a> {
+    #[must_use]
+    pub fn distribution(&self) -> Distribution {
+        self.dist
+    }
+
+    #[must_use]
+    pub fn datagrams(&self) -> &'a [Datagram] {
+        self.datagrams
+    }
+
+    #[must_use]
+    pub fn datagram_for(&self, device: usize) -> &'a Datagram {
+        match self.dist {
+            Distribution::Broadcast => &self.datagrams[0],
+            Distribution::PerDevice => &self.datagrams[device],
+        }
+    }
+}
+
+pub struct FrameIter<'a> {
+    frames: &'a Frames,
+    index: usize,
+}
+
+impl<'a> Iterator for FrameIter<'a> {
+    type Item = Frame<'a>;
+
+    fn next(&mut self) -> Option<Frame<'a>> {
+        let frame = self.frames.frame(self.index)?;
+        self.index += 1;
+        Some(frame)
+    }
+}
+
+impl<'a> IntoIterator for &'a Frames {
+    type Item = Frame<'a>;
+    type IntoIter = FrameIter<'a>;
+
+    fn into_iter(self) -> FrameIter<'a> {
+        self.iter()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Datagram {
+    pub tag: Tag,
+    pub payload: Bytes,
+}
+
+impl Datagram {
+    const NOP: Self = Self {
+        tag: Tag::Echo,
+        payload: Bytes::new(),
+    };
+
+    #[must_use]
+    pub fn payload(&self) -> &[u8] {
+        &self.payload
     }
 }
 
@@ -140,180 +297,275 @@ fn check_device_silencer<'a>(timings: impl Iterator<Item = &'a Timing>) -> Resul
     Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Datagram {
-    pub tag: Tag,
-    pub payload: Bytes,
+pub struct Each<F>(F);
+
+#[must_use]
+pub fn each<C, F>(assign: F) -> Each<F>
+where
+    C: Command,
+    F: FnMut(&Device) -> Option<C>,
+{
+    Each(assign)
 }
 
-impl Datagram {
-    const NOP: Self = Self {
-        tag: Tag::Echo,
-        payload: Bytes::new(),
-    };
-
-    #[must_use]
-    pub fn payload(&self) -> &[u8] {
-        &self.payload
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Frame<'a> {
-    dist: Distribution,
-    datagrams: &'a [Datagram],
-}
-
-impl<'a> Frame<'a> {
-    #[must_use]
-    pub fn distribution(&self) -> Distribution {
-        self.dist
-    }
-
-    #[must_use]
-    pub fn datagrams(&self) -> &'a [Datagram] {
-        self.datagrams
-    }
-
-    #[must_use]
-    pub fn datagram_for(&self, device: usize) -> &'a Datagram {
-        match self.dist {
-            Distribution::Broadcast => &self.datagrams[0],
-            Distribution::PerDevice => &self.datagrams[device],
-        }
+impl<C, F> Command for Each<F>
+where
+    C: Command,
+    F: FnMut(&Device) -> Option<C>,
+{
+    fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
+        expansion.push_each(self.0)
     }
 }
 
-#[derive(Clone, Debug)]
-struct FrameEntry {
-    dist: Distribution,
-    datagrams: Vec<Datagram>,
-}
+#[cfg(test)]
+mod tests {
+    use core::num::NonZeroU16;
+    use core::time::Duration;
 
-#[derive(Clone, Debug, Default)]
-pub struct Frames {
-    frames: Vec<FrameEntry>,
-    timings: Vec<(Option<usize>, Timing)>,
-}
+    use crate::Tixel;
+    use crate::commands::{FixedCompletionTime, FixedUpdateRate, Modulation, Pattern, SetSilencer};
+    use crate::test_support::{foci_stm, freq_1k, geometry, line, tags};
 
-impl Frames {
-    pub fn encode(geometry: &Geometry, cmd: impl Command) -> Result<Self, Error> {
-        let mut frames = Self::default();
-        frames.encode_into(geometry, cmd)?;
-        Ok(frames)
-    }
+    use super::*;
 
-    pub fn encode_into(&mut self, geometry: &Geometry, cmd: impl Command) -> Result<(), Error> {
-        self.frames.clear();
-        self.timings.clear();
-        let encoded = Expansion {
-            geometry,
-            frames: self,
-            device: None,
-            next_frame: 0,
-        }
-        .push(cmd)
-        .map(|_| ())
-        .and_then(|()| check_silencer(&self.timings, geometry.num_devices()));
-        if encoded.is_err() {
-            self.frames.clear();
-        }
-        self.timings.clear();
-        encoded
-    }
-
-    fn encode_at(
-        &mut self,
-        index: usize,
-        op: &impl Operation,
-        geometry: &Geometry,
-        device: Option<usize>,
-    ) -> Result<(), Error> {
-        if geometry.is_empty() {
-            return Err(PayloadError::EmptyGeometry.into());
-        }
-        let encode = |device: &Device| -> Result<Datagram, Error> {
-            let mut buf = BytesMut::new();
-            op.encode(device, &mut buf)?;
-            Ok(Datagram {
-                tag: op.tag(),
-                payload: buf.freeze(),
-            })
-        };
-        match device {
-            Some(device) => {
-                if index == self.frames.len() {
-                    self.frames.push(FrameEntry {
-                        dist: Distribution::PerDevice,
-                        datagrams: alloc::vec![Datagram::NOP; geometry.num_devices()],
-                    });
-                }
-                self.frames[index].datagrams[device] = encode(&geometry[device])?;
-            }
-            None => {
-                let dist = op.distribution();
-                let datagrams = match dist {
-                    Distribution::Broadcast => alloc::vec![encode(&geometry[0])?],
-                    Distribution::PerDevice => geometry
-                        .iter()
-                        .map(encode)
-                        .collect::<Result<Vec<_>, Error>>()?,
-                };
-                self.frames.push(FrameEntry { dist, datagrams });
-            }
-        }
-        self.timings
-            .extend(op.timing().map(|timing| (device, timing)));
-        Ok(())
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.frames.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.frames.is_empty()
-    }
-
-    #[must_use]
-    pub fn frame(&self, index: usize) -> Option<Frame<'_>> {
-        self.frames.get(index).map(|entry| Frame {
-            dist: entry.dist,
-            datagrams: &entry.datagrams,
+    fn completion(phase: Duration, intensity: Duration) -> SetSilencer {
+        SetSilencer::new(FixedCompletionTime {
+            phase,
+            intensity,
+            strict_mode: true,
         })
     }
 
-    #[must_use]
-    pub fn iter(&self) -> FrameIter<'_> {
-        FrameIter {
-            frames: self,
-            index: 0,
+    #[test]
+    fn composite_sequence_preserves_order() {
+        let geometry = geometry(1);
+        let phases = geometry.phase_buffer();
+        let intensities = geometry.intensity_buffer();
+        let data = vec![0x80u8; 100];
+        let frames = Frames::encode(
+            &geometry,
+            (
+                SetSilencer::default(),
+                Pattern::new(&phases, &intensities),
+                Modulation::new(freq_1k(), &data),
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            tags(&frames),
+            vec![
+                Tag::ArrayConfigSilencer,
+                Tag::ArrayWritePatternFused,
+                Tag::ArrayWriteModulationBuf,
+                Tag::ArrayConfigModulation,
+                Tag::ArrayChangeModulationBank,
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_geometry_is_rejected() {
+        assert!(matches!(
+            Frames::encode(&Geometry::new(Vec::<Tixel>::new()), SetSilencer::default()),
+            Err(Error::InvalidPayload(PayloadError::EmptyGeometry))
+        ));
+    }
+
+    #[test]
+    fn strict_silencer_is_checked_against_the_pattern_of_the_same_device() {
+        let points = line(20);
+        let fast = foci_stm(&points, 20);
+        let silencer = completion(Duration::from_micros(750), Duration::from_micros(750));
+        assert!(
+            Frames::encode(
+                &geometry(2),
+                (
+                    crate::commands::each(|dev: &crate::Device| {
+                        (dev.idx() == 0).then_some(silencer)
+                    }),
+                    crate::commands::each(|dev: &crate::Device| {
+                        (dev.idx() == 1).then(|| fast.clone())
+                    }),
+                ),
+            )
+            .is_ok()
+        );
+        assert!(matches!(
+            Frames::encode(
+                &geometry(2),
+                (
+                    silencer,
+                    crate::commands::each(|dev: &crate::Device| {
+                        (dev.idx() == 1).then(|| fast.clone())
+                    }),
+                ),
+            ),
+            Err(Error::InvalidPayload(PayloadError::SilencerConstraint {
+                divider: 20,
+                ..
+            }))
+        ));
+    }
+
+    #[test]
+    fn a_slower_pattern_on_another_device_does_not_hide_a_violation() {
+        let points = line(20);
+        let silencer = completion(Duration::from_micros(750), Duration::from_micros(750));
+        assert!(matches!(
+            Frames::encode(
+                &geometry(2),
+                (
+                    silencer,
+                    crate::commands::each(|dev: &crate::Device| {
+                        Some(foci_stm(&points, if dev.idx() == 0 { 20 } else { 100 }))
+                    }),
+                ),
+            ),
+            Err(Error::InvalidPayload(PayloadError::SilencerConstraint {
+                divider: 20,
+                ..
+            }))
+        ));
+    }
+
+    #[test]
+    fn strict_silencer_rejects_a_pattern_that_steps_faster_than_the_phase_completion() {
+        let points = line(20);
+        assert!(matches!(
+            Frames::encode(
+                &geometry(1),
+                (
+                    completion(Duration::from_micros(750), Duration::from_micros(750)),
+                    foci_stm(&points, 20),
+                ),
+            ),
+            Err(Error::InvalidPayload(PayloadError::SilencerConstraint {
+                axis: SilencerAxis::Intensity,
+                completion_steps: 30,
+                divider: 20,
+            }))
+        ));
+    }
+
+    #[test]
+    fn strict_silencer_reports_the_phase_axis_when_only_the_phase_completion_is_too_long() {
+        let points = line(20);
+        assert!(matches!(
+            Frames::encode(
+                &geometry(1),
+                (
+                    completion(Duration::from_millis(1), Duration::from_micros(500)),
+                    foci_stm(&points, 25),
+                ),
+            ),
+            Err(Error::InvalidPayload(PayloadError::SilencerConstraint {
+                axis: SilencerAxis::Phase,
+                completion_steps: 40,
+                divider: 25,
+            }))
+        ));
+    }
+
+    #[test]
+    fn strict_silencer_rejects_a_modulation_that_steps_faster_than_the_intensity_completion() {
+        let data = vec![0x80u8; 4];
+        let encoded = |intensity| {
+            Frames::encode(
+                &geometry(1),
+                (
+                    completion(Duration::from_micros(250), intensity),
+                    Modulation::new(freq_1k(), &data),
+                ),
+            )
+        };
+        assert!(encoded(Duration::from_millis(1)).is_ok());
+        assert!(matches!(
+            encoded(Duration::from_millis(2)),
+            Err(Error::InvalidPayload(
+                PayloadError::SilencerModulationConstraint {
+                    completion_steps: 80,
+                    divider: 40,
+                }
+            ))
+        ));
+    }
+
+    #[test]
+    fn a_held_pattern_leaves_the_silencer_unconstrained() {
+        let geometry = geometry(1);
+        let phases = geometry.phase_buffer();
+        let intensities = geometry.intensity_buffer();
+        let b = Frames::encode(
+            &geometry,
+            (
+                completion(Duration::from_millis(1), Duration::from_millis(1)),
+                Pattern::new(&phases, &intensities),
+            ),
+        );
+        assert!(b.is_ok());
+    }
+
+    #[test]
+    fn a_datagram_without_a_pattern_or_modulation_leaves_the_silencer_unconstrained() {
+        let b = Frames::encode(
+            &geometry(1),
+            completion(Duration::from_millis(1), Duration::from_millis(1)),
+        );
+        assert!(b.is_ok());
+    }
+
+    #[test]
+    fn an_update_rate_silencer_is_never_constrained() {
+        let points = line(20);
+        let b = Frames::encode(
+            &geometry(1),
+            (
+                SetSilencer::new(FixedUpdateRate {
+                    phase: NonZeroU16::new(256).unwrap(),
+                    intensity: NonZeroU16::new(256).unwrap(),
+                }),
+                foci_stm(&points, 20),
+            ),
+        );
+        assert!(b.is_ok());
+    }
+
+    #[test]
+    fn opting_out_of_strict_mode_accepts_a_faster_pattern() {
+        let points = line(20);
+        let b = Frames::encode(
+            &geometry(1),
+            (
+                SetSilencer::new(FixedCompletionTime {
+                    phase: Duration::from_micros(750),
+                    intensity: Duration::from_micros(750),
+                    strict_mode: false,
+                }),
+                foci_stm(&points, 20),
+            ),
+        );
+        assert!(b.is_ok());
+    }
+
+    #[test]
+    fn each_sends_a_nop_to_the_devices_it_does_not_assign() {
+        let geometry = geometry(3);
+        let data = vec![0x80u8; 4];
+        let frames = Frames::encode(
+            &geometry,
+            crate::commands::each(|dev: &crate::Device| {
+                (dev.idx() == 1).then(|| Modulation::new(freq_1k(), &data))
+            }),
+        )
+        .unwrap();
+        for frame in &frames {
+            assert_eq!(frame.distribution(), Distribution::PerDevice);
+            assert_eq!(frame.datagrams()[0].tag, Tag::Echo);
+            assert!(frame.datagrams()[0].payload().is_empty());
+            assert_ne!(frame.datagrams()[1].tag, Tag::Echo);
+            assert_eq!(frame.datagrams()[2].tag, Tag::Echo);
         }
-    }
-}
-
-pub struct FrameIter<'a> {
-    frames: &'a Frames,
-    index: usize,
-}
-
-impl<'a> Iterator for FrameIter<'a> {
-    type Item = Frame<'a>;
-
-    fn next(&mut self) -> Option<Frame<'a>> {
-        let frame = self.frames.frame(self.index)?;
-        self.index += 1;
-        Some(frame)
-    }
-}
-
-impl<'a> IntoIterator for &'a Frames {
-    type Item = Frame<'a>;
-    type IntoIter = FrameIter<'a>;
-
-    fn into_iter(self) -> FrameIter<'a> {
-        self.iter()
+        assert_eq!(frames.len(), 3);
     }
 }

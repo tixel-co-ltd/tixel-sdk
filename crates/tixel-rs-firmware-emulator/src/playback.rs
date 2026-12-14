@@ -24,10 +24,6 @@ impl PlaybackConfig {
             loop_behavior: LoopBehavior::from_wire(rep),
         }
     }
-
-    const fn is_infinite(&self) -> bool {
-        matches!(self.loop_behavior, LoopBehavior::Infinite)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,19 +77,25 @@ impl PatternPlayback {
         self.stopped = false;
     }
 
-    fn switch_to(&mut self, bank: u8) {
-        *self = Self {
-            bank,
-            ..Self::new()
-        };
-    }
-
     pub fn next(&mut self, configs: &[PlaybackConfig; NUM_BANKS]) -> (u8, u16) {
         if let Some(change) = self.pending {
             match change.transition_mode {
-                TransitionMode::Immediate => self.switch_to(change.bank),
-                TransitionMode::Ext if configs[change.bank as usize].is_infinite() => {
-                    self.switch_to(change.bank);
+                TransitionMode::Immediate => {
+                    *self = Self {
+                        bank: change.bank,
+                        ..Self::new()
+                    };
+                }
+                TransitionMode::Ext
+                    if matches!(
+                        configs[change.bank as usize].loop_behavior,
+                        LoopBehavior::Infinite
+                    ) =>
+                {
+                    *self = Self {
+                        bank: change.bank,
+                        ..Self::new()
+                    };
                     self.ext = Some(change.bank);
                 }
                 _ => {}
@@ -108,7 +110,10 @@ impl PatternPlayback {
         if let Some(change) = self.pending
             && (self.index == 0 || self.stopped)
         {
-            self.switch_to(change.bank);
+            *self = Self {
+                bank: change.bank,
+                ..Self::new()
+            };
         }
         let used = (self.bank, self.index);
         let cfg = configs[self.bank as usize];
@@ -244,7 +249,7 @@ impl ModulationPlayback {
     fn switch(&mut self, bank: u8, wave_count: u32) {
         self.pending = None;
         let config = self.configs[bank as usize];
-        if config.divider != 0 && !config.is_infinite() {
+        if config.divider != 0 && !matches!(config.loop_behavior, LoopBehavior::Infinite) {
             let period = u32::from(config.divider) * u32::from(config.size);
             self.pending = Some(PendingStart {
                 bank,

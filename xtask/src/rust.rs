@@ -1,7 +1,7 @@
 use clap::Subcommand;
 
 use crate::util::{
-    DynError, build_and_run_bin, cargo, on_crates_io, publishable_crates, repo_root,
+    DynError, build_and_run_bin, cargo, cargo_fmt, on_crates_io, publishable_crates, repo_root,
     workspace_version,
 };
 
@@ -83,13 +83,7 @@ pub fn run(cmd: RustCmd) -> Result<(), DynError> {
                 &root.join("recipes/nucleo-f439zi-embassy"),
             )
         }
-        RustCmd::Format { fix } => {
-            let mut args = vec!["fmt", "--all"];
-            if !fix {
-                args.extend(["--", "--check"]);
-            }
-            cargo(&args, &root)
-        }
+        RustCmd::Format { fix } => cargo_fmt(&root, true, fix),
         RustCmd::Semver => {
             let released = publishable_crates()?
                 .into_iter()
@@ -129,9 +123,7 @@ pub fn run(cmd: RustCmd) -> Result<(), DynError> {
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             cargo(&args, &root)
         }
-        RustCmd::Deadcode { reuse, verbose } => {
-            Ok(crate::deadcode::run_deadcode(&root, reuse, verbose)?)
-        }
+        RustCmd::Deadcode { reuse, verbose } => crate::deadcode::run(&root, reuse, verbose),
         RustCmd::Example { name, debug, args } => {
             build_and_run_bin("tixel-examples", &name, debug, &args)
         }

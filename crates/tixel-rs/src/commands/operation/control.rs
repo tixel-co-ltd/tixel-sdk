@@ -19,11 +19,11 @@ pub struct ConfigureFociGeometry;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Synchronize;
 
-struct ArrayClear;
+struct ClearArray;
 
-impl sealed::Sealed for ArrayClear {}
+impl sealed::Sealed for ClearArray {}
 
-impl Operation for ArrayClear {
+impl Operation for ClearArray {
     fn tag(&self) -> Tag {
         Tag::ArrayClear
     }
@@ -35,7 +35,7 @@ impl Operation for ArrayClear {
 
 impl Command for Clear {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
-        expansion.push_op(&ArrayClear)?;
+        expansion.push_op(&ClearArray)?;
         expansion.push(ConfigureFociGeometry)?;
         Ok(())
     }
@@ -73,5 +73,26 @@ impl Command for ConfigureFociGeometry {
             })?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::protocol::Tag;
+
+    use crate::commands::{ConfigureFociGeometry, Distribution};
+    use crate::test_support::geometry;
+    use crate::{Frames, Tixel};
+
+    #[test]
+    fn configure_foci_geometry_addresses_every_array_module() {
+        let frames = Frames::encode(&geometry(2), ConfigureFociGeometry).unwrap();
+        assert_eq!(frames.len(), Tixel::BLOCKS_PER_LANE);
+        for (idx, frame) in frames.iter().enumerate() {
+            assert_eq!(frame.datagrams()[0].tag, Tag::ArrayConfigFociTransducers);
+            assert_eq!(frame.distribution(), Distribution::PerDevice);
+            assert_eq!(frame.datagrams().len(), 2);
+            assert_eq!(frame.datagrams()[0].payload()[0], idx as u8 + 1);
+        }
     }
 }

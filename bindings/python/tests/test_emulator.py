@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -16,10 +16,6 @@ from tixel.units import Hz, m, mm, s
 from tixel_core import Duration
 
 NUM_TRANSDUCERS = 280
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 def geometry() -> tixel.geometry.Geometry:
@@ -81,12 +77,12 @@ def test_record_option_sound_speed_is_velocity() -> None:
     assert option.sound_speed.m_s == pytest.approx(350.0)
 
     with pytest.raises(TypeError):
-        emu.RmsRecordOption(sound_speed=loose(340e3))
+        emu.RmsRecordOption(sound_speed=cast(Any, 340e3))
 
 
 def test_grid_order_is_required() -> None:
     with pytest.raises(TypeError):
-        loose(emu.Grid)(x=0.0, y=0.0, z=150.0, resolution=1.0)
+        cast(Any, emu.Grid)(x=0.0, y=0.0, z=150.0, resolution=1.0)
 
 
 def test_sound_field_rms() -> None:
@@ -158,11 +154,11 @@ def test_grid_axes_and_order() -> None:
     ]
 
     with pytest.raises(tixel.InvalidArgumentError):
-        emu.Grid(x=0.0, y=0.0, z=150.0, resolution=1.0, order=loose("xy"))
+        emu.Grid(x=0.0, y=0.0, z=150.0, resolution=1.0, order=cast(Any, "xy"))
     with pytest.raises(TypeError):
-        emu.Grid(x=loose("0"), y=0.0, z=150.0, resolution=1.0, order="xyz")
+        emu.Grid(x=cast(Any, "0"), y=0.0, z=150.0, resolution=1.0, order="xyz")
     with pytest.raises(TypeError):
-        record.sound_field(loose((0.0, 0.0, 150.0)), emu.RmsRecordOption())
+        record.sound_field(cast(Any, (0.0, 0.0, 150.0)), emu.RmsRecordOption())
 
 
 def test_sound_field_rejects_an_invalid_grid() -> None:

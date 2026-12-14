@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use crate::util::{DynError, capture, repo_root, run, succeeds};
+use crate::util::{self, DynError, capture, on_path, repo_root};
 
 #[derive(Subcommand)]
 pub enum ActionsCmd {
@@ -18,9 +18,9 @@ pub enum ActionsCmd {
     },
 }
 
-pub fn run_actions(cmd: ActionsCmd) -> Result<(), DynError> {
+pub fn run(cmd: ActionsCmd) -> Result<(), DynError> {
     let root = repo_root();
-    if !succeeds("gh", &["--version"], &root).unwrap_or(false) {
+    if !on_path("gh") {
         return Err("`gh` is required".into());
     }
     if !capture("gh", &["extension", "list"], &root)?.contains("gh-actions-lock") {
@@ -29,7 +29,7 @@ pub fn run_actions(cmd: ActionsCmd) -> Result<(), DynError> {
         );
     }
     match cmd {
-        ActionsCmd::Lint => run(
+        ActionsCmd::Lint => util::run(
             "gh",
             &["actions-lock", "--verify", "--no-interactive"],
             &root,
@@ -39,7 +39,7 @@ pub fn run_actions(cmd: ActionsCmd) -> Result<(), DynError> {
             if relock {
                 args.push("--relock");
             }
-            run("gh", &args, &root)
+            util::run("gh", &args, &root)
         }
     }
 }

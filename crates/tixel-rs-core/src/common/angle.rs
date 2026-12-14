@@ -1,3 +1,5 @@
+use tixel_protocol::value::Phase;
+
 #[allow(non_camel_case_types)]
 pub struct deg;
 
@@ -148,6 +150,13 @@ impl core::ops::DivAssign<f32> for Angle {
     }
 }
 
+impl From<Angle> for Phase {
+    #[inline]
+    fn from(v: Angle) -> Self {
+        Self::from_rad(v.rad())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +193,17 @@ mod tests {
         crate::assert_close!(a.rad(), 2.0);
         a /= 2.0;
         crate::assert_close!(a.rad(), 1.0);
+    }
+
+    #[test]
+    fn phase_from_angle() {
+        use core::f32::consts::{FRAC_PI_2, PI};
+
+        assert_eq!(Phase(0x00), Phase::from(0.0 * rad));
+        assert_eq!(Phase(0x80), Phase::from(PI * rad));
+        assert_eq!(Phase(0x40), Phase::from(FRAC_PI_2 * rad));
+        assert_eq!(Phase(0xC0), Phase::from(-FRAC_PI_2 * rad));
+        assert_eq!(Phase(0x00), Phase::from(2.0 * PI * rad));
+        assert_eq!(Phase(0xFF), Phase::from(-2.0 * PI / 256.0 * rad));
     }
 }

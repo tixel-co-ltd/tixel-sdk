@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
@@ -10,9 +10,7 @@ use scip::types::descriptor::Suffix;
 use scip::types::symbol_information::Kind;
 use scip::types::{Document, Index, SymbolInformation, SymbolRole};
 
-use crate::util::{capture, succeeds};
-
-const WORKSPACES: &[&str] = &["."];
+use crate::util::{DynError, capture, on_path};
 
 struct Definition {
     path: String,
@@ -38,132 +36,63 @@ struct Scan {
     resolved: HashSet<(String, usize, usize)>,
 }
 
-#[allow(clippy::too_many_lines)]
-pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
-    fn implemented_trait_method(symbol: &str) -> Option<(String, String)> {
-        let parsed = parse_symbol(symbol).ok()?;
-        let descriptors = parsed.descriptors.as_slice();
-        let start = descriptors.iter().position(|descriptor| {
-            descriptor.name == "impl" && descriptor.suffix.enum_value_or_default() == Suffix::Type
-        })?;
-        match &descriptors[start + 1..] {
-            [implementor, owner, method]
-                if implementor.suffix.enum_value_or_default() == Suffix::TypeParameter
-                    && owner.suffix.enum_value_or_default() == Suffix::TypeParameter
-                    && method.suffix.enum_value_or_default() == Suffix::Method =>
-            {
-                Some((owner.name.clone(), method.name.clone()))
-            }
-            _ => None,
-        }
-    }
-    fn qualifier(before: &str) -> Qualifier<'_> {
-        let before = before.trim_end();
-        let Some(receiver) = before
-            .strip_suffix("::")
-            .or_else(|| before.strip_suffix('.'))
-        else {
-            return Qualifier::None;
-        };
-        let name = receiver
-            .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .next()
-            .unwrap_or_default();
-        if name.starts_with(|c: char| c.is_ascii_uppercase()) {
-            Qualifier::Type(name)
-        } else {
-            Qualifier::Value
-        }
-    }
-    fn library_modules(root: &Path, package: &str) -> HashSet<String> {
-        let mut modules = HashSet::new();
-        let mut pending = vec![format!("{package}/src/lib.rs")];
-        while let Some(path) = pending.pop() {
-            let Ok(text) = fs::read_to_string(root.join(&path)) else {
-                continue;
-            };
-            let (directory, file) = path.rsplit_once('/').unwrap_or(("", &path));
-            let stem = file.trim_end_matches(".rs");
-            let children = if ["lib", "main", "mod"].contains(&stem) {
-                directory.to_string()
-            } else {
-                format!("{directory}/{stem}")
-            };
-            for line in text.lines() {
-                if let Some(name) = strip_visibility(line.trim())
-                    .strip_prefix("mod ")
-                    .and_then(|rest| rest.strip_suffix(';'))
-                {
-                    pending.push(format!("{children}/{name}.rs"));
-                    pending.push(format!("{children}/{name}/mod.rs"));
-                }
-            }
-            modules.insert(path);
-        }
-        modules
-    }
+pub fn run(root: &Path, reuse: bool, verbose: bool) -> Result<(), DynError> {
+    let index = index(root, reuse)?;
+    let scan = scan(root, &index)?;
+    let (candidates, crate_local) = classify(root, scan.definitions, &scan.referenced);
+    let hits = grep_hits(root, &candidates, &scan.resolved)?;
+    report(&candidates, &hits, &crate_local, verbose);
+    Ok(())
+}
 
+fn index(root: &Path, reuse: bool) -> Result<PathBuf> {
     let out = root.join("target").join("deadcode");
-    if !reuse && !succeeds("rust-analyzer", &["--version"], root).unwrap_or(false) {
+    if !reuse && !on_path("rust-analyzer") {
         bail!("`rust-analyzer` is required (rustup component add rust-analyzer)");
     }
     fs::create_dir_all(&out)?;
-    let mut indexes = Vec::new();
-    for workspace in WORKSPACES {
-        let file = out.join(format!(
-            "{}.scip",
-            if *workspace == "." {
-                "root".to_string()
-            } else {
-                workspace.replace('/', "-")
-            }
-        ));
-        if !(reuse && file.exists()) {
-            println!("indexing {workspace}");
-            let output = Command::new("rust-analyzer")
-                .arg("scip")
-                .arg(root.join(workspace))
-                .arg("--output")
-                .arg(&file)
-                .output()
-                .context("failed to spawn `rust-analyzer`")?;
-            if !output.status.success() {
-                bail!(
-                    "`rust-analyzer scip {workspace}` exited with {}\n{}",
-                    output.status,
-                    String::from_utf8_lossy(&output.stderr)
-                );
-            }
+    let file = out.join("root.scip");
+    if !(reuse && file.exists()) {
+        println!("indexing .");
+        let output = Command::new("rust-analyzer")
+            .arg("scip")
+            .arg(root.join("."))
+            .arg("--output")
+            .arg(&file)
+            .output()
+            .context("failed to spawn `rust-analyzer`")?;
+        if !output.status.success() {
+            bail!(
+                "`rust-analyzer scip .` exited with {}\n{}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            );
         }
-        indexes.push((workspace.to_string(), file));
     }
+    Ok(file)
+}
 
+fn scan(root: &Path, file: &Path) -> Result<Scan> {
     let mut scan = Scan::default();
-    for (workspace, file) in &indexes {
-        let index = Index::parse_from_bytes(
-            &fs::read(file).with_context(|| format!("failed to read {}", file.display()))?,
-        )
-        .with_context(|| format!("failed to parse {}", file.display()))?;
-        for document in &index.documents {
-            let raw_path = format!("{workspace}/{}", document.relative_path);
-            let mut parts: Vec<&str> = Vec::new();
-            for component in raw_path.split(['/', '\\']) {
-                match component {
-                    "" | "." => {}
-                    ".." => {
-                        parts.pop();
-                    }
-                    _ => parts.push(component),
-                }
-            }
-            let path = parts.join("/");
-            let source = fs::read_to_string(root.join(&path)).ok();
-            scan.document(&path, document, source.as_deref());
-        }
+    let index = Index::parse_from_bytes(
+        &fs::read(file).with_context(|| format!("failed to read {}", file.display()))?,
+    )
+    .with_context(|| format!("failed to parse {}", file.display()))?;
+    for document in &index.documents {
+        let path = document.relative_path.replace('\\', "/");
+        let path = path.strip_prefix("./").unwrap_or(&path);
+        let source = fs::read_to_string(root.join(path)).ok();
+        scan.document(path, document, source.as_deref());
     }
+    Ok(scan)
+}
 
-    let implemented: HashSet<(String, String)> = scan
-        .referenced
+fn classify(
+    root: &Path,
+    definitions: HashMap<String, Definition>,
+    referenced: &HashMap<String, HashSet<String>>,
+) -> (Vec<Definition>, Vec<Definition>) {
+    let implemented: HashSet<(String, String)> = referenced
         .keys()
         .filter_map(|symbol| implemented_trait_method(symbol))
         .collect();
@@ -184,8 +113,8 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
     };
     let mut candidates = Vec::new();
     let mut crate_local = Vec::new();
-    for (symbol, definition) in scan.definitions {
-        match scan.referenced.get(&symbol) {
+    for (symbol, definition) in definitions {
+        match referenced.get(&symbol) {
             None => {
                 if definition
                     .trait_method
@@ -206,7 +135,60 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
     }
     candidates.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
     crate_local.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
+    (candidates, crate_local)
+}
 
+fn implemented_trait_method(symbol: &str) -> Option<(String, String)> {
+    let parsed = parse_symbol(symbol).ok()?;
+    let descriptors = parsed.descriptors.as_slice();
+    let start = descriptors.iter().position(|descriptor| {
+        descriptor.name == "impl" && descriptor.suffix.enum_value_or_default() == Suffix::Type
+    })?;
+    match &descriptors[start + 1..] {
+        [implementor, owner, method]
+            if implementor.suffix.enum_value_or_default() == Suffix::TypeParameter
+                && owner.suffix.enum_value_or_default() == Suffix::TypeParameter
+                && method.suffix.enum_value_or_default() == Suffix::Method =>
+        {
+            Some((owner.name.clone(), method.name.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn library_modules(root: &Path, package: &str) -> HashSet<String> {
+    let mut modules = HashSet::new();
+    let mut pending = vec![format!("{package}/src/lib.rs")];
+    while let Some(path) = pending.pop() {
+        let Ok(text) = fs::read_to_string(root.join(&path)) else {
+            continue;
+        };
+        let (directory, file) = path.rsplit_once('/').unwrap_or(("", &path));
+        let stem = file.trim_end_matches(".rs");
+        let children = if ["lib", "main", "mod"].contains(&stem) {
+            directory.to_string()
+        } else {
+            format!("{directory}/{stem}")
+        };
+        for line in text.lines() {
+            if let Some(name) = strip_visibility(line.trim())
+                .strip_prefix("mod ")
+                .and_then(|rest| rest.strip_suffix(';'))
+            {
+                pending.push(format!("{children}/{name}.rs"));
+                pending.push(format!("{children}/{name}/mod.rs"));
+            }
+        }
+        modules.insert(path);
+    }
+    modules
+}
+
+fn grep_hits(
+    root: &Path,
+    candidates: &[Definition],
+    resolved: &HashSet<(String, usize, usize)>,
+) -> Result<Vec<Hits>> {
     let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, candidate) in candidates.iter().enumerate() {
         by_name.entry(&candidate.name).or_default().push(index);
@@ -221,7 +203,9 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
             .extension()
             .and_then(|extension| extension.to_str())
             .unwrap_or_default();
-        let rust = is_rust(path);
+        let rust = Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"));
         let doc_file = ["md", "mdx", "txt"].contains(&extension) || path.starts_with("doc/");
         for (line, content) in text.lines().enumerate() {
             let comment = content.trim_start().starts_with("//");
@@ -253,7 +237,7 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
                 let Some(indices) = by_name.get(token) else {
                     continue;
                 };
-                if rust && scan.resolved.contains(&(path.to_string(), line, column)) {
+                if rust && resolved.contains(&(path.to_string(), line, column)) {
                     continue;
                 }
                 let qualifier = qualifier(&content[..column]);
@@ -279,57 +263,85 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
     }
     for hit in &mut hits {
         for locations in [&mut hit.code, &mut hit.docs] {
-            locations.sort_by_key(|(path, line)| (!is_rust(path), path.clone(), *line));
+            locations.sort_by_key(|(path, line)| {
+                (
+                    !Path::new(path)
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs")),
+                    path.clone(),
+                    *line,
+                )
+            });
         }
     }
-    {
-        let unmatched: Vec<usize> = (0..candidates.len())
-            .filter(|&index| hits[index].code.is_empty() && hits[index].docs.is_empty())
-            .collect();
-        let docs_only: Vec<usize> = (0..candidates.len())
-            .filter(|&index| hits[index].code.is_empty() && !hits[index].docs.is_empty())
-            .collect();
-        let in_code: Vec<usize> = (0..candidates.len())
-            .filter(|&index| !hits[index].code.is_empty())
-            .collect();
-        println!();
-        println!(
-            "{} public items have no reference in any indexed workspace",
-            candidates.len()
-        );
-        println!();
-        println!("== no grep hits ({})", unmatched.len());
-        for &index in &unmatched {
-            print_candidate(&candidates[index]);
-        }
-        println!();
-        println!(
-            "== mentioned only in docs or comments ({})",
-            docs_only.len()
-        );
-        for &index in &docs_only {
-            print_candidate(&candidates[index]);
-            print_hits(&hits[index].docs, verbose);
-        }
-        println!();
-        println!(
-            "== name appears in code outside the index ({})",
-            in_code.len()
-        );
-        for &index in &in_code {
-            print_candidate(&candidates[index]);
-            print_hits(&hits[index].code, verbose);
-        }
-        println!();
-        println!(
-            "== referenced only inside the defining crate ({})",
-            crate_local.len()
-        );
-        for candidate in &crate_local {
-            print_candidate(candidate);
-        }
+    Ok(hits)
+}
+
+fn qualifier(before: &str) -> Qualifier<'_> {
+    let before = before.trim_end();
+    let Some(receiver) = before
+        .strip_suffix("::")
+        .or_else(|| before.strip_suffix('.'))
+    else {
+        return Qualifier::None;
     };
-    Ok(())
+    let name = receiver
+        .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or_default();
+    if name.starts_with(|c: char| c.is_ascii_uppercase()) {
+        Qualifier::Type(name)
+    } else {
+        Qualifier::Value
+    }
+}
+
+fn report(candidates: &[Definition], hits: &[Hits], crate_local: &[Definition], verbose: bool) {
+    let unmatched: Vec<usize> = (0..candidates.len())
+        .filter(|&index| hits[index].code.is_empty() && hits[index].docs.is_empty())
+        .collect();
+    let docs_only: Vec<usize> = (0..candidates.len())
+        .filter(|&index| hits[index].code.is_empty() && !hits[index].docs.is_empty())
+        .collect();
+    let in_code: Vec<usize> = (0..candidates.len())
+        .filter(|&index| !hits[index].code.is_empty())
+        .collect();
+    println!();
+    println!(
+        "{} public items have no reference in any indexed workspace",
+        candidates.len()
+    );
+    println!();
+    println!("== no grep hits ({})", unmatched.len());
+    for &index in &unmatched {
+        print_candidate(&candidates[index]);
+    }
+    println!();
+    println!(
+        "== mentioned only in docs or comments ({})",
+        docs_only.len()
+    );
+    for &index in &docs_only {
+        print_candidate(&candidates[index]);
+        print_hits(&hits[index].docs, verbose);
+    }
+    println!();
+    println!(
+        "== name appears in code outside the index ({})",
+        in_code.len()
+    );
+    for &index in &in_code {
+        print_candidate(&candidates[index]);
+        print_hits(&hits[index].code, verbose);
+    }
+    println!();
+    println!(
+        "== referenced only inside the defining crate ({})",
+        crate_local.len()
+    );
+    for candidate in crate_local {
+        print_candidate(candidate);
+    }
 }
 
 impl Scan {
@@ -514,12 +526,6 @@ impl Qualifier<'_> {
             Qualifier::Type(name) => *name == owner || *name == "Self",
         }
     }
-}
-
-fn is_rust(path: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
 }
 
 fn print_candidate(candidate: &Definition) {

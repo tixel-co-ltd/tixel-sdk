@@ -16,7 +16,7 @@ const LOCK_WORKSPACES: &[&str] = &[
 
 pub fn run(version: &str) -> Result<(), DynError> {
     if version == "doc" {
-        return crate::doc::freeze_release_series();
+        return crate::doc::versions::freeze_release_series();
     }
     let root = repo_root();
     let prev = update_workspace_version(&root.join("Cargo.toml"), version)?;

@@ -83,6 +83,13 @@ fn encode_component_header(bank: PatternBank, index: u16, out: &mut BytesMut) ->
     Ok(())
 }
 
+fn check_index(index: u16) -> Result<(), Error> {
+    if index >= PATTERN_MAX_SAMPLES {
+        return Err(PayloadError::PatternIndexOutOfRange { index }.into());
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct WritePatternPacked<'a> {
     pub bank: PatternBank,
@@ -125,6 +132,7 @@ impl Operation for WritePatternPacked<'_> {
 }
 
 const _: () = assert!(Tixel::TRANSDUCERS_PER_LANE == PATTERN_DATA_SIZE);
+
 const _: () = assert!(Tixel::LANES * PATTERN_FUSED_LANE_SIZE == 2 * Tixel::NUM_TRANSDUCERS);
 
 #[derive(Clone, Copy, Debug)]
@@ -280,19 +288,15 @@ impl Operation for ActivatePatternBank {
     }
 }
 
-fn check_index(index: u16) -> Result<(), Error> {
-    if index >= PATTERN_MAX_SAMPLES {
-        return Err(PayloadError::PatternIndexOutOfRange { index }.into());
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use core::num::NonZeroU16;
-    use tixel_rs_core::geometry::Geometry;
 
-    use crate::instruction::{PATTERN_DIVIDER_HOLD, PATTERN_DIVIDER_SILENCED_MIN};
+    use tixel_protocol::PATTERN_DIVIDER_SILENCED_MIN;
+    use tixel_rs_core::geometry::Geometry;
+    use tixel_rs_core::value::Intensity;
+
+    use crate::test_support::geometry;
 
     use super::*;
 
@@ -399,5 +403,78 @@ mod tests {
             .expect("the loop behavior is accepted");
             assert_eq!(&out[6..8], rep.to_le_bytes());
         }
+    }
+
+    #[test]
+    fn write_pattern_fused_puts_each_lane_phases_before_its_intensities() {
+        let geometry = geometry(1);
+        let phases = vec![
+            (0..Tixel::NUM_TRANSDUCERS)
+                .map(|idx| Phase(Tixel::wire_index(idx) as u8))
+                .collect::<Vec<_>>(),
+        ];
+        let intensities = vec![
+            (0..Tixel::NUM_TRANSDUCERS)
+                .map(|idx| Intensity(!(Tixel::wire_index(idx) as u8)))
+                .collect::<Vec<_>>(),
+        ];
+        let op = WritePatternFused {
+            bank: PatternBank::B0,
+            transition_mode: TransitionMode::SyncIdx,
+            phases: &phases,
+            intensities: (&intensities).into(),
+        };
+        let mut buf = BytesMut::new();
+        op.encode(&geometry[0], &mut buf).unwrap();
+
+        assert_eq!(buf.len(), 2 + 2 * Tixel::NUM_TRANSDUCERS);
+        assert_eq!(&buf[..2], &[0, TransitionMode::SyncIdx.to_wire()]);
+        for (lane, body) in buf[2..].chunks(2 * PATTERN_DATA_SIZE).enumerate() {
+            let (phases, intensities) = body.split_at(PATTERN_DATA_SIZE);
+            for offset in 0..PATTERN_DATA_SIZE {
+                let wire = (lane * PATTERN_DATA_SIZE + offset) as u8;
+                assert_eq!(phases[offset], wire);
+                assert_eq!(intensities[offset], !wire);
+            }
+        }
+    }
+
+    #[test]
+    fn write_pattern_phase_encodes_the_header_and_the_wire_order() {
+        let geometry = geometry(1);
+        let mut phases = geometry.phase_buffer();
+        phases[0][1] = Phase(0x41);
+        let op = WritePatternPhase {
+            bank: PatternBank::B1,
+            index: 3,
+            phases: &phases,
+        };
+        let mut buf = BytesMut::new();
+        op.encode(&geometry[0], &mut buf).unwrap();
+        assert_eq!(buf.len(), 4 + Tixel::NUM_TRANSDUCERS);
+        assert_eq!(&buf[..4], &[1, 0, 3, 0]);
+        let wire = 4 + Tixel::wire_index(1);
+        assert_eq!(buf[wire], 0x41);
+        assert!(
+            buf[4..]
+                .iter()
+                .enumerate()
+                .all(|(i, b)| i + 4 == wire || *b == 0x00)
+        );
+    }
+
+    #[test]
+    fn write_pattern_intensity_carries_the_raw_eight_bit_intensity() {
+        let geometry = geometry(1);
+        let mut intensities = geometry.intensity_buffer();
+        intensities[0][1] = Intensity(0xA5);
+        let op = WritePatternIntensity {
+            bank: PatternBank::B0,
+            index: 0,
+            intensities: (&intensities).into(),
+        };
+        let mut buf = BytesMut::new();
+        op.encode(&geometry[0], &mut buf).unwrap();
+        assert_eq!(buf[4 + Tixel::wire_index(1)], 0xA5);
     }
 }

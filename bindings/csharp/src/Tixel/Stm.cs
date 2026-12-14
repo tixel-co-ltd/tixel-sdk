@@ -5,46 +5,6 @@ using System.Runtime.InteropServices;
 
 namespace Tixel
 {
-    internal static class FociPoints
-    {
-        internal static (StmControlPointNative[] Points, byte[] Intensities, byte NumFoci) Flatten(IReadOnlyList<ControlPoints> samples, string command)
-        {
-            if (samples.Count == 0)
-            {
-                throw new TixelException($"{command} requires at least one sample", TixelErrorCode.InvalidArgument);
-            }
-            var firstFoci = samples[0].Points?.Length ?? 0;
-            if (firstFoci < 1 || firstFoci > Params.NumFociMax)
-            {
-                throw new TixelException($"number of foci per sample must be 1..={Params.NumFociMax}", TixelErrorCode.InvalidArgument);
-            }
-            var numFoci = (byte)firstFoci;
-            var points = new StmControlPointNative[samples.Count * numFoci];
-            var intensities = new byte[samples.Count];
-            for (var i = 0; i < samples.Count; i++)
-            {
-                if ((samples[i].Points?.Length ?? 0) != numFoci)
-                {
-                    throw new TixelException($"all {command} samples must have the same number of foci", TixelErrorCode.InvalidArgument);
-                }
-                intensities[i] = samples[i].Intensity.Value;
-                for (var j = 0; j < numFoci; j++)
-                {
-                    var cp = samples[i].Points[j];
-                    var p = Coords.Point(cp.Point);
-                    points[i * numFoci + j] = new StmControlPointNative
-                    {
-                        X = p.X,
-                        Y = p.Y,
-                        Z = p.Z,
-                        PhaseOffset = cp.PhaseOffset.Value,
-                    };
-                }
-            }
-            return (points, intensities, numFoci);
-        }
-    }
-
     public readonly struct ControlPoint
     {
         public Vector3 Point { get; }
@@ -127,7 +87,7 @@ namespace Tixel
         IntPtr ICommand.CreateOp(Geometry geometry)
         {
             var (points, intensities, numFoci) = FociPoints.Flatten(_points, "FociStm");
-            return NativeClient.tixel_op_foci_stm(_config.DivideForNative(), points, (UIntPtr)_points.Count, numFoci, intensities,
+            return NativeClient.tixel_op_foci_stm(_config.Divide(), points, (UIntPtr)_points.Count, numFoci, intensities,
                 (byte)_option.Bank, _option.SoundSpeed.MS, _option.LoopBehavior.Wire, (byte)_option.TransitionMode);
         }
     }
@@ -161,7 +121,7 @@ namespace Tixel
             }
             using var phaseLease = new HandleArray(phaseHandles);
             using var intensityLease = new HandleArray(intensityHandles);
-            return NativeClient.tixel_op_pattern_stm(_config.DivideForNative(), phaseLease.Pointers, (UIntPtr)phaseLease.Pointers.Length,
+            return NativeClient.tixel_op_pattern_stm(_config.Divide(), phaseLease.Pointers, (UIntPtr)phaseLease.Pointers.Length,
                 intensityLease.Pointers, (UIntPtr)intensityLease.Pointers.Length, (byte)_option.Bank, _option.LoopBehavior.Wire, (byte)_option.TransitionMode, (byte)_option.Encoding);
         }
     }
@@ -183,6 +143,46 @@ namespace Tixel
         {
             var (points, intensities, numFoci) = FociPoints.Flatten(_points, "WriteFociBuffer");
             return NativeClient.tixel_op_write_foci_buffer((byte)_bank, _startIndex, points, (UIntPtr)_points.Count, numFoci, intensities);
+        }
+    }
+
+    internal static class FociPoints
+    {
+        internal static (StmControlPointNative[] Points, byte[] Intensities, byte NumFoci) Flatten(IReadOnlyList<ControlPoints> samples, string command)
+        {
+            if (samples.Count == 0)
+            {
+                throw new TixelException($"{command} requires at least one sample", TixelErrorCode.InvalidArgument);
+            }
+            var firstFoci = samples[0].Points?.Length ?? 0;
+            if (firstFoci < 1 || firstFoci > Params.NumFociMax)
+            {
+                throw new TixelException($"number of foci per sample must be 1..={Params.NumFociMax}", TixelErrorCode.InvalidArgument);
+            }
+            var numFoci = (byte)firstFoci;
+            var points = new StmControlPointNative[samples.Count * numFoci];
+            var intensities = new byte[samples.Count];
+            for (var i = 0; i < samples.Count; i++)
+            {
+                if ((samples[i].Points?.Length ?? 0) != numFoci)
+                {
+                    throw new TixelException($"all {command} samples must have the same number of foci", TixelErrorCode.InvalidArgument);
+                }
+                intensities[i] = samples[i].Intensity.Value;
+                for (var j = 0; j < numFoci; j++)
+                {
+                    var cp = samples[i].Points[j];
+                    var p = Coords.Point(cp.Point);
+                    points[i * numFoci + j] = new StmControlPointNative
+                    {
+                        X = p.X,
+                        Y = p.Y,
+                        Z = p.Z,
+                        PhaseOffset = cp.PhaseOffset.Value,
+                    };
+                }
+            }
+            return (points, intensities, numFoci);
         }
     }
 }

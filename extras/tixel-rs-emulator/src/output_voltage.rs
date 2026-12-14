@@ -1,14 +1,9 @@
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss
-)]
+#![allow(clippy::cast_possible_wrap, clippy::cast_sign_loss)]
 
 use crate::raw::RawFrame;
-use crate::record::{
-    DRIVE_VOLTAGE, Record, TransducerRecord, ULTRASOUND_PERIOD_COUNT, output_frame,
-};
+use crate::record::{Record, TransducerRecord, ULTRASOUND_PERIOD_COUNT, output_frame};
 
+const DRIVE_VOLTAGE: f32 = 18.0;
 const SLOTS: i64 = ULTRASOUND_PERIOD_COUNT as i64;
 
 pub(crate) struct DriveVoltage<'a> {

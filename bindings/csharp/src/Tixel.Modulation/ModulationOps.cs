@@ -41,7 +41,7 @@ namespace Tixel
         }
 
         IntPtr ICommand.CreateOp(Geometry geometry) =>
-            NativeModulationOp.tixel_op_config_modulation((byte)_bank, _config.DivideForNative(), _size, _loopBehavior.Wire);
+            NativeModulationOp.tixel_op_config_modulation((byte)_bank, _config.Divide(), _size, _loopBehavior.Wire);
     }
 
     public sealed class ActivateModulationBank : ICommand

@@ -1,5 +1,3 @@
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-
 use std::f32::consts::PI;
 use std::time::Duration;
 
@@ -30,80 +28,15 @@ impl Default for RmsRecordOption {
     }
 }
 
-struct RmsSource {
-    amp: Vec<f32>,
-    phase: Vec<f32>,
-}
-
-struct CpuRms {
-    dists: Vec<Vec<f32>>,
-    sources: Vec<RmsSource>,
-}
-
-impl CpuRms {
-    fn frame(&self, frame: usize, wavenumber: f32) -> Vec<f32> {
-        self.dists
-            .par_iter()
-            .map(|d| {
-                let (re, im) = d.iter().zip(self.sources.iter()).fold(
-                    (0.0f32, 0.0f32),
-                    |(re, im), (dist, src)| {
-                        let r = src.amp[frame] / dist;
-                        let theta = wavenumber * dist + src.phase[frame];
-                        (re + r * theta.cos(), im + r * theta.sin())
-                    },
-                );
-                (re * re + im * im).sqrt()
-            })
-            .collect()
-    }
-}
-
 pub struct Rms {
     wavenumber: f32,
     x: Vec<f32>,
     y: Vec<f32>,
     z: Vec<f32>,
-    cpu: CpuRms,
+    dists: Vec<Vec<f32>>,
+    sources: Vec<RmsSource>,
     cursor: usize,
     max_frame: usize,
-}
-
-impl Rms {
-    fn frames_within(&self, duration: Duration) -> Result<usize, EmulatorError> {
-        let num_frames = num_frames(duration)?;
-        if self.cursor.saturating_add(num_frames) > self.max_frame {
-            return Err(EmulatorError::NotRecorded);
-        }
-        Ok(num_frames)
-    }
-
-    pub fn skip(&mut self, duration: Duration) -> Result<&mut Self, EmulatorError> {
-        let num_frames = self.frames_within(duration)?;
-        self.cursor += num_frames;
-        Ok(self)
-    }
-
-    #[must_use]
-    pub fn observe_points(&self) -> RawFrame {
-        observe_points(&self.x, &self.y, &self.z)
-    }
-
-    pub fn next(&mut self, duration: Duration) -> Result<RawFrame, EmulatorError> {
-        let num_frames = self.frames_within(duration)?;
-        let wavenumber = self.wavenumber;
-        let rows = self.x.len();
-        let columns = (0..num_frames)
-            .map(|i| {
-                let frame = self.cursor + i;
-                let t = (frame as u32 * ULTRASOUND_PERIOD).as_nanos() as u64;
-                let rms = self.cpu.frame(frame, wavenumber);
-                (format!("rms[Pa]@{t}[ns]"), RawColumn::F32(rms))
-            })
-            .collect();
-        self.cursor += num_frames;
-        Ok(RawFrame { rows, columns })
-    }
 }
 
 impl<'a> SoundFieldOption<'a> for RmsRecordOption {
@@ -130,19 +63,75 @@ impl<'a> SoundFieldOption<'a> for RmsRecordOption {
             })
             .collect();
 
-        let cpu = CpuRms {
-            dists: distances(&x, &y, &z, &positions),
-            sources,
-        };
+        let dists = distances(&x, &y, &z, &positions);
 
         Ok(Rms {
             wavenumber: 2.0 * PI * ULTRASOUND_FREQ_HZ as f32 / self.sound_speed.mm_s(),
             x,
             y,
             z,
-            cpu,
+            dists,
+            sources,
             cursor: 0,
             max_frame: record.num_samples(),
         })
     }
+}
+
+impl Rms {
+    pub fn next(&mut self, duration: Duration) -> Result<RawFrame, EmulatorError> {
+        let num_frames = self.frames_within(duration)?;
+        let rows = self.x.len();
+        let columns = (0..num_frames)
+            .map(|i| {
+                let frame = self.cursor + i;
+                let t = (frame as u32 * ULTRASOUND_PERIOD).as_nanos() as u64;
+                let rms = self.rms_at(frame);
+                (format!("rms[Pa]@{t}[ns]"), RawColumn::F32(rms))
+            })
+            .collect();
+        self.cursor += num_frames;
+        Ok(RawFrame { rows, columns })
+    }
+
+    pub fn skip(&mut self, duration: Duration) -> Result<&mut Self, EmulatorError> {
+        let num_frames = self.frames_within(duration)?;
+        self.cursor += num_frames;
+        Ok(self)
+    }
+
+    #[must_use]
+    pub fn observe_points(&self) -> RawFrame {
+        observe_points(&self.x, &self.y, &self.z)
+    }
+
+    fn frames_within(&self, duration: Duration) -> Result<usize, EmulatorError> {
+        let num_frames = num_frames(duration)?;
+        if self.cursor.saturating_add(num_frames) > self.max_frame {
+            return Err(EmulatorError::NotRecorded);
+        }
+        Ok(num_frames)
+    }
+
+    fn rms_at(&self, frame: usize) -> Vec<f32> {
+        self.dists
+            .par_iter()
+            .map(|d| {
+                let (re, im) = d.iter().zip(self.sources.iter()).fold(
+                    (0.0f32, 0.0f32),
+                    |(re, im), (dist, src)| {
+                        let r = src.amp[frame] / dist;
+                        let theta = self.wavenumber * dist + src.phase[frame];
+                        (re + r * theta.cos(), im + r * theta.sin())
+                    },
+                );
+                (re * re + im * im).sqrt()
+            })
+            .collect()
+    }
+}
+
+struct RmsSource {
+    amp: Vec<f32>,
+    phase: Vec<f32>,
 }

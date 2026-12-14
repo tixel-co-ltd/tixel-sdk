@@ -29,6 +29,8 @@ pub struct GatewayConfigPayload {
     pub reserved: [u8; RESERVED_LEN],
 }
 
+const _: () = assert!(size_of::<GatewayConfigPayload>() == 48);
+
 impl GatewayConfigPayload {
     pub const DEFAULT: Self = Self {
         ptp_sync_interval_ms: U32::new(125),

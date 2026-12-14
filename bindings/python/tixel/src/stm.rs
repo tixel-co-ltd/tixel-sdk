@@ -1,12 +1,8 @@
 use std::sync::Arc;
 
-use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
-use tixel_python_capsule::extract::{
-    extract_point, extract_sampling_config, extract_u8, extract_velocity, intensity_to_py,
-    phase_to_py, velocity_to_py,
-};
-use tixel_python_capsule::numpy::{f32_vec3, f32_vec3_rows_from_ndarray, is_ndarray};
+use tixel_python_capsule::convert::{extract_sampling_config, extract_velocity, velocity_to_py};
+use tixel_rs::Velocity;
 use tixel_rs::commands::Expansion;
 use tixel_rs::commands::WriteFociBuffer as CoreWriteFociBuffer;
 use tixel_rs::commands::{
@@ -14,96 +10,12 @@ use tixel_rs::commands::{
     PatternStmOption as CorePatternStmOption,
 };
 use tixel_rs::value::{
-    ControlPoint as CoreControlPoint, ControlPoints as CoreControlPoints, Intensity,
-    PatternBank as CorePatternBank, Phase, SamplingConfig,
+    ControlPoints as CoreControlPoints, Intensity, PatternBank as CorePatternBank, Phase,
+    SamplingConfig,
 };
-use tixel_rs::{Point3, Velocity};
 
-use crate::datagram::PushCommand;
-use crate::ops;
-
-#[pyclass(name = "ControlPoint", module = "tixel.value", eq, frozen)]
-#[derive(Clone, Copy, PartialEq)]
-pub struct ControlPoint(pub(crate) CoreControlPoint);
-
-#[pymethods]
-impl ControlPoint {
-    #[new]
-    #[pyo3(signature = (point, phase_offset))]
-    fn new(point: &Bound<'_, PyAny>, phase_offset: &Bound<'_, PyAny>) -> PyResult<Self> {
-        Ok(Self(CoreControlPoint::new(
-            extract_point(point)?,
-            Phase(extract_u8(phase_offset)?),
-        )))
-    }
-
-    #[getter]
-    fn point<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let p = self.0.point;
-        f32_vec3(py, [p.x, p.y, p.z])
-    }
-
-    #[getter]
-    fn phase_offset<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        phase_to_py(py, self.0.phase_offset)
-    }
-
-    fn __repr__(&self) -> String {
-        format!("{:?}", self.0)
-    }
-}
-
-#[pyclass(name = "ControlPoints", module = "tixel.value", eq, frozen)]
-#[derive(Clone, PartialEq)]
-pub struct ControlPoints(pub(crate) CoreControlPoints);
-
-#[pymethods]
-impl ControlPoints {
-    #[new]
-    #[pyo3(signature = (points, intensity = Intensity::MAX.0))]
-    fn new(
-        points: &Bound<'_, PyAny>,
-        #[pyo3(from_py_with = extract_u8)] intensity: u8,
-    ) -> PyResult<Self> {
-        let points = if is_ndarray(points)? {
-            f32_vec3_rows_from_ndarray(points)?
-                .into_iter()
-                .map(|[x, y, z]| CoreControlPoint::new(Point3::new(x, y, z), Phase::ZERO))
-                .collect::<Vec<_>>()
-        } else if let Ok(point) = points.cast::<ControlPoint>() {
-            vec![point.get().0]
-        } else {
-            points
-                .extract::<Vec<PyRef<'_, ControlPoint>>>()
-                .map_err(|_| {
-                    PyTypeError::new_err(
-                        "expected a ControlPoint, a sequence of ControlPoint, or a numpy.ndarray of shape (3,) or (n, 3)",
-                    )
-                })?
-                .iter()
-                .map(|p| p.0)
-                .collect()
-        };
-        Ok(Self(CoreControlPoints::new(points, Intensity(intensity))))
-    }
-
-    #[getter]
-    fn points(&self) -> Vec<ControlPoint> {
-        self.0.points.iter().copied().map(ControlPoint).collect()
-    }
-
-    #[getter]
-    fn intensity<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        intensity_to_py(py, self.0.intensity)
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "ControlPoints {{ points: {:?}, intensity: {:?} }}",
-            self.0.points, self.0.intensity
-        )
-    }
-}
+use crate::push_command::{PushCommand, extract_intensities, extract_phases};
+use crate::value::{ControlPoints, LoopBehavior, PatternBank, PatternEncoding, TransitionMode};
 
 #[pyclass(name = "FociStmOption", module = "tixel.commands", eq, frozen)]
 #[derive(PartialEq)]
@@ -113,16 +25,16 @@ pub struct FociStmOption(pub(crate) CoreFociStmOption);
 impl FociStmOption {
     #[new]
     #[pyo3(signature = (
-        bank = ops::PatternBank(CoreFociStmOption::default().bank),
+        bank = PatternBank(CoreFociStmOption::default().bank),
         sound_speed = CoreFociStmOption::default().sound_speed,
-        loop_behavior = ops::LoopBehavior(CoreFociStmOption::default().loop_behavior),
-        transition_mode = ops::TransitionMode(CoreFociStmOption::default().transition_mode),
+        loop_behavior = LoopBehavior(CoreFociStmOption::default().loop_behavior),
+        transition_mode = TransitionMode(CoreFociStmOption::default().transition_mode),
     ))]
     fn new(
-        bank: ops::PatternBank,
+        bank: PatternBank,
         #[pyo3(from_py_with = extract_velocity)] sound_speed: Velocity,
-        loop_behavior: ops::LoopBehavior,
-        transition_mode: ops::TransitionMode,
+        loop_behavior: LoopBehavior,
+        transition_mode: TransitionMode,
     ) -> Self {
         Self(CoreFociStmOption {
             bank: bank.0,
@@ -137,8 +49,8 @@ impl FociStmOption {
     }
 
     #[getter]
-    fn bank(&self) -> ops::PatternBank {
-        ops::PatternBank(self.0.bank)
+    fn bank(&self) -> PatternBank {
+        PatternBank(self.0.bank)
     }
 
     #[getter]
@@ -147,13 +59,13 @@ impl FociStmOption {
     }
 
     #[getter]
-    fn loop_behavior(&self) -> ops::LoopBehavior {
-        ops::LoopBehavior(self.0.loop_behavior)
+    fn loop_behavior(&self) -> LoopBehavior {
+        LoopBehavior(self.0.loop_behavior)
     }
 
     #[getter]
-    fn transition_mode(&self) -> ops::TransitionMode {
-        ops::TransitionMode(self.0.transition_mode)
+    fn transition_mode(&self) -> TransitionMode {
+        TransitionMode(self.0.transition_mode)
     }
 }
 
@@ -165,16 +77,16 @@ pub struct PatternStmOption(pub(crate) CorePatternStmOption);
 impl PatternStmOption {
     #[new]
     #[pyo3(signature = (
-        bank = ops::PatternBank(CorePatternStmOption::default().bank),
-        loop_behavior = ops::LoopBehavior(CorePatternStmOption::default().loop_behavior),
-        transition_mode = ops::TransitionMode(CorePatternStmOption::default().transition_mode),
-        encoding = ops::PatternEncoding(CorePatternStmOption::default().encoding),
+        bank = PatternBank(CorePatternStmOption::default().bank),
+        loop_behavior = LoopBehavior(CorePatternStmOption::default().loop_behavior),
+        transition_mode = TransitionMode(CorePatternStmOption::default().transition_mode),
+        encoding = PatternEncoding(CorePatternStmOption::default().encoding),
     ))]
     fn new(
-        bank: ops::PatternBank,
-        loop_behavior: ops::LoopBehavior,
-        transition_mode: ops::TransitionMode,
-        encoding: ops::PatternEncoding,
+        bank: PatternBank,
+        loop_behavior: LoopBehavior,
+        transition_mode: TransitionMode,
+        encoding: PatternEncoding,
     ) -> Self {
         Self(CorePatternStmOption {
             bank: bank.0,
@@ -189,23 +101,23 @@ impl PatternStmOption {
     }
 
     #[getter]
-    fn bank(&self) -> ops::PatternBank {
-        ops::PatternBank(self.0.bank)
+    fn bank(&self) -> PatternBank {
+        PatternBank(self.0.bank)
     }
 
     #[getter]
-    fn encoding(&self) -> ops::PatternEncoding {
-        ops::PatternEncoding(self.0.encoding)
+    fn encoding(&self) -> PatternEncoding {
+        PatternEncoding(self.0.encoding)
     }
 
     #[getter]
-    fn loop_behavior(&self) -> ops::LoopBehavior {
-        ops::LoopBehavior(self.0.loop_behavior)
+    fn loop_behavior(&self) -> LoopBehavior {
+        LoopBehavior(self.0.loop_behavior)
     }
 
     #[getter]
-    fn transition_mode(&self) -> ops::TransitionMode {
-        ops::TransitionMode(self.0.transition_mode)
+    fn transition_mode(&self) -> TransitionMode {
+        TransitionMode(self.0.transition_mode)
     }
 }
 
@@ -222,10 +134,6 @@ impl PushCommand for FociStmData {
     }
 }
 
-fn core_points(points: &[PyRef<'_, ControlPoints>]) -> Vec<CoreControlPoints> {
-    points.iter().map(|p| p.0.clone()).collect()
-}
-
 #[pyclass(name = "FociStm", module = "tixel.commands", frozen)]
 pub struct FociStm(pub(crate) Arc<FociStmData>);
 
@@ -240,7 +148,7 @@ impl FociStm {
     ) -> Self {
         Self(Arc::new(FociStmData {
             config,
-            points: core_points(&points),
+            points: points.iter().map(|p| p.0.clone()).collect(),
             option: option.0,
         }))
     }
@@ -269,15 +177,11 @@ pub struct WriteFociBuffer(pub(crate) Arc<WriteFociBufferData>);
 #[pymethods]
 impl WriteFociBuffer {
     #[new]
-    fn new(
-        bank: ops::PatternBank,
-        start_index: usize,
-        points: Vec<PyRef<'_, ControlPoints>>,
-    ) -> Self {
+    fn new(bank: PatternBank, start_index: usize, points: Vec<PyRef<'_, ControlPoints>>) -> Self {
         Self(Arc::new(WriteFociBufferData {
             bank: bank.0,
             start_index,
-            points: core_points(&points),
+            points: points.iter().map(|p| p.0.clone()).collect(),
         }))
     }
 }
@@ -316,11 +220,11 @@ impl PatternStm {
     ) -> PyResult<Self> {
         let phases = phases
             .iter()
-            .map(crate::datagram::extract_phases)
+            .map(extract_phases)
             .collect::<PyResult<Vec<_>>>()?;
         let intensities = intensities
             .iter()
-            .map(crate::datagram::extract_intensities)
+            .map(extract_intensities)
             .collect::<PyResult<Vec<_>>>()?;
         Ok(Self(Arc::new(PatternStmData {
             config,
@@ -332,8 +236,6 @@ impl PatternStm {
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<ControlPoint>()?;
-    m.add_class::<ControlPoints>()?;
     m.add_class::<FociStmOption>()?;
     m.add_class::<PatternStmOption>()?;
     m.add_class::<FociStm>()?;

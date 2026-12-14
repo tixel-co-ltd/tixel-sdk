@@ -64,7 +64,9 @@ impl Command for FociStm<'_> {
         let span = axis_span_units(expansion.geometry(), self.points)?;
         let Some(coord_shift) = coord_shift_for(span) else {
             return Err(PayloadError::FociOutOfRange {
-                max_axis_delta_mm: units_to_mm(span),
+                max_axis_delta_mm: tixel_rs_core::nalgebra::ComplexField::ceil(
+                    f64::from(span) * f64::from(FOCUS_LSB_MM),
+                ) as u32,
             }
             .into());
         };
@@ -123,7 +125,7 @@ impl Span {
 
     fn add(&mut self, x: f32, y: f32, z: f32) -> Result<(), PayloadError> {
         for (axis, mm) in [x, y, z].into_iter().enumerate() {
-            let units = quantize(mm).map_err(|_| PayloadError::FociCoordOutOfRange { mm })?;
+            let units = quantize(mm)?;
             self.min[axis] = self.min[axis].min(units);
             self.max[axis] = self.max[axis].max(units);
         }
@@ -142,6 +144,87 @@ impl Span {
     }
 }
 
-fn units_to_mm(units: u32) -> u32 {
-    tixel_rs_core::nalgebra::ComplexField::ceil(f64::from(units) * f64::from(FOCUS_LSB_MM)) as u32
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::protocol::Tag;
+    use tixel_rs_core::value::{ControlPoint, ControlPoints, Intensity};
+
+    use crate::commands::Distribution;
+    use crate::test_support::{foci_stm, geometry, line, payload, point, tags};
+    use crate::{Error, Frames, Geometry, PayloadError, Tixel};
+
+    #[test]
+    fn foci_stm_configures_the_interpretation_then_writes_and_switches_bank() {
+        let points = line(20);
+        let frames = Frames::encode(&geometry(1), foci_stm(&points, 20)).unwrap();
+        assert_eq!(
+            tags(&frames),
+            vec![
+                Tag::ArrayConfigFociPattern,
+                Tag::ArrayWritePatternFoci,
+                Tag::ArrayWritePatternFoci,
+                Tag::ArrayConfigPattern,
+                Tag::ArrayChangePatternBank,
+            ]
+        );
+        assert_eq!(
+            frames.frame(1).unwrap().distribution(),
+            Distribution::Broadcast
+        );
+        assert_eq!(&payload(&frames, 1, 0)[..4], &[0, 15, 0, 0]);
+        assert_eq!(&payload(&frames, 2, 0)[..4], &[0, 5, 15, 0]);
+        let config = payload(&frames, 3, 0);
+        assert_eq!(u16::from_le_bytes([config[4], config[5]]), 20);
+    }
+
+    #[test]
+    fn foci_stm_picks_the_smallest_coord_shift_the_geometry_needs() {
+        let points = vec![point(0.0, 0.0, 150.0)];
+        let p = payload(
+            &Frames::encode(&geometry(1), foci_stm(&points, 20)).unwrap(),
+            0,
+            0,
+        );
+        assert_eq!(p[0], 1);
+        assert_eq!(p[1], 0);
+        assert_eq!(u16::from_le_bytes([p[2], p[3]]), 21_760);
+    }
+
+    #[test]
+    fn foci_stm_rejects_a_focus_further_than_the_widest_coord_shift() {
+        let geometry = Geometry::new([
+            Tixel::default(),
+            Tixel::new(
+                crate::Point3::new(0.0, 0.0, -1_000.0),
+                crate::UnitQuaternion::identity(),
+            ),
+        ]);
+        let points = vec![point(0.0, 0.0, 3_000.0)];
+        assert!(matches!(
+            Frames::encode(&geometry, foci_stm(&points, 20)),
+            Err(Error::InvalidPayload(PayloadError::FociOutOfRange { .. }))
+        ));
+    }
+
+    #[test]
+    fn foci_stm_rejects_a_sample_that_carries_a_different_focus_count() {
+        let points = vec![
+            point(0.0, 0.0, 150.0),
+            ControlPoints::new(
+                [
+                    ControlPoint::from(crate::Point3::new(0.0, 0.0, 150.0)),
+                    ControlPoint::from(crate::Point3::new(10.0, 0.0, 150.0)),
+                ],
+                Intensity::MAX,
+            ),
+        ];
+        assert!(matches!(
+            Frames::encode(&geometry(1), foci_stm(&points, 20)),
+            Err(Error::InvalidPayload(PayloadError::NumFociMismatch {
+                index: 1,
+                expected: 1,
+                got: 2
+            }))
+        ));
+    }
 }

@@ -1,18 +1,16 @@
-use core::num::NonZeroU16;
-
 use std::sync::Arc;
 
 use pyo3::prelude::*;
-use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::{extract_sampling_config, extract_velocity};
+use tixel_python_capsule::convert::{extract_sampling_config, extract_velocity};
 use tixel_python_capsule::{capsule_of, modulation_from_capsule};
 use tixel_rs::Velocity;
 use tixel_rs::commands::{
     ActivateModulationBank as CoreActivateModulationBank,
     ActivatePatternBank as CoreActivatePatternBank, ConfigFociPattern as CoreConfigFociPattern,
     ConfigModulation as CoreConfigModulation, ConfigPattern as CoreConfigPattern, Expansion,
-    PatternEncoding as CorePatternEncoding, WriteModulationBuffer as CoreWriteModulationBuffer,
-    WritePatternFused as CoreWritePatternFused, WritePatternIntensity as CoreWritePatternIntensity,
+    Modulation as CoreModulation, Pattern as CorePattern, PatternEncoding as CorePatternEncoding,
+    WriteModulationBuffer as CoreWriteModulationBuffer, WritePatternFused as CoreWritePatternFused,
+    WritePatternIntensity as CoreWritePatternIntensity,
     WritePatternPacked as CoreWritePatternPacked, WritePatternPhase as CoreWritePatternPhase,
 };
 use tixel_rs::value::{
@@ -20,104 +18,8 @@ use tixel_rs::value::{
     PatternBank as CorePatternBank, Phase, SamplingConfig, TransitionMode as CoreTransitionMode,
 };
 
-use crate::datagram::{PushCommand, extract_intensities, extract_phases};
-
-macro_rules! unit_enum {
-    ($py:ident, $name:literal, $core:ty, $($variant:ident => $value:expr),+ $(,)?) => {
-        #[pyclass(name = $name, module = "tixel.value", eq, hash, frozen, from_py_object)]
-        #[derive(Clone, Copy, PartialEq, Eq)]
-        pub struct $py(pub(crate) $core);
-
-        impl core::hash::Hash for $py {
-            fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-                core::mem::discriminant(&self.0).hash(state);
-            }
-        }
-
-        #[pymethods]
-        impl $py {
-            $(
-                #[classattr]
-                #[allow(non_snake_case)]
-                fn $variant() -> Self {
-                    Self($value)
-                }
-            )+
-
-            fn __repr__(&self) -> String {
-                format!("{}.{:?}", $name, self.0)
-            }
-        }
-    };
-}
-
-unit_enum!(PatternBank, "PatternBank", CorePatternBank, B0 => CorePatternBank::B0, B1 => CorePatternBank::B1);
-unit_enum!(
-    ModulationBank,
-    "ModulationBank",
-    CoreModulationBank,
-    B0 => CoreModulationBank::B0,
-    B1 => CoreModulationBank::B1,
-);
-unit_enum!(
-    TransitionMode,
-    "TransitionMode",
-    CoreTransitionMode,
-    Immediate => CoreTransitionMode::Immediate,
-    SyncIdx => CoreTransitionMode::SyncIdx,
-    Ext => CoreTransitionMode::Ext,
-);
-unit_enum!(
-    PatternEncoding,
-    "PatternEncoding",
-    CorePatternEncoding,
-    Full => CorePatternEncoding::Full,
-    Packed62 => CorePatternEncoding::Packed62,
-);
-
-#[pyclass(
-    name = "LoopBehavior",
-    module = "tixel.value",
-    eq,
-    hash,
-    frozen,
-    from_py_object
-)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct LoopBehavior(pub(crate) CoreLoopBehavior);
-
-impl core::hash::Hash for LoopBehavior {
-    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        self.0.to_wire().hash(state);
-    }
-}
-
-#[pymethods]
-impl LoopBehavior {
-    #[classattr]
-    #[pyo3(name = "Infinite")]
-    fn infinite() -> Self {
-        Self(CoreLoopBehavior::Infinite)
-    }
-
-    #[classattr]
-    #[pyo3(name = "Once")]
-    fn once() -> Self {
-        Self(CoreLoopBehavior::ONCE)
-    }
-
-    #[staticmethod]
-    #[pyo3(name = "Finite")]
-    fn finite(count: u16) -> PyResult<Self> {
-        let count =
-            NonZeroU16::new(count).ok_or_else(|| invalid_argument("loop count must be >= 1"))?;
-        Ok(Self(CoreLoopBehavior::Finite(count)))
-    }
-
-    fn __repr__(&self) -> String {
-        format!("LoopBehavior.{:?}", self.0)
-    }
-}
+use crate::push_command::{PushCommand, extract_intensities, extract_phases};
+use crate::value::{LoopBehavior, ModulationBank, PatternBank, PatternEncoding, TransitionMode};
 
 #[pyclass(name = "ConfigPattern", module = "tixel.commands", frozen)]
 pub struct ConfigPattern(pub(crate) Arc<CoreConfigPattern>);
@@ -341,6 +243,55 @@ impl PushCommand for WriteModulationBufferData {
     }
 }
 
+pub(crate) struct PatternData {
+    bank: CorePatternBank,
+    phases: Vec<Vec<Phase>>,
+    intensities: Vec<Vec<Intensity>>,
+    transition_mode: CoreTransitionMode,
+    encoding: CorePatternEncoding,
+}
+
+impl PushCommand for PatternData {
+    fn push_into(&self, expansion: &mut Expansion<'_>) -> Result<(), tixel_rs::Error> {
+        expansion.push(CorePattern {
+            transition_mode: self.transition_mode,
+            encoding: self.encoding,
+            ..CorePattern::with_bank(self.bank, &self.phases, &self.intensities)
+        })?;
+        Ok(())
+    }
+}
+
+#[pyclass(name = "Pattern", module = "tixel.commands", frozen)]
+pub struct Pattern(pub(crate) Arc<PatternData>);
+
+#[pymethods]
+impl Pattern {
+    #[new]
+    #[pyo3(signature = (
+        phases,
+        intensities,
+        bank = PatternBank(CorePattern::new(&[], &[]).bank),
+        transition_mode = TransitionMode(CorePattern::new(&[], &[]).transition_mode),
+        encoding = PatternEncoding(CorePattern::new(&[], &[]).encoding),
+    ))]
+    fn new(
+        phases: &Bound<'_, PyAny>,
+        intensities: &Bound<'_, PyAny>,
+        bank: PatternBank,
+        transition_mode: TransitionMode,
+        encoding: PatternEncoding,
+    ) -> PyResult<Self> {
+        Ok(Self(Arc::new(PatternData {
+            bank: bank.0,
+            phases: extract_phases(phases)?,
+            intensities: extract_intensities(intensities)?,
+            transition_mode: transition_mode.0,
+            encoding: encoding.0,
+        })))
+    }
+}
+
 #[pyclass(name = "WriteModulationBuffer", module = "tixel.commands", frozen)]
 pub struct WriteModulationBuffer(pub(crate) Arc<WriteModulationBufferData>);
 
@@ -395,12 +346,57 @@ impl ActivateModulationBank {
     }
 }
 
+pub(crate) struct ModulationData {
+    bank: CoreModulationBank,
+    config: SamplingConfig,
+    data: Vec<u8>,
+    loop_behavior: CoreLoopBehavior,
+    transition_mode: CoreTransitionMode,
+}
+
+impl PushCommand for ModulationData {
+    fn push_into(&self, expansion: &mut Expansion<'_>) -> Result<(), tixel_rs::Error> {
+        let mut cmd = CoreModulation::with_bank(self.bank, self.config, &self.data);
+        cmd.loop_behavior = self.loop_behavior;
+        cmd.transition_mode = self.transition_mode;
+        expansion.push(cmd)?;
+        Ok(())
+    }
+}
+
+#[pyclass(name = "Modulation", module = "tixel.commands", frozen)]
+pub struct Modulation(pub(crate) Arc<ModulationData>);
+
+#[pymethods]
+impl Modulation {
+    #[new]
+    #[pyo3(signature = (
+        config,
+        data,
+        bank = ModulationBank(CoreModulation::new(SamplingConfig::FREQ_4K, &[]).bank),
+        loop_behavior = LoopBehavior(CoreModulation::new(SamplingConfig::FREQ_4K, &[]).loop_behavior),
+        transition_mode = TransitionMode(CoreModulation::new(SamplingConfig::FREQ_4K, &[]).transition_mode),
+    ))]
+    fn new(
+        #[pyo3(from_py_with = extract_sampling_config)] config: SamplingConfig,
+        data: &Bound<'_, PyAny>,
+        bank: ModulationBank,
+        loop_behavior: LoopBehavior,
+        transition_mode: TransitionMode,
+    ) -> PyResult<Self> {
+        let capsule = capsule_of(data)?;
+        let data = modulation_from_capsule(&capsule)?.to_vec();
+        Ok(Self(Arc::new(ModulationData {
+            bank: bank.0,
+            config,
+            data,
+            loop_behavior: loop_behavior.0,
+            transition_mode: transition_mode.0,
+        })))
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_class::<PatternBank>()?;
-    m.add_class::<ModulationBank>()?;
-    m.add_class::<TransitionMode>()?;
-    m.add_class::<LoopBehavior>()?;
-    m.add_class::<PatternEncoding>()?;
     m.add_class::<ConfigPattern>()?;
     m.add_class::<ActivatePatternBank>()?;
     m.add_class::<ConfigFociPattern>()?;
@@ -408,8 +404,10 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WritePatternIntensity>()?;
     m.add_class::<WritePatternPacked>()?;
     m.add_class::<WritePatternFused>()?;
+    m.add_class::<Pattern>()?;
     m.add_class::<WriteModulationBuffer>()?;
     m.add_class::<ConfigModulation>()?;
     m.add_class::<ActivateModulationBank>()?;
+    m.add_class::<Modulation>()?;
     Ok(())
 }

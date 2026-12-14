@@ -13,6 +13,49 @@ pub const FAULT_KIND_CLOCK_MISMATCH: u32 = 7;
 pub const FAULT_KIND_BOOTLOADER_PREPARE: u32 = 8;
 pub const FAULT_KIND_WATCHDOG_RESET: u32 = 9;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
+pub enum FaultKind {
+    None,
+    Panic,
+    HardFault,
+    /// An interrupt with no bound handler fired; `last_line` holds the IRQ number.
+    SpuriousIrq,
+    /// Raised on the Array's second core, which keeps its own slot in the record. Carries no
+    /// `last_file`.
+    Core1Panic,
+    Core1HardFault,
+    /// `last_line` holds the IRQ number.
+    Core1SpuriousIrq,
+    /// The measured clocks did not match the values the firmware was built for. `last_pc` holds
+    /// the measured `clk_sys` and `last_lr` the measured `clk_peri`, both in Hz. Core 1 was never
+    /// started, so the module emits no waveform.
+    ClockMismatch,
+    /// The bootloader could not prepare the boot and never handed control to the application.
+    /// `last_line` holds the `BootError` it hit: 1 = flash access, 2 = bad state magic.
+    BootloaderPrepare,
+    WatchdogReset,
+    Unknown(u32),
+}
+
+impl From<u32> for FaultKind {
+    fn from(v: u32) -> Self {
+        match v {
+            FAULT_KIND_NONE => Self::None,
+            FAULT_KIND_PANIC => Self::Panic,
+            FAULT_KIND_HARDFAULT => Self::HardFault,
+            FAULT_KIND_SPURIOUS_IRQ => Self::SpuriousIrq,
+            FAULT_KIND_CORE1_PANIC => Self::Core1Panic,
+            FAULT_KIND_CORE1_HARDFAULT => Self::Core1HardFault,
+            FAULT_KIND_CORE1_SPURIOUS_IRQ => Self::Core1SpuriousIrq,
+            FAULT_KIND_CLOCK_MISMATCH => Self::ClockMismatch,
+            FAULT_KIND_BOOTLOADER_PREPARE => Self::BootloaderPrepare,
+            FAULT_KIND_WATCHDOG_RESET => Self::WatchdogReset,
+            other => Self::Unknown(other),
+        }
+    }
+}
+
 /// `last_line` values for [`FaultKind::BootloaderPrepare`]. 1 and 2 mirror `embassy_boot::BootError`;
 /// 3 means the reset vector of the committed ACTIVE image failed the bootloader's check.
 pub const BOOT_ERROR_FLASH: u32 = 1;
@@ -105,48 +148,5 @@ mod tests {
             FaultKind::WatchdogReset
         );
         assert_eq!(FaultKind::from(10), FaultKind::Unknown(10));
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
-pub enum FaultKind {
-    None,
-    Panic,
-    HardFault,
-    /// An interrupt with no bound handler fired; `last_line` holds the IRQ number.
-    SpuriousIrq,
-    /// Raised on the Array's second core, which keeps its own slot in the record. Carries no
-    /// `last_file`.
-    Core1Panic,
-    Core1HardFault,
-    /// `last_line` holds the IRQ number.
-    Core1SpuriousIrq,
-    /// The measured clocks did not match the values the firmware was built for. `last_pc` holds
-    /// the measured `clk_sys` and `last_lr` the measured `clk_peri`, both in Hz. Core 1 was never
-    /// started, so the module emits no waveform.
-    ClockMismatch,
-    /// The bootloader could not prepare the boot and never handed control to the application.
-    /// `last_line` holds the `BootError` it hit: 1 = flash access, 2 = bad state magic.
-    BootloaderPrepare,
-    WatchdogReset,
-    Unknown(u32),
-}
-
-impl From<u32> for FaultKind {
-    fn from(v: u32) -> Self {
-        match v {
-            FAULT_KIND_NONE => Self::None,
-            FAULT_KIND_PANIC => Self::Panic,
-            FAULT_KIND_HARDFAULT => Self::HardFault,
-            FAULT_KIND_SPURIOUS_IRQ => Self::SpuriousIrq,
-            FAULT_KIND_CORE1_PANIC => Self::Core1Panic,
-            FAULT_KIND_CORE1_HARDFAULT => Self::Core1HardFault,
-            FAULT_KIND_CORE1_SPURIOUS_IRQ => Self::Core1SpuriousIrq,
-            FAULT_KIND_CLOCK_MISMATCH => Self::ClockMismatch,
-            FAULT_KIND_BOOTLOADER_PREPARE => Self::BootloaderPrepare,
-            FAULT_KIND_WATCHDOG_RESET => Self::WatchdogReset,
-            other => Self::Unknown(other),
-        }
     }
 }

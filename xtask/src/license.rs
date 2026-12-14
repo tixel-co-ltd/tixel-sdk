@@ -24,7 +24,7 @@ pub enum LicenseCmd {
     Generate,
 }
 
-pub fn run_license(cmd: LicenseCmd) -> Result<(), DynError> {
+pub fn run(cmd: LicenseCmd) -> Result<(), DynError> {
     let root = repo_root();
     match cmd {
         LicenseCmd::Check => {
@@ -120,6 +120,20 @@ pub fn generate_console(generate: bool) -> Result<(), DynError> {
     std::fs::write(&out, combined)?;
     println!("wrote {}", out.display());
     Ok(())
+}
+
+pub fn notice(
+    root: &Path,
+    manifest: &Path,
+    out: &Path,
+    generate: bool,
+    placeholder: &str,
+) -> Result<(), DynError> {
+    if !generate {
+        std::fs::write(out, placeholder)?;
+        return Ok(());
+    }
+    about(root, manifest, out)
 }
 
 fn about(root: &Path, manifest: &Path, out: &Path) -> Result<(), DynError> {

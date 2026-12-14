@@ -11,7 +11,7 @@ pub(crate) const TIXEL_IFACE_LOOPBACK: u8 = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct TixelTransportOption {
+pub(crate) struct TixelTransportOption {
     pub send_buffer_bytes: u64,
     pub init_on_open: bool,
 }
@@ -72,11 +72,8 @@ pub(crate) unsafe extern "C" fn tixel_transport_option_default(
 #[cfg(test)]
 mod tests {
     use std::ffi::CString;
-    use std::sync::mpsc::{Sender, channel};
 
     use tixel_ffi_abi::{TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK};
-    use tixel_rs::Geometry;
-    use tixel_rs::geometry::Tixel;
 
     use super::*;
 
@@ -157,70 +154,5 @@ mod tests {
             convert(TIXEL_IFACE_AUTO, Some("eth0")).map(|o| o.iface),
             Ok(Interface::Auto)
         );
-    }
-
-    type OpenResult = (i32, usize, String);
-
-    extern "C" fn report_open(
-        code: i32,
-        value: *mut std::ffi::c_void,
-        message: *const c_char,
-        user_data: *mut std::ffi::c_void,
-    ) {
-        let done = unsafe { Box::from_raw(user_data.cast::<Sender<OpenResult>>()) };
-        let message = if message.is_null() {
-            String::new()
-        } else {
-            unsafe { std::ffi::CStr::from_ptr(message) }
-                .to_string_lossy()
-                .into_owned()
-        };
-        let _ = done.send((code, value as usize, message));
-    }
-
-    fn open(geometry: *const Geometry, iface_kind: u8) -> OpenResult {
-        let (done, finished) = channel();
-        unsafe {
-            crate::tixel_client_open(
-                geometry,
-                iface_kind,
-                std::ptr::null(),
-                default_option(),
-                std::ptr::null(),
-                Some(report_open),
-                Box::into_raw(Box::new(done)).cast(),
-            );
-        }
-        finished.recv().unwrap()
-    }
-
-    #[test]
-    fn a_rejected_client_open_reports_the_reason() {
-        let (code, client, message) = open(std::ptr::null(), TIXEL_IFACE_AUTO);
-        assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
-        assert_eq!(0, client);
-        assert_eq!("null argument", message);
-
-        let geometry = Geometry::new(vec![Tixel::default()]);
-        let (code, client, message) = open(&raw const geometry, TIXEL_IFACE_NAME);
-        assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
-        assert_eq!(0, client);
-        assert_eq!("null iface", message);
-    }
-
-    #[test]
-    fn a_client_open_without_a_callback_does_nothing() {
-        let geometry = Geometry::new(vec![Tixel::default()]);
-        unsafe {
-            crate::tixel_client_open(
-                &raw const geometry,
-                TIXEL_IFACE_AUTO,
-                std::ptr::null(),
-                default_option(),
-                std::ptr::null(),
-                None,
-                std::ptr::null_mut(),
-            );
-        }
     }
 }

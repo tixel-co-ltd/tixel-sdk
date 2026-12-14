@@ -4,8 +4,8 @@ use std::process::Command;
 
 use clap::Subcommand;
 
-use crate::license::THIRD_PARTY;
-use crate::util::{DynError, capture, cargo, repo_root, run};
+use crate::license::{THIRD_PARTY, notice};
+use crate::util::{self, DynError, capture, cargo, cargo_clippy, repo_root};
 
 pub const WHEELS: &[&str] = &[
     "tixel-core",
@@ -68,7 +68,7 @@ pub enum PyCmd {
     },
 }
 
-pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
+pub fn run(cmd: PyCmd) -> Result<(), DynError> {
     let root = repo_root();
     let dir = root.join("bindings").join("python");
     match cmd {
@@ -90,7 +90,7 @@ pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
                 .into_owned();
             for wheel in WHEELS {
                 drop_stale_extension_modules(&dir, wheel);
-                let manifest = manifest(wheel);
+                let manifest = format!("{wheel}/Cargo.toml");
                 let mut args = vec!["build", "-m", &manifest, "-o", &out];
                 if !debug {
                     args.push("--release");
@@ -108,17 +108,7 @@ pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
             develop(&dir, &venv, release)
         }
         PyCmd::Lint => {
-            cargo(
-                &[
-                    "clippy",
-                    "--workspace",
-                    "--all-targets",
-                    "--",
-                    "-D",
-                    "warnings",
-                ],
-                &dir,
-            )?;
+            cargo_clippy(&dir, true)?;
             let venv = venv_for(&dir, None)?;
             develop(&dir, &venv, false)?;
             pip_install(
@@ -126,7 +116,7 @@ pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
                 &venv,
                 &["mypy==2.4.0", "pytest", "numpy", "scipy", "polars"],
             )?;
-            run(&venv_python(&venv).to_string_lossy(), &["-m", "mypy"], &dir)
+            util::run(&venv_python(&venv).to_string_lossy(), &["-m", "mypy"], &dir)
         }
         PyCmd::Format { fix } => {
             if fix {
@@ -145,7 +135,7 @@ pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
                 .filter(|p| !free_threaded || !FREE_THREADED_UNAVAILABLE.contains(p))
                 .collect();
             pip_install(&dir, &venv, &packages)?;
-            run(
+            util::run(
                 &venv_python(&venv).to_string_lossy(),
                 &["-m", "pytest", "tests"],
                 &dir,
@@ -159,43 +149,19 @@ fn generate_licenses(root: &Path, dir: &Path, generate: bool) -> Result<(), DynE
     for wheel in WHEELS {
         let wheel_dir = dir.join(wheel);
         std::fs::write(wheel_dir.join("LICENSE"), &license)?;
-        let notice = wheel_dir.join(THIRD_PARTY);
-        if !generate {
-            std::fs::write(&notice, PLACEHOLDER)?;
-            continue;
-        }
-        let config = root.join("about.toml").display().to_string();
-        let template = root.join("about.hbs").display().to_string();
-        let manifest = wheel_dir.join("Cargo.toml").display().to_string();
-        let out = notice.display().to_string();
-        cargo(
-            &[
-                "about",
-                "generate",
-                "-c",
-                &config,
-                "--manifest-path",
-                &manifest,
-                &template,
-                "-o",
-                &out,
-            ],
+        notice(
             root,
+            &wheel_dir.join("Cargo.toml"),
+            &wheel_dir.join(THIRD_PARTY),
+            generate,
+            PLACEHOLDER,
         )?;
     }
     Ok(())
 }
 
-fn manifest(wheel: &str) -> String {
-    format!("{wheel}/Cargo.toml")
-}
-
-fn module_name(wheel: &str) -> String {
-    wheel.replace('-', "_")
-}
-
 fn drop_stale_extension_modules(dir: &Path, wheel: &str) {
-    let module = module_name(wheel);
+    let module = wheel.replace('-', "_");
     let prefix = format!("_{module}.");
     let Ok(entries) = std::fs::read_dir(dir.join(wheel).join("python").join(&module)) else {
         return;
@@ -232,7 +198,7 @@ pub fn develop(dir: &Path, venv: &Path, release: bool) -> Result<(), DynError> {
             if out.exists() {
                 std::fs::remove_dir_all(&out)?;
             }
-            let manifest = manifest(wheel);
+            let manifest = format!("{wheel}/Cargo.toml");
             let python = venv_python(venv).to_string_lossy().into_owned();
             let out_arg = out.to_string_lossy().into_owned();
             let mut args = vec!["build", "-m", &manifest, "-i", &python, "-o", &out_arg];
@@ -246,7 +212,7 @@ pub fn develop(dir: &Path, venv: &Path, release: bool) -> Result<(), DynError> {
                 .find(|path| path.extension().is_some_and(|ext| ext == "whl"))
                 .ok_or_else(|| format!("maturin produced no wheel in {}", out.display()))?;
             let built = built.to_string_lossy().into_owned();
-            run(
+            util::run(
                 "uv",
                 &[
                     "pip",
@@ -261,7 +227,7 @@ pub fn develop(dir: &Path, venv: &Path, release: bool) -> Result<(), DynError> {
             )?;
             continue;
         }
-        let manifest = manifest(wheel);
+        let manifest = format!("{wheel}/Cargo.toml");
         let mut args = vec!["develop", "-m", &manifest];
         if release {
             args.push("--release");
@@ -275,7 +241,7 @@ pub fn pip_install(dir: &Path, venv: &Path, packages: &[&str]) -> Result<(), Dyn
     let python = venv_python(venv).to_string_lossy().into_owned();
     let mut args = vec!["pip", "install", "--python", &python];
     args.extend(packages);
-    run("uv", &args, dir)
+    util::run("uv", &args, dir)
 }
 
 pub fn venv_for(dir: &Path, python: Option<&str>) -> Result<PathBuf, DynError> {
@@ -299,7 +265,7 @@ pub fn venv_for(dir: &Path, python: Option<&str>) -> Result<PathBuf, DynError> {
         if let Some(spec) = python {
             args.extend(["--python", spec]);
         }
-        run("uv", &args, dir)?;
+        util::run("uv", &args, dir)?;
     }
     Ok(venv)
 }

@@ -1,5 +1,5 @@
 import gc
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -10,10 +10,6 @@ import tixel_pattern as pattern
 import tixel_pattern_holo as holo
 from tixel.units import Hz, kHz, deg, m, mm, rad, s
 from tixel_pattern_holo import Pa, dB, kPa
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 NUM = tixel.geometry.Tixel.NUM_TRANSDUCERS
@@ -47,15 +43,15 @@ def test_phase_from_angle() -> None:
     assert tixel.value.Phase(180 * deg) == tixel.value.Phase(128)
     assert tixel.value.Phase(0x80) == tixel.value.Phase.PI
     with pytest.raises(TypeError):
-        tixel.value.Phase(loose("invalid"))
+        tixel.value.Phase(cast(Any, "invalid"))
     assert (2500.0 * Pa) == (2.5 * kPa)
     assert (121.5 * dB).pascal == pytest.approx(23.77, abs=1e-2)
     assert (23.77 * Pa).spl == pytest.approx(121.5, abs=1e-2)
 
     with pytest.raises(TypeError):
-        pattern.wavelength(loose(340_000.0))
+        pattern.wavelength(cast(Any, 340_000.0))
     with pytest.raises(TypeError):
-        modulation.sine(loose(200.0), modulation.SineOption(), tixel.value.SamplingConfig.FREQ_4K, modulation.modulation_buffer())
+        modulation.sine(cast(Any, 200.0), modulation.SineOption(), tixel.value.SamplingConfig.FREQ_4K, modulation.modulation_buffer())
 
 
 def test_pattern_focus_plane_bessel_write_phase() -> None:
@@ -76,7 +72,7 @@ def test_pattern_focus_plane_bessel_write_phase() -> None:
     pattern.bessel(geo, center, [0.0, 0.0, 1.0], 0.3 * rad, wavelength, phases)
     assert len(phases) == geo.num_devices()
     with pytest.raises(TypeError):
-        pattern.focus(geo, center, wavelength, loose(intensities))
+        pattern.focus(geo, center, wavelength, cast(Any, intensities))
     with pytest.raises(ValueError, match="zero"):
         pattern.plane(geo, [0.0, 0.0, 0.0], wavelength, phases)
     with pytest.raises(ValueError, match="zero"):
@@ -166,7 +162,7 @@ def test_pattern_laguerre_hermite_gaussian() -> None:
     with pytest.raises(tixel.InvalidArgumentError, match="waist"):
         pattern.hermite_gaussian_phase_transducer(target, target, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], nan_waist, wavelength)
     with pytest.raises(TypeError, match="Length"):
-        pattern.LaguerreGaussianOption(p=0, l=1, waist=loose(10.0))
+        pattern.LaguerreGaussianOption(p=0, l=1, waist=cast(Any, 10.0))
     with pytest.raises(tixel.InvalidArgumentError, match="p must be at most 16"):
         pattern.laguerre_gaussian_phase(
             geo, target, [0.0, 0.0, 1.0], pattern.LaguerreGaussianOption(p=17, l=0, waist=10.0 * mm), wavelength, lg
@@ -175,7 +171,7 @@ def test_pattern_laguerre_hermite_gaussian() -> None:
         huge_n = pattern.HermiteGaussianOption(m=0, n=2**32 - 1, waist=10.0 * mm)
         pattern.hermite_gaussian_phase_transducer(target, target, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], huge_n, wavelength)
     with pytest.raises(TypeError, match="Length"):
-        pattern.focus(geo, target, loose(8.5), focused)
+        pattern.focus(geo, target, cast(Any, 8.5), focused)
 
 
 def test_modulation_sine_square_fourier_radiation() -> None:
@@ -274,9 +270,9 @@ def test_buffer_numpy_rejects_mismatch(buffer_type: type[pattern.PhaseBuffer] | 
     values = np.zeros((2, NUM), dtype=np.uint8)
 
     with pytest.raises(TypeError, match="uint8"):
-        buf.copy_from(loose(values.astype(np.int64)))
+        buf.copy_from(cast(Any, values.astype(np.int64)))
     with pytest.raises(TypeError, match="uint8"):
-        buffer_type.from_array(loose(values.astype(np.float32)))
+        buffer_type.from_array(cast(Any, values.astype(np.float32)))
     with pytest.raises(tixel.InvalidArgumentError, match="shape"):
         buf.copy_from(values[:1])
     with pytest.raises(tixel.InvalidArgumentError, match="shape"):
@@ -286,11 +282,11 @@ def test_buffer_numpy_rejects_mismatch(buffer_type: type[pattern.PhaseBuffer] | 
     with pytest.raises(tixel.InvalidArgumentError, match=rf"expected shape \(n, {NUM}\)"):
         buffer_type.from_array(np.zeros((2, NUM, 1), dtype=np.uint8))
     with pytest.raises(TypeError, match="ndarray"):
-        buf.copy_from(loose(values.tolist()))
+        buf.copy_from(cast(Any, values.tolist()))
     with pytest.raises(TypeError, match="masked"):
         buf.copy_from(np.ma.masked_array(values, mask=values > 0))
     with pytest.raises(TypeError):
-        buffer_type.from_array(loose("abc"))
+        buffer_type.from_array(cast(Any, "abc"))
 
     before = buf.to_numpy()
     with pytest.raises(tixel.InvalidArgumentError):
@@ -424,9 +420,9 @@ def test_stm_foci_and_pattern() -> None:
     stm_config = tixel.value.SamplingConfig(1.0 * Hz * len(points))
     commands.append(tixel.commands.FociStm(stm_config, points, tixel.commands.FociStmOption()))
     with pytest.raises(TypeError):
-        loose(tixel.commands.FociStm)(stm_config, points)
+        cast(Any, tixel.commands.FociStm)(stm_config, points)
     with pytest.raises(TypeError, match="SamplingConfig"):
-        tixel.commands.FociStm(loose(1.0 * Hz), points, tixel.commands.FociStmOption())
+        tixel.commands.FociStm(cast(Any, 1.0 * Hz), points, tixel.commands.FociStmOption())
 
     wavelength = pattern.wavelength(340 * m / s)
     frames = []
@@ -440,7 +436,7 @@ def test_stm_foci_and_pattern() -> None:
     packed = tixel.commands.PatternStmOption(encoding=tixel.value.PatternEncoding.Packed62)
     commands.append(tixel.commands.PatternStm(stm_config, frames, amps, packed))
     with pytest.raises(TypeError, match="SamplingConfig"):
-        tixel.commands.PatternStm(loose(1.0 * Hz), frames, amps, tixel.commands.PatternStmOption())
+        tixel.commands.PatternStm(cast(Any, 1.0 * Hz), frames, amps, tixel.commands.PatternStmOption())
 
     for command in commands:
         assert len(tixel.Frames.encode(geo, command)) > 0
@@ -499,7 +495,7 @@ def test_pulse_width_table_and_pulse_width() -> None:
     with pytest.raises(tixel.InvalidArgumentError):
         tixel.commands.SetPulseWidthTable(table[:-1])
     with pytest.raises(TypeError):
-        tixel.commands.SetPulseWidthTable(loose([0] * tixel.params.PWE_TABLE_SIZE))
+        tixel.commands.SetPulseWidthTable(cast(Any, [0] * tixel.params.PWE_TABLE_SIZE))
 
     half = tixel.value.PulseWidth.from_duty(0.5)
     assert half.pulse_width() == tixel.params.PULSE_WIDTH_PERIOD // 2
@@ -583,7 +579,7 @@ def test_an_unresolvable_sampling_config_is_rejected_when_constructed() -> None:
     buf = modulation.modulation_buffer()
     modulation.sine(150 * Hz, modulation.SineOption(), tixel.value.SamplingConfig.FREQ_4K, buf)
     with pytest.raises(TypeError, match="SamplingConfig"):
-        tixel.commands.Modulation(loose(ZeroDivider()), buf)
+        tixel.commands.Modulation(cast(Any, ZeroDivider()), buf)
 
     with pytest.raises(tixel.InvalidArgumentError, match="must divide the ultrasound frequency"):
         tixel.value.SamplingConfig(3000.5 * Hz)
@@ -610,15 +606,15 @@ def test_a_buffer_being_written_rejects_other_access() -> None:
     target = geo.center() + tixel.geometry.offset(0.0 * mm, 0.0 * mm, 150.0 * mm)
 
     reads = _ProbingWavelength(lambda: view[0])
-    pattern.focus(geo, target, loose(reads), dst)
+    pattern.focus(geo, target, cast(Any, reads), dst)
     assert isinstance(reads.error, RuntimeError)
 
     writes = _ProbingWavelength(lambda: view.__setitem__(0, tixel.value.Phase(1)))
-    pattern.focus(geo, target, loose(writes), dst)
+    pattern.focus(geo, target, cast(Any, writes), dst)
     assert isinstance(writes.error, RuntimeError)
 
     copies = _ProbingWavelength(lambda: dst.to_numpy())
-    pattern.focus(geo, target, loose(copies), dst)
+    pattern.focus(geo, target, cast(Any, copies), dst)
     assert isinstance(copies.error, RuntimeError)
 
     view[0] = tixel.value.Phase(1)
@@ -629,8 +625,8 @@ def test_the_mutable_capsule_keeps_its_buffer_alive() -> None:
     geo = geometry()
     phases = geo.phase_buffer()
     intensities = geo.intensity_buffer()
-    phase_capsule = loose(phases._capsule())
-    intensity_capsule = loose(intensities._capsule())
+    phase_capsule = cast(Any, phases._capsule())
+    intensity_capsule = cast(Any, intensities._capsule())
     del phases
     del intensities
     gc.collect()

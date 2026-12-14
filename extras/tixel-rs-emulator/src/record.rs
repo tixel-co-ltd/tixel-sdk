@@ -1,5 +1,3 @@
-#![allow(clippy::cast_possible_truncation)]
-
 use std::time::Duration;
 
 use tixel_rs::common::ULTRASOUND_PERIOD;
@@ -7,12 +5,11 @@ use tixel_rs::geometry::Point3;
 use tixel_rs::params::ULTRASOUND_FREQ_HZ;
 use tixel_rs::value::PULSE_WIDTH_PERIOD;
 
-pub(crate) const ULTRASOUND_PERIOD_COUNT: usize = PULSE_WIDTH_PERIOD as usize;
-pub(crate) const DRIVE_VOLTAGE: f32 = 18.0;
-pub(crate) const TS: f32 = 1.0 / (ULTRASOUND_FREQ_HZ as f32 * ULTRASOUND_PERIOD_COUNT as f32);
-
 use crate::aabb::Aabb;
 use crate::raw::{RawColumn, RawFrame};
+
+pub(crate) const ULTRASOUND_PERIOD_COUNT: usize = PULSE_WIDTH_PERIOD as usize;
+pub(crate) const TS: f32 = 1.0 / (ULTRASOUND_FREQ_HZ as f32 * ULTRASOUND_PERIOD_COUNT as f32);
 
 pub(crate) struct TransducerRecord {
     pub(crate) pulse_width: Vec<u8>,
@@ -25,10 +22,6 @@ pub struct Record {
     pub(crate) aabb: Aabb,
     start_ns: u64,
     end_ns: u64,
-}
-
-fn sample_time_ns(col: usize) -> u64 {
-    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
 }
 
 fn transposed<T>(
@@ -95,7 +88,12 @@ impl Record {
         transposed(
             self.num_transducers(),
             self.num_samples(),
-            |col| format!("phase@{}[ns]", sample_time_ns(col)),
+            |col| {
+                format!(
+                    "phase@{}[ns]",
+                    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
+                )
+            },
             RawColumn::U8,
             |row, col| self.records[row].phase[col],
         )
@@ -106,7 +104,12 @@ impl Record {
         transposed(
             self.num_transducers(),
             self.num_samples(),
-            |col| format!("pulse_width@{}[ns]", sample_time_ns(col)),
+            |col| {
+                format!(
+                    "pulse_width@{}[ns]",
+                    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
+                )
+            },
             RawColumn::U8,
             |row, col| self.records[row].pulse_width[col],
         )

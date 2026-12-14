@@ -7,8 +7,6 @@ namespace Tixel
 {
     internal static class AsyncOps
     {
-
-
         internal static readonly CompletionCallback Callback = OnComplete;
 
         internal static Task<IntPtr> InvokeAsync(Action<CompletionCallback, IntPtr> call)

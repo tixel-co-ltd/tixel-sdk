@@ -1,18 +1,13 @@
 use std::ffi::c_char;
 
 use tixel_ffi_abi::{
-    ModulationBuffer, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, finish, first_error,
-    handle_mut, handle_ref, into_handle, slice_mut, slice_ref, to_sampling_config, write_cstr,
-    write_out,
+    ModulationBuffer, TIXEL_ERR, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, finish,
+    first_error, handle_mut, handle_ref, into_handle, invalid_argument, slice_mut, slice_ref,
+    to_sampling_config, write_out,
 };
 use tixel_rs_core::Angle;
 use tixel_rs_core::units::Hz;
 use tixel_rs_modulation::{FourierOption, SineComponent, SineOption, SquareOption};
-
-unsafe fn invalid_argument(out_err: *mut c_char, out_err_len: usize, message: &str) -> i32 {
-    unsafe { write_cstr(out_err, out_err_len, message) };
-    TIXEL_ERR_INVALID_ARGUMENT
-}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_modulation_samples_per_period(
@@ -64,16 +59,16 @@ pub unsafe extern "C" fn tixel_modulation_buffer_get(
     out: *mut u8,
 ) -> i32 {
     let Some(buffer) = (unsafe { handle_ref(buffer) }) else {
-        return -1;
+        return TIXEL_ERR;
     };
 
     let Some(&value) = buffer.0.get(index) else {
-        return -1;
+        return TIXEL_ERR;
     };
     if unsafe { write_out(out, value) } != TIXEL_OK {
-        return -1;
+        return TIXEL_ERR;
     }
-    0
+    TIXEL_OK
 }
 
 #[unsafe(no_mangle)]
@@ -83,14 +78,14 @@ pub unsafe extern "C" fn tixel_modulation_buffer_set(
     value: u8,
 ) -> i32 {
     let Some(buffer) = (unsafe { handle_mut(buffer) }) else {
-        return -1;
+        return TIXEL_ERR;
     };
 
     let Some(v) = buffer.0.get_mut(index) else {
-        return -1;
+        return TIXEL_ERR;
     };
     *v = value;
-    0
+    TIXEL_OK
 }
 
 #[unsafe(no_mangle)]
@@ -260,11 +255,11 @@ pub unsafe extern "C" fn tixel_modulation_constant(
     buffer: *mut ModulationBuffer,
 ) -> i32 {
     let Some(buffer) = (unsafe { handle_mut(buffer) }) else {
-        return -1;
+        return TIXEL_ERR;
     };
 
     tixel_rs_modulation::constant(amplitude, &mut buffer.0);
-    0
+    TIXEL_OK
 }
 
 #[repr(C)]
@@ -306,11 +301,11 @@ pub unsafe extern "C" fn tixel_modulation_fourier(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_modulation_radiation_pressure(buffer: *mut ModulationBuffer) -> i32 {
     let Some(buffer) = (unsafe { handle_mut(buffer) }) else {
-        return -1;
+        return TIXEL_ERR;
     };
 
     tixel_rs_modulation::radiation_pressure(&mut buffer.0);
-    0
+    TIXEL_OK
 }
 
 tixel_ffi_abi::export_abi_version!();

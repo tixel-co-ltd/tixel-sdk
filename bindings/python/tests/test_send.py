@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -8,10 +8,6 @@ from tixel.commands import each
 from tixel.units import Hz
 
 DEVICES = 2
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 def geometry(n: int = DEVICES) -> tixel.geometry.Geometry:
@@ -115,9 +111,9 @@ def test_a_pattern_write_takes_one_frame_per_write() -> None:
 def test_each_rejects_what_is_not_a_command() -> None:
     geo = geometry()
     with pytest.raises(TypeError):
-        each(loose(1))
+        each(cast(Any, 1))
     with pytest.raises(TypeError):
-        tixel.Frames.encode(geo, each(lambda _: loose(1)))
+        tixel.Frames.encode(geo, each(lambda _: cast(Any, 1)))
 
     class Marker(Exception):
         pass
@@ -142,7 +138,7 @@ def test_anything_but_a_command_each_or_a_list_is_rejected() -> None:
     geo = geometry()
     for command in ((nop(), nop()), (), 1, iter([nop()]), [nop(), "nop"]):
         with pytest.raises(TypeError, match="expected a command, each"):
-            tixel.Frames.encode(geo, loose(command))
+            tixel.Frames.encode(geo, cast(Any, command))
 
 
 def test_a_self_referential_list_is_a_recursion_error() -> None:
@@ -150,11 +146,11 @@ def test_a_self_referential_list_is_a_recursion_error() -> None:
     cyclic.append(cyclic)
 
     with pytest.raises(RecursionError):
-        tixel.Frames.encode(geometry(), loose(cyclic))
+        tixel.Frames.encode(geometry(), cast(Any, cyclic))
 
 
 def test_a_self_referential_each_is_a_recursion_error() -> None:
-    cyclic: tixel.commands.Each = each(lambda _: loose(cyclic))
+    cyclic: tixel.commands.Each = each(lambda _: cast(Any, cyclic))
 
     with pytest.raises(RecursionError):
         tixel.Frames.encode(geometry(), cyclic)

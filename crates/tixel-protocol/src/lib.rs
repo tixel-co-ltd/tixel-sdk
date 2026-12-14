@@ -32,5 +32,5 @@ pub use tag::Tag;
 pub use value::{
     Freq, Intensity, LoopBehavior, ModulationBank, PatternBank, Phase, SamplingConfig,
     SamplingConfigError, TRANSITION_MODE_EXT, TRANSITION_MODE_IMMEDIATE, TRANSITION_MODE_SYNC_IDX,
-    TransitionMode, ULTRASOUND_PERIOD,
+    TransitionMode,
 };

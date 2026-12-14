@@ -26,12 +26,16 @@ pub struct ConfigFociPatternRequest {
     pub sound_speed: U16,
 }
 
+const _: () = assert!(size_of::<ConfigFociPatternRequest>() == 4);
+
 #[repr(C)]
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 pub struct ConfigFociTransducersRequest {
     pub block_id: u8,
     pub reserved: u8,
 }
+
+const _: () = assert!(size_of::<ConfigFociTransducersRequest>() == 2);
 
 #[repr(C)]
 #[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
@@ -40,6 +44,8 @@ pub struct WritePatternFociRequest {
     pub count: u8,
     pub index: U16,
 }
+
+const _: () = assert!(size_of::<WritePatternFociRequest>() == 4);
 
 #[bitfield(u64, debug = cfg(any(feature = "impl-debug", test)))]
 pub struct FocusWord {

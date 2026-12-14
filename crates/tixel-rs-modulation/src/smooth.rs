@@ -16,39 +16,12 @@ use crate::error::ModulationError;
 pub const QUIET_SAMPLING: SamplingConfig = SamplingConfig::new(NonZeroU16::new(2).unwrap());
 pub const QUIET_CUTOFF: Freq = Freq::from_hz(148.6);
 
-const KAISER_BETA: f64 = 8.0;
-const HALF_TAPS_PER_SAMPLES_PER_CUTOFF: f64 = 0.7356;
-
-fn bessel_i0(x: f64) -> f64 {
-    let mut sum = 1.0;
-    let mut term = 1.0;
-    let mut k = 1.0;
-    while term > sum * 1e-16 {
-        term *= (x / (2.0 * k)) * (x / (2.0 * k));
-        sum += term;
-        k += 1.0;
-    }
-    sum
-}
-
-fn kaiser_sinc(cutoff: f64) -> Vec<f64> {
-    let half = (HALF_TAPS_PER_SAMPLES_PER_CUTOFF / cutoff).round().max(1.0) as usize;
-    let taps = 2 * half + 1;
-    let kernel: Vec<f64> = (0..taps)
-        .map(|n| {
-            let t = n as f64 - half as f64;
-            let r = t / half as f64;
-            let window = bessel_i0(KAISER_BETA * (1.0 - r * r).sqrt()) / bessel_i0(KAISER_BETA);
-            let sinc = if t == 0.0 {
-                1.0
-            } else {
-                (2.0 * PI * cutoff * t).sin() / (2.0 * PI * cutoff * t)
-            };
-            2.0 * cutoff * sinc * window
-        })
-        .collect();
-    let gain: f64 = kernel.iter().sum();
-    kernel.into_iter().map(|h| h / gain).collect()
+pub fn quiet(
+    samples: &mut Vec<u8>,
+    from: SamplingConfig,
+) -> Result<SamplingConfig, ModulationError> {
+    low_pass(samples, from, QUIET_SAMPLING, QUIET_CUTOFF)?;
+    Ok(QUIET_SAMPLING)
 }
 
 pub fn low_pass(
@@ -100,12 +73,39 @@ pub fn low_pass(
     Ok(())
 }
 
-pub fn quiet(
-    samples: &mut Vec<u8>,
-    from: SamplingConfig,
-) -> Result<SamplingConfig, ModulationError> {
-    low_pass(samples, from, QUIET_SAMPLING, QUIET_CUTOFF)?;
-    Ok(QUIET_SAMPLING)
+const KAISER_BETA: f64 = 8.0;
+const HALF_TAPS_PER_SAMPLES_PER_CUTOFF: f64 = 0.7356;
+
+fn kaiser_sinc(cutoff: f64) -> Vec<f64> {
+    let half = (HALF_TAPS_PER_SAMPLES_PER_CUTOFF / cutoff).round().max(1.0) as usize;
+    let taps = 2 * half + 1;
+    let kernel: Vec<f64> = (0..taps)
+        .map(|n| {
+            let t = n as f64 - half as f64;
+            let r = t / half as f64;
+            let window = bessel_i0(KAISER_BETA * (1.0 - r * r).sqrt()) / bessel_i0(KAISER_BETA);
+            let sinc = if t == 0.0 {
+                1.0
+            } else {
+                (2.0 * PI * cutoff * t).sin() / (2.0 * PI * cutoff * t)
+            };
+            2.0 * cutoff * sinc * window
+        })
+        .collect();
+    let gain: f64 = kernel.iter().sum();
+    kernel.into_iter().map(|h| h / gain).collect()
+}
+
+fn bessel_i0(x: f64) -> f64 {
+    let mut sum = 1.0;
+    let mut term = 1.0;
+    let mut k = 1.0;
+    while term > sum * 1e-16 {
+        term *= (x / (2.0 * k)) * (x / (2.0 * k));
+        sum += term;
+        k += 1.0;
+    }
+    sum
 }
 
 #[cfg(test)]

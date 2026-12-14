@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::future::{Future, poll_fn, ready};
 use std::net::{Ipv6Addr, SocketAddrV6};
+use std::num::NonZeroU16;
 use std::rc::Rc;
 use std::task::Poll;
 use std::time::Duration;
@@ -10,11 +11,27 @@ use std::time::Duration;
 use tixel_protocol::{DownstreamFlagsResponse, SyncState, SyncStatus, UnitInfoResponse};
 use tixel_rs_core::geometry::{Geometry, Tixel};
 use tixel_rs_core::protocol::{ALL_NODES, ErrorKind, TIXEL_UDP_PORT, Tag, TixelHeader};
+use tixel_rs_core::value::{ControlPoints, SamplingConfig};
 use zerocopy::{FromBytes, IntoBytes};
 
+use crate::commands::{FociStm, FociStmOption};
 use crate::controller::Controller;
+use crate::datagram::Frames;
 use crate::transport::Transport;
 use crate::udp::TransportOption;
+
+pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+    let chain = Rc::new(RefCell::new(Chain::new(units)));
+    let option = TransportOption {
+        init_on_open: false,
+        ..TransportOption::default()
+    };
+    let geometry = Geometry::new(vec![Tixel::default(); units]);
+    let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), &option)
+        .await
+        .unwrap();
+    (controller, chain)
+}
 
 pub(crate) struct Chain {
     pub(crate) now_ns: u64,
@@ -30,34 +47,7 @@ pub(crate) struct Chain {
     queue: VecDeque<(Ipv6Addr, Vec<u8>)>,
 }
 
-pub(crate) fn unit_addr(unit: usize) -> Ipv6Addr {
-    Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 3 + unit as u16)
-}
-
 impl Chain {
-    fn sync_status(&mut self) -> SyncStatus {
-        let state = if self.free_run_polls > 0 {
-            self.free_run_polls -= 1;
-            SyncState::FreeRun
-        } else {
-            SyncState::Locked
-        };
-        SyncStatus {
-            state,
-            stopped_by_sync_loss: false,
-            enable_late_periods: 0,
-            enable_seq: self.enable_seq,
-            lock_streak: 0.into(),
-            phase_err_ticks: 0.into(),
-            pps_edge_count: 0.into(),
-            holdover_seconds: 0.into(),
-            sync_loss_stops: 0.into(),
-            phc_sec: 0.into(),
-            phc_ns: 0.into(),
-            timed_enable_missed: 0.into(),
-        }
-    }
-
     fn new(units: usize) -> Self {
         Self {
             now_ns: 0,
@@ -72,11 +62,6 @@ impl Chain {
             enable_seq: 0,
             queue: VecDeque::new(),
         }
-    }
-
-    fn reply(&mut self, unit: usize, header: TixelHeader, payload: &[u8]) {
-        let frame = [header.as_bytes(), payload].concat();
-        self.queue.push_back((unit_addr(unit), frame));
     }
 
     fn on_send(&mut self, dst: Ipv6Addr, tx: &[u8]) {
@@ -146,6 +131,38 @@ impl Chain {
             }
         }
     }
+
+    fn reply(&mut self, unit: usize, header: TixelHeader, payload: &[u8]) {
+        let frame = [header.as_bytes(), payload].concat();
+        self.queue.push_back((unit_addr(unit), frame));
+    }
+
+    fn sync_status(&mut self) -> SyncStatus {
+        let state = if self.free_run_polls > 0 {
+            self.free_run_polls -= 1;
+            SyncState::FreeRun
+        } else {
+            SyncState::Locked
+        };
+        SyncStatus {
+            state,
+            stopped_by_sync_loss: false,
+            enable_late_periods: 0,
+            enable_seq: self.enable_seq,
+            lock_streak: 0.into(),
+            phase_err_ticks: 0.into(),
+            pps_edge_count: 0.into(),
+            holdover_seconds: 0.into(),
+            sync_loss_stops: 0.into(),
+            phc_sec: 0.into(),
+            phc_ns: 0.into(),
+            timed_enable_missed: 0.into(),
+        }
+    }
+}
+
+pub(crate) fn unit_addr(unit: usize) -> Ipv6Addr {
+    Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 3 + unit as u16)
 }
 
 #[derive(Clone)]
@@ -222,15 +239,43 @@ impl Transport for ChainTransport {
     }
 }
 
-pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
-    let chain = Rc::new(RefCell::new(Chain::new(units)));
-    let option = TransportOption {
-        init_on_open: false,
-        ..TransportOption::default()
-    };
-    let geometry = Geometry::new(vec![Tixel::default(); units]);
-    let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), &option)
-        .await
-        .unwrap();
-    (controller, chain)
+pub(crate) fn geometry(units: usize) -> Geometry {
+    Geometry::new((0..units).map(|_| Tixel::default()))
+}
+
+pub(crate) fn divide(n: u16) -> SamplingConfig {
+    SamplingConfig::new(NonZeroU16::new(n).unwrap())
+}
+
+pub(crate) fn freq_1k() -> SamplingConfig {
+    divide(40)
+}
+
+pub(crate) fn tags(frames: &Frames) -> Vec<Tag> {
+    frames.iter().map(|f| f.datagrams()[0].tag).collect()
+}
+
+pub(crate) fn payload(frames: &Frames, frame: usize, device: usize) -> Vec<u8> {
+    frames
+        .frame(frame)
+        .unwrap()
+        .datagram_for(device)
+        .payload()
+        .to_vec()
+}
+
+pub(crate) fn foci_stm(points: &[ControlPoints], divider: u16) -> FociStm<'_> {
+    FociStm {
+        config: divide(divider),
+        points,
+        option: FociStmOption::default(),
+    }
+}
+
+pub(crate) fn line(n: usize) -> Vec<ControlPoints> {
+    (0..n).map(|i| point(i as f32, 0.0, 150.0)).collect()
+}
+
+pub(crate) fn point(x: f32, y: f32, z: f32) -> ControlPoints {
+    ControlPoints::from(crate::Point3::new(x, y, z))
 }

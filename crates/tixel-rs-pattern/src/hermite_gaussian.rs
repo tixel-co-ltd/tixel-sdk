@@ -7,7 +7,7 @@ use tixel_rs_core::value::{Intensity, Phase};
 
 use crate::each::fill_each_transducer;
 use crate::gaussian::{
-    AzimuthBasis, GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, hermite, write_intensity,
+    AzimuthBasis, BeamSample, GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, write_intensity,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,9 +58,9 @@ impl HermiteGaussianMode {
         }
     }
 
-    fn envelope(&self, x: f32, y: f32, width_mm: f32) -> (f32, f32) {
-        let xi = SQRT_2 * x / width_mm;
-        let eta = SQRT_2 * y / width_mm;
+    fn envelope(&self, s: &BeamSample) -> (f32, f32) {
+        let xi = SQRT_2 * s.x / s.width_mm;
+        let eta = SQRT_2 * s.y / s.width_mm;
         (
             hermite(self.m, xi) * hermite(self.n, eta),
             0.5 * xi.mul_add(xi, eta * eta),
@@ -71,7 +71,7 @@ impl HermiteGaussianMode {
         let s = self.beam.sample(position);
         let gouy_order = (self.m + self.n) as f32 + 1.0;
         let phase = Phase::from(self.beam.focus_phase(&s) - gouy_order * s.gouy() * rad);
-        let (polynomial, _) = self.envelope(s.x, s.y, s.width_mm);
+        let (polynomial, _) = self.envelope(&s);
         if polynomial < 0.0 {
             phase + Phase::PI
         } else {
@@ -81,9 +81,23 @@ impl HermiteGaussianMode {
 
     fn log_amplitude(&self, position: Point3<f32>) -> f32 {
         let s = self.beam.sample(position);
-        let (polynomial, decay) = self.envelope(s.x, s.y, s.width_mm);
+        let (polynomial, decay) = self.envelope(&s);
         s.log_waist_ratio() + polynomial.abs().ln() - decay
     }
+}
+
+fn hermite(n: u32, x: f32) -> f32 {
+    if n == 0 {
+        return 1.0;
+    }
+    let mut prev = 1.0;
+    let mut cur = 2.0 * x;
+    for k in 1..n {
+        let next = 2.0 * x * cur - 2.0 * k as f32 * prev;
+        prev = cur;
+        cur = next;
+    }
+    cur
 }
 
 #[must_use]
@@ -280,7 +294,7 @@ mod tests {
         );
         for (x, y) in [(0.0, 0.0), (3.0, 4.0), (160.0, 0.0), (115.0, 115.0)] {
             let s = mode.beam.sample(Point3::new(x, y, 0.0));
-            let (polynomial, _) = mode.envelope(s.x, s.y, s.width_mm);
+            let (polynomial, _) = mode.envelope(&s);
             assert!(polynomial.is_finite());
         }
     }
@@ -326,6 +340,20 @@ mod tests {
                     )
                 );
             }
+        }
+    }
+
+    #[test]
+    fn hermite_matches_closed_forms() {
+        for &x in &[-2.0_f32, -0.5, 0.0, 0.7, 1.5] {
+            approx::assert_relative_eq!(hermite(0, x), 1.0);
+            approx::assert_relative_eq!(hermite(1, x), 2.0 * x);
+            approx::assert_relative_eq!(hermite(2, x), 4.0 * x * x - 2.0, epsilon = 1.0e-5);
+            approx::assert_relative_eq!(
+                hermite(3, x),
+                8.0 * x * x * x - 12.0 * x,
+                epsilon = 1.0e-4
+            );
         }
     }
 }

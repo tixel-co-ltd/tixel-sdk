@@ -17,34 +17,6 @@ pub struct TokioUdpTransport {
     loopback: Option<u16>,
 }
 
-const LOOPBACK_UNIT_PREFIX: [u16; 7] = [0xfe80, 0, 0, 0, 0, 0x00ff, 0xfe00];
-
-fn loopback_unit_addr(port: u16) -> Ipv6Addr {
-    let [a, b, c, d, e, f, g] = LOOPBACK_UNIT_PREFIX;
-    Ipv6Addr::new(a, b, c, d, e, f, g, port)
-}
-
-fn loopback_unit_port(addr: &Ipv6Addr) -> Option<u16> {
-    let segments = addr.segments();
-    (segments[..7] == LOOPBACK_UNIT_PREFIX).then_some(segments[7])
-}
-
-fn socket(send_buffer_bytes: Option<NonZeroUsize>) -> io::Result<Socket> {
-    let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
-    socket.set_only_v6(true)?;
-    socket.set_recv_buffer_size(RECV_BUFFER_SIZE)?;
-    socket.set_nonblocking(true)?;
-    if let Some(bytes) = send_buffer_bytes {
-        socket.set_send_buffer_size(bytes.get())?;
-        tracing::debug!(
-            requested = bytes,
-            granted = socket.send_buffer_size()?,
-            "send buffer set"
-        );
-    }
-    Ok(socket)
-}
-
 impl TokioUdpTransport {
     pub(crate) fn open(scope_id: u32, send_buffer_bytes: Option<NonZeroUsize>) -> io::Result<Self> {
         let socket = socket(send_buffer_bytes)?;
@@ -168,6 +140,34 @@ impl Transport for TokioUdpTransport {
     async fn readable(&self) -> Result<(), io::Error> {
         self.socket.readable().await
     }
+}
+
+fn socket(send_buffer_bytes: Option<NonZeroUsize>) -> io::Result<Socket> {
+    let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
+    socket.set_only_v6(true)?;
+    socket.set_recv_buffer_size(RECV_BUFFER_SIZE)?;
+    socket.set_nonblocking(true)?;
+    if let Some(bytes) = send_buffer_bytes {
+        socket.set_send_buffer_size(bytes.get())?;
+        tracing::debug!(
+            requested = bytes,
+            granted = socket.send_buffer_size()?,
+            "send buffer set"
+        );
+    }
+    Ok(socket)
+}
+
+const LOOPBACK_UNIT_PREFIX: [u16; 7] = [0xfe80, 0, 0, 0, 0, 0x00ff, 0xfe00];
+
+fn loopback_unit_addr(port: u16) -> Ipv6Addr {
+    let [a, b, c, d, e, f, g] = LOOPBACK_UNIT_PREFIX;
+    Ipv6Addr::new(a, b, c, d, e, f, g, port)
+}
+
+fn loopback_unit_port(addr: &Ipv6Addr) -> Option<u16> {
+    let segments = addr.segments();
+    (segments[..7] == LOOPBACK_UNIT_PREFIX).then_some(segments[7])
 }
 
 #[cfg(test)]

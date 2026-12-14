@@ -1,11 +1,7 @@
-use bytes::BytesMut;
-use tixel_protocol::WriteBufRequest;
-use tixel_rs_core::geometry::Device;
 use tixel_rs_core::protocol::Tag;
 use tixel_rs_core::value::{PULSE_WIDTH_PERIOD, PulseWidth};
-use zerocopy::IntoBytes;
 
-use super::{Operation, sealed};
+use super::WriteBufChunk;
 use crate::commands::Command;
 use crate::datagram::Expansion;
 use crate::error::Error;
@@ -44,9 +40,10 @@ impl Default for SetPulseWidthTable {
 impl Command for SetPulseWidthTable {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
         let table = self.table.map(PulseWidth::pulse_width);
-        for (i, data) in table.chunks(WritePulseWidthChunk::MAX_LEN).enumerate() {
-            expansion.push_op(&WritePulseWidthChunk {
-                offset: (i * WritePulseWidthChunk::MAX_LEN) as u32,
+        for (i, data) in table.chunks(WriteBufChunk::MAX_LEN).enumerate() {
+            expansion.push_op(&WriteBufChunk {
+                tag: Tag::ArrayWritePulseWidthBuf,
+                offset: (i * WriteBufChunk::MAX_LEN) as u32,
                 data,
             })?;
         }
@@ -54,32 +51,14 @@ impl Command for SetPulseWidthTable {
     }
 }
 
-struct WritePulseWidthChunk<'a> {
-    offset: u32,
-    data: &'a [u8],
-}
-
-impl WritePulseWidthChunk<'_> {
-    const MAX_LEN: usize = crate::instruction::ArrayWritePulseWidthBuf::MAX_CHUNK_SIZE;
-}
-
-impl sealed::Sealed for WritePulseWidthChunk<'_> {}
-
-impl Operation for WritePulseWidthChunk<'_> {
-    fn tag(&self) -> Tag {
-        Tag::ArrayWritePulseWidthBuf
-    }
-
-    fn encode(&self, _device: &Device, out: &mut BytesMut) -> Result<(), Error> {
-        out.extend_from_slice(WriteBufRequest::new(self.offset, self.data.len() as u16).as_bytes());
-        out.extend_from_slice(self.data);
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use tixel_rs_core::protocol::Tag;
+    use tixel_rs_core::value::PulseWidth;
+
+    use crate::Frames;
+    use crate::commands::{Distribution, SetPulseWidthTable};
+    use crate::test_support::{geometry, payload, tags};
 
     #[test]
     fn the_default_table_is_the_boot_arcsine_curve() {
@@ -88,5 +67,49 @@ mod tests {
         assert_eq!(table[255], PulseWidth::MAX);
         assert_eq!(table[128].pulse_width(), 43);
         assert!(table.windows(2).all(|w| w[0] <= w[1]));
+    }
+
+    #[test]
+    fn pulse_width_chunks_cover_the_table_in_order() {
+        let table = core::array::from_fn(|i| PulseWidth::new((i / 2) as u8).unwrap());
+        let frames = Frames::encode(&geometry(1), SetPulseWidthTable { table }).unwrap();
+        let mut covered = Vec::new();
+        for i in 0..frames.len() {
+            let p = payload(&frames, i, 0);
+            let offset = u32::from_le_bytes(p[..4].try_into().unwrap()) as usize;
+            let len = u16::from_le_bytes([p[4], p[5]]) as usize;
+            assert_eq!(offset, covered.len());
+            assert_eq!(p.len(), 6 + len);
+            covered.extend_from_slice(&p[6..]);
+        }
+        assert_eq!(
+            covered,
+            (0..tixel_protocol::PWE_TABLE_SIZE)
+                .map(|i| (i / 2) as u8)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn pulse_width_splits_the_table_into_three_chunks() {
+        let table = [PulseWidth::new(0x40).unwrap(); tixel_protocol::PWE_TABLE_SIZE];
+        let frames = Frames::encode(&geometry(1), SetPulseWidthTable { table }).unwrap();
+        assert_eq!(frames.len(), 3);
+        assert!(
+            tags(&frames)
+                .iter()
+                .all(|t| *t == Tag::ArrayWritePulseWidthBuf)
+        );
+        assert!(
+            frames
+                .iter()
+                .all(|f| f.distribution() == Distribution::Broadcast)
+        );
+    }
+
+    #[test]
+    fn pulse_width_accepts_the_maximum_width() {
+        let table = [PulseWidth::MAX; tixel_protocol::PWE_TABLE_SIZE];
+        assert!(Frames::encode(&geometry(1), SetPulseWidthTable { table }).is_ok());
     }
 }

@@ -9,9 +9,7 @@ use std::time::Duration;
 use tixel_protocol::{ALL_NODES, TIXEL_UDP_PORT};
 use tixel_rs::Transport;
 
-use crate::chain::{Chain, Destination};
-
-pub const WAVE_PERIOD: Duration = Duration::from_micros(25);
+use crate::chain::{Chain, Destination, WAVE_PERIOD};
 
 #[must_use]
 pub const fn unit_addr(unit: usize) -> Ipv6Addr {
