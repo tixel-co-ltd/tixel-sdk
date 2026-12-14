@@ -1,4 +1,8 @@
+use std::time::Duration;
+
 use crate::unit::{Delivery, Unit};
+
+pub const WAVE_PERIOD: Duration = Duration::from_micros(25);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {

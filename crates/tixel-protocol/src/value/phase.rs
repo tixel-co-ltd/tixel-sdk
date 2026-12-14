@@ -87,4 +87,17 @@ mod tests {
         assert_eq!(Phase(0x7E), Phase(0x7F) + Phase(0xFF));
         assert_eq!(Phase(0x80), Phase(0x7F) - Phase(0xFF));
     }
+
+    #[cfg(feature = "complex")]
+    #[test]
+    fn phase_from_complex() {
+        assert_eq!(
+            Phase(0x40),
+            Phase::from(num_complex::Complex::new(0.0f32, 1.0))
+        );
+        assert_eq!(
+            Phase(0x80),
+            Phase::from(num_complex::Complex::new(-1.0f32, 0.0))
+        );
+    }
 }

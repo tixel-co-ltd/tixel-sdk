@@ -5,7 +5,7 @@ pub struct kHz;
 
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub struct Freq {
-    pub(crate) freq: f32,
+    freq: f32,
 }
 
 impl core::fmt::Debug for Freq {

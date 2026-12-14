@@ -83,15 +83,12 @@ impl<T: Transport> Rounds<T> {
         self.stats.clone()
     }
 
-    fn in_window(&self) -> usize {
-        self.rounds
+    pub(crate) fn has_room(&self, exclusive: bool) -> bool {
+        let in_window = self
+            .rounds
             .iter()
             .filter(|r| r.windowed && !r.outstanding.is_empty())
-            .count()
-    }
-
-    pub(crate) fn has_room(&self, exclusive: bool) -> bool {
-        let in_window = self.in_window();
+            .count();
         if exclusive {
             in_window == 0
         } else {

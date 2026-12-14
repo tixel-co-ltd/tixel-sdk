@@ -1,20 +1,11 @@
 use std::num::NonZeroUsize;
-use std::time::Duration;
 
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::extract_duration;
 use tixel_rs::Interface as CoreInterface;
 use tixel_rs::protocol::TIXEL_UDP_PORT;
 use tixel_rs::udp::TransportOption as CoreOption;
-
-pub(crate) fn none_or_duration(obj: &Bound<'_, PyAny>) -> PyResult<Option<Duration>> {
-    if obj.is_none() {
-        return Ok(None);
-    }
-    extract_duration(obj).map(Some)
-}
 
 #[pyclass(name = "Interface", module = "tixel", eq, hash, frozen, from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
@@ -116,4 +107,10 @@ impl TransportOption {
     fn __repr__(&self) -> String {
         format!("{:?}", self.0)
     }
+}
+
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Interface>()?;
+    m.add_class::<TransportOption>()?;
+    Ok(())
 }

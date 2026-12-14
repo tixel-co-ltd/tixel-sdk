@@ -1,26 +1,25 @@
 use core::num::{NonZeroU8, NonZeroUsize};
 
-use pyo3::exceptions::{PyTypeError, PyZeroDivisionError};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use tixel_python_capsule::convert::{
+    extract_length, extract_point, extract_u8, hash_f32, non_zero_divisor, number_f32,
+};
 use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::{extract_length, extract_point, extract_u8, number_f32};
-use tixel_python_capsule::numpy::f32_vec3;
+use tixel_python_capsule::numpy::f32_vector;
 use tixel_python_capsule::{
     capsule_of, geometry_from_capsule, intensities_from_capsule, intensities_from_capsule_mut,
     phases_from_capsule_mut,
 };
 use tixel_rs_core::geometry::TransducerMask;
 use tixel_rs_core::value::{Intensity, Phase};
+use tixel_rs_core::{Geometry, Length};
 use tixel_rs_pattern_holo::{
     Amplitude as CoreAmplitude, AmplitudeTarget as CoreAmplitudeTarget,
     Directivity as CoreDirectivity, GreedyOption as CoreGreedyOption, GsOption as CoreGsOption,
-    GspatOption as CoreGspatOption, IntensityConstraint as CoreIntensityConstraint,
-    NaiveOption as CoreNaiveOption, Pa, dB, kPa,
+    GspatOption as CoreGspatOption, HoloError, IntensityConstraint as CoreIntensityConstraint,
+    NaiveOption as CoreNaiveOption, NalgebraBackend, Pa, dB, kPa,
 };
-
-fn hash_f32<H: core::hash::Hasher>(value: f32, state: &mut H) {
-    core::hash::Hash::hash(&(value + 0.0).to_bits(), state);
-}
 
 #[pyclass(
     name = "Amplitude",
@@ -61,9 +60,7 @@ impl Amplitude {
     }
 
     fn __truediv__(&self, rhs: f32) -> PyResult<Self> {
-        if rhs == 0.0 {
-            return Err(PyZeroDivisionError::new_err("division by zero"));
-        }
+        non_zero_divisor(rhs)?;
         Ok(Self(self.0 / rhs))
     }
 
@@ -116,7 +113,7 @@ impl AmplitudeTarget {
     #[getter]
     fn point<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let p = self.0.point;
-        f32_vec3(py, [p.x, p.y, p.z])
+        f32_vector(py, [p.x, p.y, p.z])
     }
 
     #[getter]
@@ -212,10 +209,6 @@ impl Directivity {
 
 type Mask = Option<Vec<Vec<bool>>>;
 
-fn all_enabled() -> Mask {
-    None
-}
-
 fn extract_mask(mask: &Bound<'_, PyAny>) -> PyResult<Mask> {
     if !mask.hasattr("_mask")? {
         return Err(PyTypeError::new_err(
@@ -253,7 +246,7 @@ impl NaiveOption {
     #[pyo3(signature = (
         constraint = IntensityConstraint(CoreNaiveOption::default().constraint),
         directivity = Directivity(CoreNaiveOption::default().directivity),
-        mask = all_enabled(),
+        mask = None,
     ))]
     fn new(
         constraint: IntensityConstraint,
@@ -295,135 +288,80 @@ impl NaiveOption {
     }
 }
 
-#[pyclass(name = "GsOption", module = "tixel_pattern_holo", eq, frozen)]
-#[derive(PartialEq)]
-pub struct GsOption {
-    inner: CoreGsOption<'static>,
-    mask: Mask,
+macro_rules! repeat_option {
+    ($py:ident, $name:literal, $core:ident) => {
+        #[pyclass(name = $name, module = "tixel_pattern_holo", eq, frozen)]
+        #[derive(PartialEq)]
+        pub struct $py {
+            inner: $core<'static>,
+            mask: Mask,
+        }
+
+        #[pymethods]
+        impl $py {
+            #[new]
+            #[pyo3(signature = (
+                                repeat = $core::default().repeat.get(),
+                                constraint = IntensityConstraint($core::default().constraint),
+                                directivity = Directivity($core::default().directivity),
+                                mask = None,
+                            ))]
+            fn new(
+                repeat: usize,
+                constraint: IntensityConstraint,
+                directivity: Directivity,
+                #[pyo3(from_py_with = extract_mask)] mask: Mask,
+            ) -> PyResult<Self> {
+                Ok(Self {
+                    inner: $core {
+                        repeat: NonZeroUsize::new(repeat)
+                            .ok_or_else(|| invalid_argument("repeat must be >= 1"))?,
+                        constraint: constraint.0,
+                        directivity: directivity.0,
+                        ..$core::default()
+                    },
+                    mask,
+                })
+            }
+
+            #[getter]
+            fn repeat(&self) -> usize {
+                self.inner.repeat.get()
+            }
+
+            #[getter]
+            fn constraint(&self) -> IntensityConstraint {
+                IntensityConstraint(self.inner.constraint)
+            }
+
+            #[getter]
+            fn directivity(&self) -> Directivity {
+                Directivity(self.inner.directivity)
+            }
+
+            #[getter]
+            fn mask<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+                mask_to_py(py, &self.mask)
+            }
+
+            fn __repr__(&self) -> String {
+                format!(
+                    concat!(
+                        $name,
+                        "(repeat={}, constraint={:?}, directivity={:?}, mask={})"
+                    ),
+                    self.inner.repeat,
+                    self.inner.constraint,
+                    self.inner.directivity,
+                    mask_repr(&self.mask)
+                )
+            }
+        }
+    };
 }
 
-#[pymethods]
-impl GsOption {
-    #[new]
-    #[pyo3(signature = (
-        repeat = CoreGsOption::default().repeat.get(),
-        constraint = IntensityConstraint(CoreGsOption::default().constraint),
-        directivity = Directivity(CoreGsOption::default().directivity),
-        mask = all_enabled(),
-    ))]
-    fn new(
-        repeat: usize,
-        constraint: IntensityConstraint,
-        directivity: Directivity,
-        #[pyo3(from_py_with = extract_mask)] mask: Mask,
-    ) -> PyResult<Self> {
-        Ok(Self {
-            inner: CoreGsOption {
-                repeat: NonZeroUsize::new(repeat)
-                    .ok_or_else(|| invalid_argument("repeat must be >= 1"))?,
-                constraint: constraint.0,
-                directivity: directivity.0,
-                ..CoreGsOption::default()
-            },
-            mask,
-        })
-    }
-
-    #[getter]
-    fn repeat(&self) -> usize {
-        self.inner.repeat.get()
-    }
-
-    #[getter]
-    fn constraint(&self) -> IntensityConstraint {
-        IntensityConstraint(self.inner.constraint)
-    }
-
-    #[getter]
-    fn directivity(&self) -> Directivity {
-        Directivity(self.inner.directivity)
-    }
-
-    #[getter]
-    fn mask<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        mask_to_py(py, &self.mask)
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "GsOption(repeat={}, constraint={:?}, directivity={:?}, mask={})",
-            self.inner.repeat,
-            self.inner.constraint,
-            self.inner.directivity,
-            mask_repr(&self.mask)
-        )
-    }
-}
-
-#[pyclass(name = "GspatOption", module = "tixel_pattern_holo", eq, frozen)]
-#[derive(PartialEq)]
-pub struct GspatOption {
-    inner: CoreGspatOption<'static>,
-    mask: Mask,
-}
-
-#[pymethods]
-impl GspatOption {
-    #[new]
-    #[pyo3(signature = (
-        repeat = CoreGspatOption::default().repeat.get(),
-        constraint = IntensityConstraint(CoreGspatOption::default().constraint),
-        directivity = Directivity(CoreGspatOption::default().directivity),
-        mask = all_enabled(),
-    ))]
-    fn new(
-        repeat: usize,
-        constraint: IntensityConstraint,
-        directivity: Directivity,
-        #[pyo3(from_py_with = extract_mask)] mask: Mask,
-    ) -> PyResult<Self> {
-        Ok(Self {
-            inner: CoreGspatOption {
-                repeat: NonZeroUsize::new(repeat)
-                    .ok_or_else(|| invalid_argument("repeat must be >= 1"))?,
-                constraint: constraint.0,
-                directivity: directivity.0,
-                ..CoreGspatOption::default()
-            },
-            mask,
-        })
-    }
-
-    #[getter]
-    fn repeat(&self) -> usize {
-        self.inner.repeat.get()
-    }
-
-    #[getter]
-    fn constraint(&self) -> IntensityConstraint {
-        IntensityConstraint(self.inner.constraint)
-    }
-
-    #[getter]
-    fn directivity(&self) -> Directivity {
-        Directivity(self.inner.directivity)
-    }
-
-    #[getter]
-    fn mask<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        mask_to_py(py, &self.mask)
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "GspatOption(repeat={}, constraint={:?}, directivity={:?}, mask={})",
-            self.inner.repeat,
-            self.inner.constraint,
-            self.inner.directivity,
-            mask_repr(&self.mask)
-        )
-    }
-}
+repeat_option!(GsOption, "GsOption", CoreGsOption);
+repeat_option!(GspatOption, "GspatOption", CoreGspatOption);
 
 #[pyclass(name = "GreedyOption", module = "tixel_pattern_holo", frozen)]
 pub struct GreedyOption {
@@ -477,19 +415,36 @@ fn mask_ref(mask: Option<&[Vec<bool>]>) -> TransducerMask<'_> {
     }
 }
 
-fn with_dst_buffers<F>(
+fn solve(
+    geometry: &Bound<'_, PyAny>,
+    foci: &[PyRef<'_, AmplitudeTarget>],
+    wavelength: &Bound<'_, PyAny>,
     phases: &Bound<'_, PyAny>,
     intensities: &Bound<'_, PyAny>,
-    f: F,
-) -> PyResult<()>
-where
-    F: FnOnce(&mut [Vec<Phase>], &mut [Vec<Intensity>]) -> PyResult<()>,
-{
+    f: impl FnOnce(
+        &Geometry,
+        &[CoreAmplitudeTarget],
+        Length,
+        &mut [Vec<Phase>],
+        &mut [Vec<Intensity>],
+    ) -> Result<(), HoloError>,
+) -> PyResult<()> {
+    let geo_capsule = capsule_of(geometry)?;
+    let geometry = geometry_from_capsule(&geo_capsule)?;
+    let foci = collect_foci(foci);
+    let wavelength = extract_length(wavelength)?;
     let phase_capsule = capsule_of(phases)?;
     let intensity_capsule = capsule_of(intensities)?;
     let mut phases = phases_from_capsule_mut(&phase_capsule)?;
     let mut intensities = intensities_from_capsule_mut(&intensity_capsule)?;
-    f(phases.as_mut_slice(), intensities.as_mut_slice())
+    f(
+        geometry,
+        &foci,
+        wavelength,
+        phases.as_mut_slice(),
+        intensities.as_mut_slice(),
+    )
+    .map_err(invalid_argument)
 }
 
 #[pyfunction]
@@ -502,26 +457,18 @@ fn naive(
     phases: &Bound<'_, PyAny>,
     intensities: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let geo_capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&geo_capsule)?;
-    let foci = collect_foci(&foci);
-    let wavelength = extract_length(wavelength)?;
     let option = CoreNaiveOption {
         mask: mask_ref(option.mask.as_deref()),
         ..option.inner
     };
-    with_dst_buffers(phases, intensities, |phases, intensities| {
-        tixel_rs_pattern_holo::naive(
-            &tixel_rs_pattern_holo::NalgebraBackend,
-            geometry,
-            &foci,
-            wavelength,
-            &option,
-            phases,
-            intensities,
-        )
-        .map_err(invalid_argument)
-    })
+    solve(
+        geometry,
+        &foci,
+        wavelength,
+        phases,
+        intensities,
+        |g, f, w, p, i| tixel_rs_pattern_holo::naive(&NalgebraBackend, g, f, w, &option, p, i),
+    )
 }
 
 #[pyfunction]
@@ -534,26 +481,18 @@ fn gs(
     phases: &Bound<'_, PyAny>,
     intensities: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let geo_capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&geo_capsule)?;
-    let foci = collect_foci(&foci);
-    let wavelength = extract_length(wavelength)?;
     let option = CoreGsOption {
         mask: mask_ref(option.mask.as_deref()),
         ..option.inner
     };
-    with_dst_buffers(phases, intensities, |phases, intensities| {
-        tixel_rs_pattern_holo::gs(
-            &tixel_rs_pattern_holo::NalgebraBackend,
-            geometry,
-            &foci,
-            wavelength,
-            &option,
-            phases,
-            intensities,
-        )
-        .map_err(invalid_argument)
-    })
+    solve(
+        geometry,
+        &foci,
+        wavelength,
+        phases,
+        intensities,
+        |g, f, w, p, i| tixel_rs_pattern_holo::gs(&NalgebraBackend, g, f, w, &option, p, i),
+    )
 }
 
 #[pyfunction]
@@ -566,26 +505,18 @@ fn gspat(
     phases: &Bound<'_, PyAny>,
     intensities: &Bound<'_, PyAny>,
 ) -> PyResult<()> {
-    let geo_capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&geo_capsule)?;
-    let foci = collect_foci(&foci);
-    let wavelength = extract_length(wavelength)?;
     let option = CoreGspatOption {
         mask: mask_ref(option.mask.as_deref()),
         ..option.inner
     };
-    with_dst_buffers(phases, intensities, |phases, intensities| {
-        tixel_rs_pattern_holo::gspat(
-            &tixel_rs_pattern_holo::NalgebraBackend,
-            geometry,
-            &foci,
-            wavelength,
-            &option,
-            phases,
-            intensities,
-        )
-        .map_err(invalid_argument)
-    })
+    solve(
+        geometry,
+        &foci,
+        wavelength,
+        phases,
+        intensities,
+        |g, f, w, p, i| tixel_rs_pattern_holo::gspat(&NalgebraBackend, g, f, w, &option, p, i),
+    )
 }
 
 #[pyfunction]

@@ -165,18 +165,6 @@ impl FirmwarePanel {
         self.confirm_ui(ui);
     }
 
-    fn confirm_ui(&mut self, ui: &egui::Ui) {
-        let answer = match &self.phase {
-            Phase::Confirm(confirm) => confirm.ui(ui),
-            Phase::Idle | Phase::Check | Phase::Update => Answer::Pending,
-        };
-        match answer {
-            Answer::Update => self.start_update(),
-            Answer::Cancel => self.phase = Phase::Idle,
-            Answer::Pending => {}
-        }
-    }
-
     fn config_ui(&mut self, ui: &mut egui::Ui) {
         egui::Grid::new("firmware-config")
             .num_columns(2)
@@ -216,6 +204,18 @@ impl FirmwarePanel {
                 );
                 ui.end_row();
             });
+    }
+
+    fn confirm_ui(&mut self, ui: &egui::Ui) {
+        let answer = match &self.phase {
+            Phase::Confirm(confirm) => confirm.ui(ui),
+            Phase::Idle | Phase::Check | Phase::Update => Answer::Pending,
+        };
+        match answer {
+            Answer::Update => self.start_update(),
+            Answer::Cancel => self.phase = Phase::Idle,
+            Answer::Pending => {}
+        }
     }
 
     fn refresh_versions(&mut self) {

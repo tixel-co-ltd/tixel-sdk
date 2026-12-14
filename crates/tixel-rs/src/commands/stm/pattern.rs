@@ -168,3 +168,121 @@ impl Command for PatternStm<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::protocol::Tag;
+
+    use crate::test_support::{divide, geometry, payload, tags};
+    use crate::{Frames, Tixel};
+
+    use super::*;
+
+    #[test]
+    fn pattern_stm_writes_every_sample_into_one_bank_before_switching() {
+        let geometry = geometry(1);
+        let phases: Vec<_> = (0..3).map(|_| geometry.phase_buffer()).collect();
+        let intensities: Vec<_> = (0..3).map(|_| geometry.intensity_buffer()).collect();
+        let frames = Frames::encode(
+            &geometry,
+            PatternStm::new(
+                divide(40),
+                &phases,
+                &intensities,
+                PatternStmOption::default(),
+            ),
+        )
+        .unwrap();
+        let tags = tags(&frames);
+        assert_eq!(tags.len(), 3 * 2 + 2);
+        assert_eq!(tags[6], Tag::ArrayConfigPattern);
+        assert_eq!(tags[7], Tag::ArrayChangePatternBank);
+        let indices: Vec<u16> = (0..6)
+            .map(|i| {
+                let p = payload(&frames, i, 0);
+                u16::from_le_bytes([p[2], p[3]])
+            })
+            .collect();
+        assert_eq!(indices, vec![0, 0, 1, 1, 2, 2]);
+        let config = payload(&frames, 6, 0);
+        assert_eq!(u16::from_le_bytes([config[2], config[3]]), 40);
+        assert_eq!(u16::from_le_bytes([config[4], config[5]]), 3);
+    }
+
+    #[test]
+    fn pattern_stm_rejects_more_samples_than_the_buffer_holds() {
+        let geometry = geometry(1);
+        let phases: Vec<_> = (0..1025).map(|_| geometry.phase_buffer()).collect();
+        let intensities: Vec<_> = (0..1025).map(|_| geometry.intensity_buffer()).collect();
+        assert!(matches!(
+            Frames::encode(
+                &geometry,
+                PatternStm::new(
+                    divide(40),
+                    &phases,
+                    &intensities,
+                    PatternStmOption::default()
+                )
+            ),
+            Err(Error::InvalidPayload(PayloadError::PatternSizeOutOfRange {
+                size: 1025
+            }))
+        ));
+    }
+
+    #[test]
+    fn pattern_stm_rejects_mismatched_phase_and_intensity_lengths() {
+        let geometry = geometry(1);
+        let phases: Vec<_> = (0..3).map(|_| geometry.phase_buffer()).collect();
+        let intensities: Vec<_> = (0..2).map(|_| geometry.intensity_buffer()).collect();
+        assert!(matches!(
+            Frames::encode(
+                &geometry,
+                PatternStm::new(
+                    divide(40),
+                    &phases,
+                    &intensities,
+                    PatternStmOption::default()
+                )
+            ),
+            Err(Error::InvalidPayload(
+                PayloadError::PatternStmLengthMismatch {
+                    phases: 3,
+                    intensities: 2
+                }
+            ))
+        ));
+    }
+
+    #[test]
+    fn pattern_stm_intensities_can_be_uniform_shared_or_per_sample() {
+        let geometry = geometry(2);
+        let phases: Vec<_> = (0..3).map(|_| geometry.phase_buffer()).collect();
+        let shared = vec![vec![Intensity(0x42); Tixel::NUM_TRANSDUCERS]; 2];
+        let per_sample = vec![shared.clone(); 3];
+        let stm = |intensities: StmIntensity<'_>| {
+            Frames::encode(
+                &geometry,
+                PatternStm::new(
+                    divide(40),
+                    &phases,
+                    intensities,
+                    PatternStmOption::default(),
+                ),
+            )
+            .unwrap()
+        };
+        let expected = stm((&per_sample).into());
+        for frames in [stm(Intensity(0x42).into()), stm((&shared).into())] {
+            assert_eq!(tags(&frames), tags(&expected));
+            for frame in 0..6 {
+                for device in 0..2 {
+                    assert_eq!(
+                        payload(&frames, frame, device),
+                        payload(&expected, frame, device)
+                    );
+                }
+            }
+        }
+    }
+}

@@ -17,71 +17,6 @@ pub const RELAY_DIRECTION_DOWNSTREAM: u8 = 1;
 
 pub const RELAY_CODE_NONE: u8 = 0xFF;
 
-#[must_use]
-pub const fn relay_code(direction: u8, kind: u8) -> u8 {
-    direction * RELAY_ERROR_KINDS as u8 + kind
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct ReadRelayDiagResponse {
-    pub counts: [U16; RELAY_ERROR_SLOTS],
-    pub first_uptime_us: U32,
-    pub last_uptime_us: U32,
-    pub first_boot_seq: U16,
-    pub last_boot_seq: U16,
-    pub first_code: u8,
-    pub last_code: u8,
-    pub reserved: [u8; 2],
-}
-
-impl ReadRelayDiagResponse {
-    pub const fn zeroed() -> Self {
-        Self {
-            counts: [U16::ZERO; RELAY_ERROR_SLOTS],
-            first_uptime_us: U32::ZERO,
-            last_uptime_us: U32::ZERO,
-            first_boot_seq: U16::ZERO,
-            last_boot_seq: U16::ZERO,
-            first_code: RELAY_CODE_NONE,
-            last_code: RELAY_CODE_NONE,
-            reserved: [0u8; 2],
-        }
-    }
-
-    #[must_use]
-    pub fn count(&self, direction: RelayDirection, kind: RelayErrorKind) -> u16 {
-        match (direction.code(), kind.code()) {
-            (Some(direction), Some(kind)) => {
-                self.counts[relay_code(direction, kind) as usize].get()
-            }
-            _ => 0,
-        }
-    }
-
-    #[must_use]
-    pub fn first(&self) -> Option<(RelayDirection, RelayErrorKind)> {
-        decode_relay_code(self.first_code)
-    }
-
-    #[must_use]
-    pub fn last(&self) -> Option<(RelayDirection, RelayErrorKind)> {
-        decode_relay_code(self.last_code)
-    }
-}
-
-const _: () = assert!(core::mem::size_of::<ReadRelayDiagResponse>() == 32);
-
-#[must_use]
-pub fn decode_relay_code(code: u8) -> Option<(RelayDirection, RelayErrorKind)> {
-    if code == RELAY_CODE_NONE {
-        return None;
-    }
-    let direction = code / RELAY_ERROR_KINDS as u8;
-    let kind = code % RELAY_ERROR_KINDS as u8;
-    Some((RelayDirection::from(direction), RelayErrorKind::from(kind)))
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
 pub enum RelayDirection {
@@ -145,6 +80,71 @@ impl From<u8> for RelayErrorKind {
         }
     }
 }
+
+#[must_use]
+pub const fn relay_code(direction: u8, kind: u8) -> u8 {
+    direction * RELAY_ERROR_KINDS as u8 + kind
+}
+
+#[must_use]
+pub fn decode_relay_code(code: u8) -> Option<(RelayDirection, RelayErrorKind)> {
+    if code == RELAY_CODE_NONE {
+        return None;
+    }
+    let direction = code / RELAY_ERROR_KINDS as u8;
+    let kind = code % RELAY_ERROR_KINDS as u8;
+    Some((RelayDirection::from(direction), RelayErrorKind::from(kind)))
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+pub struct ReadRelayDiagResponse {
+    pub counts: [U16; RELAY_ERROR_SLOTS],
+    pub first_uptime_us: U32,
+    pub last_uptime_us: U32,
+    pub first_boot_seq: U16,
+    pub last_boot_seq: U16,
+    pub first_code: u8,
+    pub last_code: u8,
+    pub reserved: [u8; 2],
+}
+
+impl ReadRelayDiagResponse {
+    pub const fn zeroed() -> Self {
+        Self {
+            counts: [U16::ZERO; RELAY_ERROR_SLOTS],
+            first_uptime_us: U32::ZERO,
+            last_uptime_us: U32::ZERO,
+            first_boot_seq: U16::ZERO,
+            last_boot_seq: U16::ZERO,
+            first_code: RELAY_CODE_NONE,
+            last_code: RELAY_CODE_NONE,
+            reserved: [0u8; 2],
+        }
+    }
+
+    #[must_use]
+    pub fn count(&self, direction: RelayDirection, kind: RelayErrorKind) -> u16 {
+        match (direction.code(), kind.code()) {
+            (Some(direction), Some(kind)) => {
+                self.counts[relay_code(direction, kind) as usize].get()
+            }
+            _ => 0,
+        }
+    }
+
+    #[must_use]
+    pub fn first(&self) -> Option<(RelayDirection, RelayErrorKind)> {
+        decode_relay_code(self.first_code)
+    }
+
+    #[must_use]
+    pub fn last(&self) -> Option<(RelayDirection, RelayErrorKind)> {
+        decode_relay_code(self.last_code)
+    }
+}
+
+const _: () = assert!(core::mem::size_of::<ReadRelayDiagResponse>() == 32);
 
 #[cfg(test)]
 mod tests {

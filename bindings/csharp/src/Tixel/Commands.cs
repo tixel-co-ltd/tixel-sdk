@@ -17,7 +17,7 @@ namespace Tixel
 
         static SilencerDefaults()
         {
-            OptionNative.Apply("preset", NativeClient.tixel_silencer_default_completion_time(out var intensity, out var phase, out StrictMode));
+            OptionNative.ThrowIfOutOfRange("preset", NativeClient.tixel_silencer_default_completion_time(out var intensity, out var phase, out StrictMode));
             CompletionIntensity = OptionNative.FromNanos(intensity);
             CompletionPhase = OptionNative.FromNanos(phase);
         }
@@ -34,8 +34,8 @@ namespace Tixel
 
         IntPtr ISilencerConfig.CreateOp()
         {
-            OptionNative.Apply("intensity", Intensity < TimeSpan.Zero ? -1 : 0);
-            OptionNative.Apply("phase", Phase < TimeSpan.Zero ? -1 : 0);
+            OptionNative.ThrowIfOutOfRange("intensity", Intensity < TimeSpan.Zero ? -1 : 0);
+            OptionNative.ThrowIfOutOfRange("phase", Phase < TimeSpan.Zero ? -1 : 0);
             return NativeClient.tixel_op_set_silencer_completion_time(
                 OptionNative.ToNanos(Intensity), OptionNative.ToNanos(Phase), StrictMode);
         }
@@ -261,12 +261,7 @@ namespace Tixel
                     var index = created.FindIndex(entry => ReferenceEquals(entry.Command, command));
                     if (index < 0)
                     {
-                        var op = command.CreateOp(geometry);
-                        if (op == IntPtr.Zero)
-                        {
-                            throw new TixelException("failed to create the command", TixelErrorCode.InvalidArgument);
-                        }
-                        created.Add((command, op));
+                        created.Add((command, CommandOp.Create(command, geometry)));
                         index = created.Count - 1;
                     }
                     ops[i] = created[index].Op;
@@ -319,11 +314,7 @@ namespace Tixel
             {
                 for (var i = 0; i < ops.Length; i++)
                 {
-                    ops[i] = _commands[i].CreateOp(geometry);
-                    if (ops[i] == IntPtr.Zero)
-                    {
-                        throw new TixelException("failed to create the command", TixelErrorCode.InvalidArgument);
-                    }
+                    ops[i] = CommandOp.Create(_commands[i], geometry);
                 }
                 var handle = NativeClient.tixel_command_sequence(ops, (UIntPtr)ops.Length);
                 if (handle == IntPtr.Zero)
@@ -346,4 +337,16 @@ namespace Tixel
         }
     }
 
+    internal static class CommandOp
+    {
+        internal static IntPtr Create(ICommand command, Geometry geometry)
+        {
+            var op = command.CreateOp(geometry);
+            if (op == IntPtr.Zero)
+            {
+                throw new TixelException("failed to create the command", TixelErrorCode.InvalidArgument);
+            }
+            return op;
+        }
+    }
 }

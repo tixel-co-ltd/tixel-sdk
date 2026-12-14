@@ -80,6 +80,14 @@ impl Client {
     }
 }
 
+impl Drop for Client {
+    fn drop(&mut self) {
+        if let Some(heartbeat) = &self.heartbeat {
+            heartbeat.abort();
+        }
+    }
+}
+
 async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
     let mut interval = (period != Duration::ZERO).then(|| {
         let mut interval = tokio::time::interval(period);
@@ -97,14 +105,6 @@ async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
             .await
         {
             tracing::warn!("sending a heartbeat failed: {e}");
-        }
-    }
-}
-
-impl Drop for Client {
-    fn drop(&mut self) {
-        if let Some(heartbeat) = &self.heartbeat {
-            heartbeat.abort();
         }
     }
 }

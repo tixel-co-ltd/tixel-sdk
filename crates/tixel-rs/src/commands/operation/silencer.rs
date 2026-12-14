@@ -148,6 +148,10 @@ impl Operation for SetSilencer {
 
 #[cfg(test)]
 mod tests {
+    use crate::Frames;
+    use crate::commands::Distribution;
+    use crate::test_support::{geometry, payload};
+
     use super::*;
 
     fn request(config: impl Into<SilencerConfig>) -> ConfigSilencerRequest {
@@ -209,5 +213,31 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(req.flags, 0);
+    }
+
+    #[test]
+    fn silencer_encodes_the_mode_and_both_axis_values() {
+        let frames = Frames::encode(&geometry(1), SetSilencer::default()).unwrap();
+        assert_eq!(frames.len(), 1);
+        let frame = frames.frame(0).unwrap();
+        assert_eq!(frame.datagrams()[0].tag, Tag::ArrayConfigSilencer);
+        assert_eq!(frame.distribution(), Distribution::Broadcast);
+        assert_eq!(payload(&frames, 0, 0), vec![1, 1, 40, 0, 10, 0]);
+
+        let relaxed = Frames::encode(
+            &geometry(1),
+            SetSilencer::new(FixedCompletionTime {
+                strict_mode: false,
+                ..FixedCompletionTime::default()
+            }),
+        )
+        .unwrap();
+        assert_eq!(payload(&relaxed, 0, 0), vec![1, 0, 40, 0, 10, 0]);
+    }
+
+    #[test]
+    fn a_disabled_silencer_encodes_a_saturated_update_rate() {
+        let frames = Frames::encode(&geometry(1), SetSilencer::disable()).unwrap();
+        assert_eq!(payload(&frames, 0, 0), vec![0, 0, 0x00, 0xFF, 0x00, 0xFF]);
     }
 }

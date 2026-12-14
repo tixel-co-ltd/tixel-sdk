@@ -140,5 +140,25 @@ namespace Tixel.Tests
             Assert.Equal((byte)0xFF, default(SineOption).Amplitude);
             Assert.Equal(100u, default(GsOption).Repeat);
         }
+
+        [Fact]
+        public void TheSilencerDefaultsAreReadFromTheNativeLibrary()
+        {
+            var completion = new FixedCompletionTime();
+            Assert.Equal(TimeSpan.FromTicks(Params.UltrasoundPeriod.Ticks * 10), completion.Intensity);
+            Assert.Equal(TimeSpan.FromTicks(Params.UltrasoundPeriod.Ticks * 40), completion.Phase);
+            Assert.True(completion.StrictMode);
+            Assert.Equal(completion.Intensity, default(FixedCompletionTime).Intensity);
+            Assert.True(default(FixedCompletionTime).StrictMode);
+            Assert.False(new FixedCompletionTime { StrictMode = false }.StrictMode);
+
+        }
+
+        [Fact]
+        public void TheFociStmSoundSpeedDefaultIsReadFromTheNativeLibrary()
+        {
+            Assert.Equal(FociStmDefaults.SoundSpeed, new FociStmOption().SoundSpeed);
+            Assert.Equal(Velocity.FromMS(NativeClient.tixel_foci_stm_option_default_sound_speed()), default(FociStmOption).SoundSpeed);
+        }
     }
 }

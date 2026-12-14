@@ -1,6 +1,8 @@
 use clap::Subcommand;
 
-use crate::util::{DynError, cargo, on_crates_io, repo_root};
+use crate::util::{
+    DynError, cargo, cargo_clippy, cargo_fmt, manifest_version, publish_unless_released, repo_root,
+};
 
 const NAME: &str = "tixel-rs-pattern-holo-wgpu";
 
@@ -46,29 +48,11 @@ pub fn run(cmd: HoloWgpuCmd) -> Result<(), DynError> {
             args.extend(["--", "--ignored", "--nocapture", "--test-threads=1"]);
             cargo(&args, &dir)
         }
-        HoloWgpuCmd::Lint => cargo(&["clippy", "--all-targets", "--", "-D", "warnings"], &dir),
-        HoloWgpuCmd::Format { fix } => {
-            let mut args = vec!["fmt"];
-            if !fix {
-                args.extend(["--", "--check"]);
-            }
-            cargo(&args, &dir)
-        }
+        HoloWgpuCmd::Lint => cargo_clippy(&dir, false),
+        HoloWgpuCmd::Format { fix } => cargo_fmt(&dir, false, fix),
         HoloWgpuCmd::Publish { dry_run } => {
-            let manifest: toml_edit::DocumentMut =
-                std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
-            let version = manifest["package"]["version"]
-                .as_str()
-                .ok_or("the wgpu holo backend has no package.version")?;
-            if on_crates_io(&format!("{NAME}@{version}"))? {
-                println!("skipping {NAME} v{version} (already on crates.io)");
-                return Ok(());
-            }
-            let mut args = vec!["publish", "--no-verify"];
-            if dry_run {
-                args.push("--dry-run");
-            }
-            cargo(&args, &dir)
+            let version = manifest_version(&dir.join("Cargo.toml"), &["package", "version"])?;
+            publish_unless_released(&dir, NAME, &version, &[], dry_run)
         }
     }
 }

@@ -3,10 +3,9 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::cs::{BindingPkg, PACKAGES, RIDS, host_rid, native_file, write_notice};
-use crate::doc::NPM;
 use crate::ffi::build_release;
 use crate::license::THIRD_PARTY;
-use crate::util::{DynError, capture, repo_root, run, workspace_version};
+use crate::util::{self, DynError, capture, repo_root, run_npm, workspace_version};
 
 const PKG_PREFIX: &str = "com.tixel.tixel-sdk";
 
@@ -48,7 +47,7 @@ pub enum UnityCmd {
     },
 }
 
-pub fn run_unity(cmd: UnityCmd) -> Result<(), DynError> {
+pub fn run(cmd: UnityCmd) -> Result<(), DynError> {
     let root = repo_root();
     let unity_dir = root.join("bindings").join("unity");
     match cmd {
@@ -107,7 +106,7 @@ pub fn run_unity(cmd: UnityCmd) -> Result<(), DynError> {
                 .join("csharp")
                 .join("tests")
                 .join("Tixel.Unity.Tests");
-            run(
+            util::run(
                 "dotnet",
                 &[
                     "test",
@@ -184,15 +183,7 @@ fn pack(
             stage_native(native, rid, pkg, &pkg_dir)?;
         }
         let dest = out.to_string_lossy();
-        run(
-            NPM[0],
-            &[
-                &NPM[1..],
-                &["pack", "--silent", "--pack-destination", &dest],
-            ]
-            .concat(),
-            &pkg_dir,
-        )?;
+        run_npm(&["pack", "--silent", "--pack-destination", &dest], &pkg_dir)?;
         let tarball = out.join(format!("{}-{version}.tgz", pkg.unity_id));
         verify_tarball(&tarball, pkg, &rids)?;
     }
@@ -327,26 +318,26 @@ fn stage_package(
     }
     write_meta(
         &pkg_dir.join(format!("{asmdef}.meta")),
-        &format!(
-            "fileFormatVersion: 2\nguid: {}\nAssemblyDefinitionImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n",
-            guid_for(pkg.unity_id, &asmdef)
+        &importer_meta(
+            &guid_for(pkg.unity_id, &asmdef),
+            "AssemblyDefinitionImporter",
         ),
     )?;
     write_meta(
         &pkg_dir.join("csc.rsp.meta"),
-        &default_meta(&guid_for(pkg.unity_id, "csc.rsp")),
+        &importer_meta(&guid_for(pkg.unity_id, "csc.rsp"), "DefaultImporter"),
     )?;
     write_meta(
         &pkg_dir.join("package.json.meta"),
-        &format!(
-            "fileFormatVersion: 2\nguid: {}\nPackageManifestImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n",
-            guid_for(pkg.unity_id, "package.json")
+        &importer_meta(
+            &guid_for(pkg.unity_id, "package.json"),
+            "PackageManifestImporter",
         ),
     )?;
     for doc in DOC_FILES {
         write_meta(
             &pkg_dir.join(format!("{doc}.meta")),
-            &default_meta(&guid_for(pkg.unity_id, doc)),
+            &importer_meta(&guid_for(pkg.unity_id, doc), "DefaultImporter"),
         )?;
     }
     Ok(())
@@ -444,9 +435,9 @@ fn fnv1a(bytes: &[u8], mut hash: u64) -> u64 {
     hash
 }
 
-fn default_meta(guid: &str) -> String {
+fn importer_meta(guid: &str, importer: &str) -> String {
     format!(
-        "fileFormatVersion: 2\nguid: {guid}\nDefaultImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
+        "fileFormatVersion: 2\nguid: {guid}\n{importer}:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n"
     )
 }
 

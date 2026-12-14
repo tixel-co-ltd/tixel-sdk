@@ -9,7 +9,7 @@ use crate::backend::LinAlgBackend;
 use crate::constraint::IntensityConstraint;
 use crate::directivity::Directivity;
 use crate::error::HoloError;
-use crate::linear_synthesis::synthesis::{SynthesisSetup, synthesize};
+use crate::linear_synthesis::synthesis::synthesize;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GspatOption<'a> {
@@ -39,17 +39,14 @@ pub fn gspat<B: LinAlgBackend>(
     phases: &mut [Vec<Phase>],
     intensities: &mut [Vec<Intensity>],
 ) -> Result<(), HoloError> {
-    let setup = SynthesisSetup {
-        constraint: option.constraint,
-        directivity: option.directivity,
-        mask: option.mask,
-    };
     synthesize(
         backend,
         geometry,
         foci,
         wavelength,
-        &setup,
+        option.constraint,
+        option.directivity,
+        option.mask,
         phases,
         intensities,
         |backend, g, amps, _| {

@@ -25,14 +25,18 @@ macro_rules! log {
 }
 pub(crate) use log;
 
-pub fn init() -> std::io::Result<PathBuf> {
-    let (date, time, _) = utc_parts(now());
+pub fn init() -> std::io::Result<()> {
+    let (date, time, _) = utc_parts(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default(),
+    );
     let stamp = format!("{date}-{time}").replace([':', '-'], "");
     let path = std::env::temp_dir().join(format!("tixel-firmware-update-{stamp}.log"));
     let file = File::create(&path)?;
     *REPORT.lock().unwrap() = Some(Report {
         file,
-        path: path.clone(),
+        path,
         tty: std::io::stderr().is_terminal(),
         total: 0,
         done: 0,
@@ -40,7 +44,7 @@ pub fn init() -> std::io::Result<PathBuf> {
         shown: None,
         drawn_len: 0,
     });
-    Ok(path)
+    Ok(())
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -86,16 +90,16 @@ fn with_bar(f: impl FnOnce(&mut Report)) {
 
 impl Report {
     fn write_log(&mut self, args: Arguments) {
-        let (date, time, millis) = utc_parts(now());
+        let (date, time, millis) = utc_parts(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default(),
+        );
         let _ = writeln!(self.file, "{date}T{time}.{millis:03}Z {args}");
     }
 
-    fn percent(&self) -> u64 {
-        (self.done * 100).checked_div(self.total).unwrap_or(0)
-    }
-
     fn draw(&mut self) {
-        let percent = self.percent();
+        let percent = (self.done * 100).checked_div(self.total).unwrap_or(0);
         if self.tty {
             let filled = BAR_WIDTH * percent as usize / 100;
             let line = format!(
@@ -123,12 +127,6 @@ impl Report {
 
 fn progress_line(percent: u64, status: &str) -> String {
     format!("[{percent:3}%] {status}")
-}
-
-fn now() -> std::time::Duration {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
 }
 
 fn utc_parts(since_epoch: std::time::Duration) -> (String, String, u32) {

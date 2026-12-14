@@ -1,4 +1,4 @@
-#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#![allow(clippy::cast_sign_loss)]
 
 use std::ops::RangeInclusive;
 
@@ -92,10 +92,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    fn axis_len(axis: &RangeInclusive<f32>, resolution: f32) -> Option<usize> {
-        (((*axis.end() - *axis.start()) / resolution).floor() as usize).checked_add(1)
-    }
-
     pub fn validate(&self) -> Result<(), InvalidGrid> {
         if !(self.resolution.is_finite() && self.resolution > 0.0) {
             return Err(InvalidGrid::Resolution);
@@ -112,7 +108,7 @@ impl Grid {
             if r.start() > r.end() {
                 return Err(InvalidGrid::Reversed(axis));
             }
-            len = Self::axis_len(r, self.resolution)
+            len = axis_len(r, self.resolution)
                 .and_then(|n| len.checked_mul(n))
                 .ok_or(InvalidGrid::TooManyPoints)?;
         }
@@ -127,13 +123,8 @@ impl Sealed for Grid {
 
     fn points(&self) -> impl Iterator<Item = (f32, f32, f32)> {
         let res = self.resolution;
-        let spec = [&self.x, &self.y, &self.z].map(|r| {
-            (
-                *r.start(),
-                *r.end(),
-                Self::axis_len(r, res).unwrap_or_default(),
-            )
-        });
+        let spec = [&self.x, &self.y, &self.z]
+            .map(|r| (*r.start(), *r.end(), axis_len(r, res).unwrap_or_default()));
         let [inner, middle, outer] = self.order.axes();
         (0..spec[outer].2).flat_map(move |i2| {
             (0..spec[middle].2).flat_map(move |i1| {
@@ -155,6 +146,10 @@ impl Sealed for Grid {
         ]
         .into_iter()
     }
+}
+
+fn axis_len(r: &RangeInclusive<f32>, resolution: f32) -> Option<usize> {
+    (((*r.end() - *r.start()) / resolution).floor() as usize).checked_add(1)
 }
 
 #[cfg(test)]

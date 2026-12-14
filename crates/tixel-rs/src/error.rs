@@ -32,6 +32,28 @@ pub enum Error {
     FirmwareVersionMismatch { device: usize },
 }
 
+impl Error {
+    pub(crate) fn device(device: usize, kind: WireErrorKind) -> Self {
+        tracing::debug!("device {device} reported {kind:?}");
+        Self::DeviceError {
+            device,
+            kind: ErrorKind::from_wire(kind),
+            wire: kind,
+        }
+    }
+}
+
+pub(crate) fn convert_hal(device: usize, e: HalError) -> Error {
+    match e {
+        HalError::RemoteError(kind) => Error::device(device, kind),
+        HalError::RemoteUartError { kind, lane_diag } => {
+            tracing::debug!("device {device} per-lane status: {lane_diag:?}");
+            Error::device(device, kind)
+        }
+        HalError::InvalidResponse => Error::InvalidResponse,
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -117,32 +139,6 @@ impl ErrorKind {
     }
 }
 
-impl Error {
-    pub(crate) fn device(device: usize, kind: WireErrorKind) -> Self {
-        tracing::debug!("device {device} reported {kind:?}");
-        Self::DeviceError {
-            device,
-            kind: ErrorKind::from_wire(kind),
-            wire: kind,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SilencerAxis {
-    Phase,
-    Intensity,
-}
-
-impl core::fmt::Display for SilencerAxis {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Phase => f.write_str("phase"),
-            Self::Intensity => f.write_str("intensity"),
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum PayloadError {
@@ -216,14 +212,18 @@ pub enum PayloadError {
     PayloadTooLarge { len: usize },
 }
 
-pub(crate) fn convert_hal(device: usize, e: HalError) -> Error {
-    match e {
-        HalError::RemoteError(kind) => Error::device(device, kind),
-        HalError::RemoteUartError { kind, lane_diag } => {
-            tracing::debug!("device {device} per-lane status: {lane_diag:?}");
-            Error::device(device, kind)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SilencerAxis {
+    Phase,
+    Intensity,
+}
+
+impl core::fmt::Display for SilencerAxis {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Phase => f.write_str("phase"),
+            Self::Intensity => f.write_str("intensity"),
         }
-        HalError::InvalidResponse => Error::InvalidResponse,
     }
 }
 

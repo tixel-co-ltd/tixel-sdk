@@ -1,6 +1,8 @@
 use clap::Subcommand;
 
-use crate::util::{DynError, cargo, on_crates_io, repo_root};
+use crate::util::{
+    DynError, cargo, cargo_clippy, cargo_fmt, manifest_version, publish_unless_released, repo_root,
+};
 
 const NAME: &str = "tixel-rs-emulator";
 
@@ -44,39 +46,14 @@ pub fn run(cmd: EmulatorCmd) -> Result<(), DynError> {
     match cmd {
         EmulatorCmd::Build => cargo(&["build", "--workspace", "--all-targets"], &dir),
         EmulatorCmd::Test => cargo(&["test", "--workspace", "--all-targets"], &dir),
-        EmulatorCmd::Lint => cargo(
-            &[
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-            &dir,
-        ),
-        EmulatorCmd::Format { fix } => {
-            let mut args = vec!["fmt", "--all"];
-            if !fix {
-                args.extend(["--", "--check"]);
-            }
-            cargo(&args, &dir)
-        }
+        EmulatorCmd::Lint => cargo_clippy(&dir, true),
+        EmulatorCmd::Format { fix } => cargo_fmt(&dir, true, fix),
         EmulatorCmd::Publish { dry_run } => {
-            let manifest: toml_edit::DocumentMut =
-                std::fs::read_to_string(dir.join("Cargo.toml"))?.parse()?;
-            let version = manifest["workspace"]["package"]["version"]
-                .as_str()
-                .ok_or("the emulator workspace has no workspace.package.version")?;
-            if on_crates_io(&format!("{NAME}@{version}"))? {
-                println!("skipping {NAME} v{version} (already on crates.io)");
-                return Ok(());
-            }
-            let mut args = vec!["publish", "-p", NAME, "--no-verify"];
-            if dry_run {
-                args.push("--dry-run");
-            }
-            cargo(&args, &dir)
+            let version = manifest_version(
+                &dir.join("Cargo.toml"),
+                &["workspace", "package", "version"],
+            )?;
+            publish_unless_released(&dir, NAME, &version, &["-p", NAME], dry_run)
         }
         EmulatorCmd::Example {
             name,

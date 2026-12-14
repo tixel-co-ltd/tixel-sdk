@@ -21,3 +21,5 @@ pub struct ConfigSilencerRequest {
     pub phase_value: U16,
     pub intensity_value: U16,
 }
+
+const _: () = assert!(size_of::<ConfigSilencerRequest>() == 6);

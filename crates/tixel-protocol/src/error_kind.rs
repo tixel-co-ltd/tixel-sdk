@@ -57,15 +57,6 @@ pub enum ErrorKind {
     Unknown = 0xFF,
 }
 
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-#[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ErrorSource {
-    None,
-    Array,
-    Gateway,
-}
-
 impl ErrorKind {
     pub const SOURCE_MASK: u8 = 0x80;
 
@@ -103,6 +94,15 @@ impl ErrorKind {
     }
 }
 
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+#[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ErrorSource {
+    None,
+    Array,
+    Gateway,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,58 +123,8 @@ mod tests {
     }
 
     #[test]
-    fn zero_is_unknown() {
+    fn unassigned_values_are_unknown() {
         assert_eq!(ErrorKind::from(0x00u8), ErrorKind::Unknown);
-    }
-
-    #[test]
-    fn round_trip_u8() {
-        for k in [
-            ErrorKind::NoError,
-            ErrorKind::CrcMismatch,
-            ErrorKind::InvalidPacketSize,
-            ErrorKind::InvalidPacketAlignment,
-            ErrorKind::InvalidBank,
-            ErrorKind::InvalidSampleIndex,
-            ErrorKind::InvalidDivider,
-            ErrorKind::InvalidSize,
-            ErrorKind::InvalidTransitionMode,
-            ErrorKind::InvalidFociCount,
-            ErrorKind::InvalidCoordShift,
-            ErrorKind::InvalidSoundSpeed,
-            ErrorKind::InvalidSilencerMode,
-            ErrorKind::InvalidSilencerValue,
-            ErrorKind::InvalidBufferOffset,
-            ErrorKind::InvalidBlockId,
-            ErrorKind::NotInitialized,
-            ErrorKind::TooManyBlocks,
-            ErrorKind::RealignTimeout,
-            ErrorKind::FociNotConfigured,
-            ErrorKind::InvalidPulseWidth,
-            ErrorKind::InvalidDiagTarget,
-            ErrorKind::InvalidSilencerSetting,
-            ErrorKind::UnknownCommand,
-            ErrorKind::FirmwareUpdaterErrorFlash,
-            ErrorKind::FirmwareUpdaterErrorSignature,
-            ErrorKind::FirmwareUpdaterErrorBadState,
-            ErrorKind::NotSupportedTag,
-            ErrorKind::UartTimeout,
-            ErrorKind::UartIo,
-            ErrorKind::UartCobsDecode,
-            ErrorKind::UartBufferOverflow,
-            ErrorKind::UartCrcMismatch,
-            ErrorKind::UartRetry,
-            ErrorKind::SyncLost,
-            ErrorKind::InvalidSyncTime,
-            ErrorKind::Busy,
-            ErrorKind::InvalidDiagRequest,
-            ErrorKind::DownstreamStateNotVerified,
-            ErrorKind::FailsafeConditionActive,
-            ErrorKind::InvalidConfig,
-            ErrorKind::Unknown,
-        ] {
-            assert_eq!(ErrorKind::from(u8::from(k)), k);
-        }
         assert_eq!(ErrorKind::from(0x40u8), ErrorKind::Unknown);
     }
 
@@ -201,14 +151,21 @@ mod tests {
             (ErrorKind::InvalidSilencerMode, 0x1C),
             (ErrorKind::InvalidSilencerValue, 0x1D),
             (ErrorKind::InvalidBufferOffset, 0x1E),
+            (ErrorKind::InvalidBlockId, 0x1F),
             (ErrorKind::NotInitialized, 0x20),
             (ErrorKind::TooManyBlocks, 0x21),
             (ErrorKind::RealignTimeout, 0x22),
             (ErrorKind::FociNotConfigured, 0x23),
+            (ErrorKind::InvalidPulseWidth, 0x25),
+            (ErrorKind::InvalidDiagTarget, 0x26),
             (ErrorKind::InvalidSilencerSetting, 0x27),
             (ErrorKind::FirmwareUpdaterErrorFlash, 0x30),
             (ErrorKind::FirmwareUpdaterErrorSignature, 0x31),
             (ErrorKind::FirmwareUpdaterErrorBadState, 0x32),
+            (ErrorKind::PhaseCorrectionStoreFailed, 0x33),
+            (ErrorKind::PhaseCorrectionNotStored, 0x34),
+            (ErrorKind::PhaseCorrectionVersionMismatch, 0x35),
+            (ErrorKind::PhaseCorrectionCorrupted, 0x36),
             (ErrorKind::UnknownCommand, 0x7F),
             (ErrorKind::NotSupportedTag, 0x81),
             (ErrorKind::UartTimeout, 0x82),

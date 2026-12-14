@@ -1,4 +1,4 @@
-use std::io::{Read, Write};
+use std::io::Read;
 
 use crc::{CRC_32_ISO_HDLC, Crc};
 use serde::{Deserialize, Serialize};
@@ -147,35 +147,24 @@ impl FirmwareBundle {
             });
         }
 
-        let array = if let Some(meta) = header.array {
-            Some(load_section("array", &meta, bytes, body_len)?)
-        } else {
-            None
-        };
-        let gateway = if let Some(meta) = header.gateway {
-            Some(load_section("gateway", &meta, bytes, body_len)?)
-        } else {
-            None
-        };
-
         Ok(Self {
             built_at: header.built_at,
-            array,
-            gateway,
+            array: header
+                .array
+                .map(|meta| load_section("array", &meta, bytes, body_len))
+                .transpose()?,
+            gateway: header
+                .gateway
+                .map(|meta| load_section("gateway", &meta, bytes, body_len))
+                .transpose()?,
         })
-    }
-
-    pub fn write<W: Write>(&self, mut writer: W) -> Result<(), BundleError> {
-        let bytes = self.to_bytes()?;
-        writer.write_all(&bytes)?;
-        Ok(())
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, BundleError> {
         let mut header = HeaderJson {
             built_at: self.built_at.clone(),
-            array: None,
-            gateway: None,
+            array: self.array.as_ref().map(section_meta),
+            gateway: self.gateway.as_ref().map(section_meta),
         };
 
         let array_bin = self
@@ -188,23 +177,6 @@ impl FirmwareBundle {
             .as_ref()
             .map(|s| s.binary.as_slice())
             .unwrap_or(&[]);
-
-        if let Some(s) = &self.array {
-            header.array = Some(SectionMeta {
-                version: s.version,
-                offset: 0,
-                size: s.binary.len() as u64,
-                crc32: CRC32.checksum(&s.binary),
-            });
-        }
-        if let Some(s) = &self.gateway {
-            header.gateway = Some(SectionMeta {
-                version: s.version,
-                offset: 0,
-                size: s.binary.len() as u64,
-                crc32: CRC32.checksum(&s.binary),
-            });
-        }
 
         for _ in 0..4 {
             let header_json = serde_json::to_vec(&header)?;
@@ -229,18 +201,34 @@ impl FirmwareBundle {
             }
         }
 
-        let header_json = serde_json::to_vec(&header)?;
-        let mut out =
-            Vec::with_capacity(12 + header_json.len() + array_bin.len() + gateway_bin.len() + 4);
-        out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
-        out.extend_from_slice(&(header_json.len() as u32).to_le_bytes());
-        out.extend_from_slice(&header_json);
-        out.extend_from_slice(array_bin);
-        out.extend_from_slice(gateway_bin);
-        let crc = CRC32.checksum(&out);
-        out.extend_from_slice(&crc.to_le_bytes());
-        Ok(out)
+        Ok(frame(
+            &serde_json::to_vec(&header)?,
+            &[array_bin, gateway_bin],
+        ))
+    }
+}
+
+fn frame(header_json: &[u8], payloads: &[&[u8]]) -> Vec<u8> {
+    let payload_len: usize = payloads.iter().map(|p| p.len()).sum();
+    let mut out = Vec::with_capacity(12 + header_json.len() + payload_len + 4);
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
+    out.extend_from_slice(&(header_json.len() as u32).to_le_bytes());
+    out.extend_from_slice(header_json);
+    for payload in payloads {
+        out.extend_from_slice(payload);
+    }
+    let crc = CRC32.checksum(&out);
+    out.extend_from_slice(&crc.to_le_bytes());
+    out
+}
+
+fn section_meta(section: &FirmwareSection) -> SectionMeta {
+    SectionMeta {
+        version: section.version,
+        offset: 0,
+        size: section.binary.len() as u64,
+        crc32: CRC32.checksum(&section.binary),
     }
 }
 
@@ -320,16 +308,7 @@ mod tests {
     }
 
     fn assemble(header: &HeaderJson, payload: &[u8]) -> Vec<u8> {
-        let json = serde_json::to_vec(header).unwrap();
-        let mut out = Vec::new();
-        out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
-        out.extend_from_slice(&(json.len() as u32).to_le_bytes());
-        out.extend_from_slice(&json);
-        out.extend_from_slice(payload);
-        let crc = CRC32.checksum(&out);
-        out.extend_from_slice(&crc.to_le_bytes());
-        out
+        frame(&serde_json::to_vec(header).unwrap(), &[payload])
     }
 
     fn array_only(offset: u64, size: u64, crc32: u32) -> HeaderJson {

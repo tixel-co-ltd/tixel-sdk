@@ -1,20 +1,97 @@
 use core::f32::consts::PI;
+use std::io;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use serde::{Deserialize, Serialize};
-use thiserror::Error;
-use tixel_rs::geometry::{Geometry, Point3, Tixel, UnitQuaternion};
-use tixel_rs::nalgebra::Quaternion;
-use tixel_rs_firmware_emulator::{Drive, PlaybackConfig, SilencerMode, Unit};
+use tixel_rs::geometry::Tixel;
+use tixel_rs_firmware_emulator::{Chain, Drive, PlaybackConfig, SilencerMode, UdpEmulator, Unit};
+use tokio::runtime::Runtime;
 
-pub(crate) const MAX_UNITS: usize = u8::MAX as usize;
-const ROTATION_NORM_TOLERANCE: f32 = 1e-3;
 const PULSE_WIDTH_PERIOD: f32 = 256.0;
 const PHASE_PERIOD: f32 = 256.0;
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
-pub(crate) struct DevicePose {
-    pub origin: [f32; 3],
-    pub rotation: [f32; 4],
+struct Running {
+    chain: Arc<Mutex<Chain>>,
+    num_units: usize,
+    _runtime: Runtime,
+}
+
+impl Running {
+    fn spawn(port: u16, num_units: usize) -> io::Result<(Self, u16)> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()?;
+        let emulator = runtime.block_on(UdpEmulator::bind(num_units, port))?;
+        let port = emulator.port()?;
+        let chain = emulator.chain();
+        runtime.spawn(async move {
+            if let Err(e) = emulator.run().await {
+                tracing::error!("the emulated Units stopped: {e}");
+            }
+        });
+        Ok((
+            Self {
+                chain,
+                num_units,
+                _runtime: runtime,
+            },
+            port,
+        ))
+    }
+}
+
+pub(crate) struct Emulator {
+    port: u16,
+    running: Option<Running>,
+}
+
+impl Emulator {
+    pub(crate) fn new(port: u16, num_units: usize) -> io::Result<Self> {
+        let (running, port) = Running::spawn(port, num_units)?;
+        Ok(Self {
+            port,
+            running: Some(running),
+        })
+    }
+
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub(crate) fn resize(&mut self, num_units: usize) -> io::Result<()> {
+        let previous = match self.running.take() {
+            Some(running) if running.num_units == num_units => {
+                self.running = Some(running);
+                return Ok(());
+            }
+            Some(running) => Some(running.num_units),
+            None => None,
+        };
+        match Running::spawn(self.port, num_units) {
+            Ok((rebuilt, _)) => {
+                self.running = Some(rebuilt);
+                Ok(())
+            }
+            Err(e) => {
+                self.running = previous.and_then(|num_units| {
+                    Running::spawn(self.port, num_units)
+                        .ok()
+                        .map(|(running, _)| running)
+                });
+                Err(e)
+            }
+        }
+    }
+
+    pub(crate) fn sample<R>(&self, f: impl FnOnce(&[Unit]) -> R) -> Option<R> {
+        self.running.as_ref().map(|running| {
+            f(running
+                .chain
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .units())
+        })
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -42,73 +119,6 @@ pub(crate) struct UnitState {
     pub modulation: Playback,
     pub mod_buffer: Vec<u8>,
     pub pattern: Playback,
-}
-
-pub(crate) fn transducer_buffers(geometry: &Geometry) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
-    geometry
-        .iter()
-        .flat_map(|dev| {
-            let dir = dev.axial_direction();
-            dev.positions()
-                .iter()
-                .map(move |pos| ([pos.x, pos.y, pos.z, 0.0], [dir.x, dir.y, dir.z, 0.0]))
-        })
-        .unzip()
-}
-
-pub(crate) fn device_poses(geometry: &Geometry) -> Vec<DevicePose> {
-    geometry
-        .iter()
-        .map(|dev| {
-            let origin = dev.position(0);
-            let rotation = dev.rotation();
-            DevicePose {
-                origin: [origin.x, origin.y, origin.z],
-                rotation: [rotation.w, rotation.i, rotation.j, rotation.k],
-            }
-        })
-        .collect()
-}
-
-#[derive(Debug, Error, PartialEq)]
-pub(crate) enum GeometryError {
-    #[error("the number of Units must be 1..={MAX_UNITS}, but {0} were given")]
-    UnitCountOutOfRange(usize),
-    #[error("Unit {unit} has a non-finite origin or rotation")]
-    NonFinite { unit: usize },
-    #[error("the rotation of Unit {unit} must be a unit quaternion, but its norm is {norm}")]
-    RotationNotUnit { unit: usize, norm: f32 },
-}
-
-pub(crate) fn geometry_from_poses(poses: &[DevicePose]) -> Result<Geometry, GeometryError> {
-    if !(1..=MAX_UNITS).contains(&poses.len()) {
-        return Err(GeometryError::UnitCountOutOfRange(poses.len()));
-    }
-    poses
-        .iter()
-        .enumerate()
-        .map(|(unit, pose)| {
-            let [w, x, y, z] = pose.rotation;
-            if pose
-                .origin
-                .iter()
-                .chain(&pose.rotation)
-                .any(|v| !v.is_finite())
-            {
-                return Err(GeometryError::NonFinite { unit });
-            }
-            let rotation = Quaternion::new(w, x, y, z);
-            let norm = rotation.norm();
-            if (norm - 1.0).abs() > ROTATION_NORM_TOLERANCE {
-                return Err(GeometryError::RotationNotUnit { unit, norm });
-            }
-            Ok(Tixel::new(
-                Point3::from(pose.origin),
-                UnitQuaternion::from_quaternion(rotation),
-            ))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Geometry::new)
 }
 
 pub(crate) fn extract_unit_states(units: &[Unit]) -> Vec<UnitState> {
@@ -180,7 +190,6 @@ mod tests {
 
     use approx::assert_relative_eq;
     use tixel_rs::commands::{FixedUpdateRate, Modulation, Pattern, SetOutputMask, SetSilencer};
-    use tixel_rs::geometry::{Point3, Tixel, UnitQuaternion};
     use tixel_rs::value::{Intensity, Phase, SamplingConfig};
 
     use crate::harness::Harness;
@@ -199,85 +208,26 @@ mod tests {
     }
 
     #[test]
-    fn transducer_buffers_flatten_every_unit() {
-        let geometry = Geometry::new(vec![
-            Tixel::default(),
-            Tixel::new(Point3::new(0.0, 200.0, 0.0), UnitQuaternion::identity()),
-        ]);
-        let (positions, directions) = transducer_buffers(&geometry);
-        assert_eq!(positions.len(), 2 * Tixel::NUM_TRANSDUCERS);
-        assert_eq!(directions.len(), 2 * Tixel::NUM_TRANSDUCERS);
-        let second = geometry.iter().nth(1).unwrap().position(0);
-        assert_relative_eq!(
-            positions[Tixel::NUM_TRANSDUCERS][..],
-            [second.x, second.y, second.z, 0.0][..]
-        );
-        assert_relative_eq!(directions[0][..], [0.0, 0.0, 1.0, 0.0][..]);
-    }
-
-    #[test]
-    fn device_poses_round_trip_through_the_geometry() {
-        let geometry = Geometry::new(vec![
-            Tixel::default(),
-            Tixel::new(
-                Point3::new(210.0, -10.5, 300.0),
-                UnitQuaternion::from_euler_angles(0.3, -0.7, 1.1),
-            ),
-        ]);
-        let poses = device_poses(&geometry);
-        assert_eq!(poses[0].origin, [0.0; 3]);
-        assert_eq!(poses[0].rotation, [1.0, 0.0, 0.0, 0.0]);
-        let restored = geometry_from_poses(&poses).unwrap();
-        assert_eq!(restored.num_devices(), 2);
-        for (expected, actual) in geometry.iter().zip(restored.iter()) {
-            assert_relative_eq!(expected.position(0), actual.position(0), epsilon = 1e-4);
-            assert_relative_eq!(
-                expected.rotation().angle_to(&actual.rotation()),
-                0.0,
-                epsilon = 1e-4
-            );
-        }
-    }
-
-    #[test]
-    fn an_invalid_pose_is_refused() {
-        let pose = DevicePose {
-            origin: [0.0; 3],
-            rotation: [2.0, 0.0, 0.0, 0.0],
-        };
-        assert!(matches!(
-            geometry_from_poses(&[pose]),
-            Err(GeometryError::RotationNotUnit { unit: 0, .. })
+    fn a_resize_to_the_same_number_of_units_keeps_the_emulator() {
+        let mut emulator = Emulator::new(0, 2).unwrap();
+        let chain = Arc::clone(&emulator.running.as_ref().unwrap().chain);
+        emulator.resize(2).unwrap();
+        assert!(Arc::ptr_eq(
+            &emulator.running.as_ref().unwrap().chain,
+            &chain
         ));
-        assert_eq!(
-            geometry_from_poses(&[]).unwrap_err(),
-            GeometryError::UnitCountOutOfRange(0)
-        );
-        let identity = DevicePose {
-            origin: [0.0; 3],
-            rotation: [1.0, 0.0, 0.0, 0.0],
-        };
-        assert_eq!(
-            geometry_from_poses(&vec![identity; MAX_UNITS + 1]).unwrap_err(),
-            GeometryError::UnitCountOutOfRange(MAX_UNITS + 1)
-        );
-        assert_eq!(
-            geometry_from_poses(&[
-                identity,
-                DevicePose {
-                    origin: [f32::INFINITY, 0.0, 0.0],
-                    ..identity
-                }
-            ])
-            .unwrap_err(),
-            GeometryError::NonFinite { unit: 1 }
-        );
-        assert_eq!(
-            geometry_from_poses(&vec![identity; MAX_UNITS])
-                .unwrap()
-                .num_devices(),
-            MAX_UNITS
-        );
+        assert_eq!(emulator.sample(<[Unit]>::len), Some(2));
+    }
+
+    #[test]
+    fn a_resize_to_another_number_of_units_rebuilds_the_emulator_on_the_same_port() {
+        let mut emulator = Emulator::new(0, 1).unwrap();
+        let port = emulator.port();
+        emulator.resize(3).unwrap();
+        assert_eq!(emulator.sample(<[Unit]>::len), Some(3));
+        emulator.resize(1).unwrap();
+        assert_eq!(emulator.sample(<[Unit]>::len), Some(1));
+        assert_eq!(emulator.port(), port);
     }
 
     #[test]

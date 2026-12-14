@@ -2,8 +2,8 @@ use std::ffi::c_char;
 use std::num::{NonZeroU8, NonZeroUsize};
 
 use tixel_ffi_abi::{
-    IntensityBuffer, PhaseBuffer, TIXEL_ERR_INVALID_ARGUMENT, finish, first_error, handle_mut,
-    handle_ref, slice_ref, write_cstr, write_out,
+    IntensityBuffer, PhaseBuffer, finish, first_error, handle_mut, handle_ref, invalid_argument,
+    slice_ref, write_out,
 };
 use tixel_rs_core::geometry::{Tixel, TransducerMask};
 use tixel_rs_core::value::Intensity;
@@ -195,31 +195,28 @@ unsafe fn prepare<'a>(
         )
     }
 
-    let fail = |message: &str| {
-        unsafe { write_cstr(out_err, out_err_len, message) };
-        TIXEL_ERR_INVALID_ARGUMENT
-    };
-
     let Some(geometry) = (unsafe { handle_ref(geometry) }) else {
-        return Err(fail("null geometry"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "null geometry") });
     };
     let Some(phases) = (unsafe { handle_mut(phases) }) else {
-        return Err(fail("null phase buffer"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "null phase buffer") });
     };
     let Some(intensities) = (unsafe { handle_mut(intensities) }) else {
-        return Err(fail("null intensity buffer"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "null intensity buffer") });
     };
     let Some(constraint) = (unsafe { handle_ref(constraint) }) else {
-        return Err(fail("null constraint"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "null constraint") });
     };
     let Some(constraint) = to_constraint(constraint) else {
-        return Err(fail("unknown intensity constraint"));
+        return Err(unsafe {
+            invalid_argument(out_err, out_err_len, "unknown intensity constraint")
+        });
     };
     let Some(directivity) = to_directivity(directivity) else {
-        return Err(fail("unknown directivity"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "unknown directivity") });
     };
     let Some(foci) = (unsafe { slice_ref(foci, num_foci) }) else {
-        return Err(fail("null foci"));
+        return Err(unsafe { invalid_argument(out_err, out_err_len, "null foci") });
     };
     let foci = build_foci(foci);
     let mask = unsafe { build_mask(mask, geometry.num_devices()) };
@@ -300,8 +297,7 @@ pub unsafe extern "C" fn tixel_holo_gs(
     out_err_len: usize,
 ) -> i32 {
     let Some(repeat) = NonZeroUsize::new(repeat) else {
-        unsafe { write_cstr(out_err, out_err_len, "repeat must be >= 1") };
-        return TIXEL_ERR_INVALID_ARGUMENT;
+        return unsafe { invalid_argument(out_err, out_err_len, "repeat must be >= 1") };
     };
     let common = match unsafe {
         prepare(
@@ -355,8 +351,7 @@ pub unsafe extern "C" fn tixel_holo_gspat(
     out_err_len: usize,
 ) -> i32 {
     let Some(repeat) = NonZeroUsize::new(repeat) else {
-        unsafe { write_cstr(out_err, out_err_len, "repeat must be >= 1") };
-        return TIXEL_ERR_INVALID_ARGUMENT;
+        return unsafe { invalid_argument(out_err, out_err_len, "repeat must be >= 1") };
     };
     let common = match unsafe {
         prepare(
@@ -409,31 +404,32 @@ pub unsafe extern "C" fn tixel_holo_greedy(
     out_err: *mut c_char,
     out_err_len: usize,
 ) -> i32 {
-    let fail = |message: &str| {
-        unsafe { write_cstr(out_err, out_err_len, message) };
-        TIXEL_ERR_INVALID_ARGUMENT
-    };
-
     let Some(phase_quantization_levels) = NonZeroU8::new(phase_quantization_levels) else {
-        return fail("phase_quantization_levels must be >= 1");
+        return unsafe {
+            invalid_argument(
+                out_err,
+                out_err_len,
+                "phase_quantization_levels must be >= 1",
+            )
+        };
     };
     let Some(geometry) = (unsafe { handle_ref(geometry) }) else {
-        return fail("null geometry");
+        return unsafe { invalid_argument(out_err, out_err_len, "null geometry") };
     };
     let Some(intensities) = (unsafe { handle_ref(intensities) }) else {
-        return fail("null intensity buffer");
+        return unsafe { invalid_argument(out_err, out_err_len, "null intensity buffer") };
     };
     let Some(dst) = (unsafe { handle_mut(dst) }) else {
-        return fail("null phase buffer");
+        return unsafe { invalid_argument(out_err, out_err_len, "null phase buffer") };
     };
     let Some(directivity) = to_directivity(directivity) else {
-        return fail("unknown directivity");
+        return unsafe { invalid_argument(out_err, out_err_len, "unknown directivity") };
     };
     let Some(foci) = (unsafe { slice_ref(foci, num_foci) }) else {
-        return fail("null foci");
+        return unsafe { invalid_argument(out_err, out_err_len, "null foci") };
     };
     let Some(order) = (unsafe { slice_ref(order, order_len) }) else {
-        return fail("null order");
+        return unsafe { invalid_argument(out_err, out_err_len, "null order") };
     };
     let order: Vec<usize> = order.iter().map(|&index| index as usize).collect();
     let foci = build_foci(foci);
@@ -459,7 +455,7 @@ tixel_ffi_abi::export_abi_version!();
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tixel_ffi_abi::{Buffer, TIXEL_OK};
+    use tixel_ffi_abi::{Buffer, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK};
 
     fn geometry() -> Geometry {
         Geometry::new(vec![Tixel::default()])

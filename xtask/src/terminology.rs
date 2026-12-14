@@ -137,7 +137,7 @@ struct Hit {
     token: String,
 }
 
-pub fn run_terminology() -> Result<(), DynError> {
+pub fn run() -> Result<(), DynError> {
     let root = repo_root();
     let mut hits = BTreeSet::new();
     scan_api(&root, &mut hits)?;
@@ -167,7 +167,11 @@ fn scan_api(root: &Path, hits: &mut BTreeSet<Hit>) -> Result<(), DynError> {
         for file in walk(&dir)? {
             if file.extension().is_some_and(|e| e == "html") {
                 let text = html_text(&fs::read_to_string(&file)?);
-                let location = relative(&doc, &file);
+                let location = file
+                    .strip_prefix(&doc)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string();
                 check_text(&location, &text, hits);
             }
         }
@@ -194,7 +198,11 @@ fn scan_documents(root: &Path, hits: &mut BTreeSet<Hit>) -> Result<(), DynError>
         let Ok(content) = fs::read_to_string(&file) else {
             continue;
         };
-        let location = relative(root, &file);
+        let location = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .display()
+            .to_string();
         for (n, line) in content.lines().enumerate() {
             check_text(&format!("{location}:{}", n + 1), line, hits);
         }
@@ -209,7 +217,9 @@ fn scan_messages(root: &Path, hits: &mut BTreeSet<Hit>) -> Result<(), DynError> 
     ];
     for krate in API_CRATES {
         for file in tracked(root, &format!("crates/{krate}/src"))? {
-            if file.components().any(|c| c.as_os_str() == "instructions") {
+            if file.parent().is_some_and(|p| p.ends_with("instruction"))
+                && !file.ends_with("mod.rs")
+            {
                 continue;
             }
             scan_literals(root, &file, Some(TRIGGERS), hits)?;
@@ -259,7 +269,11 @@ fn scan_literals(
         return Ok(());
     }
     let content = fs::read_to_string(file)?;
-    let location = relative(root, file);
+    let location = file
+        .strip_prefix(root)
+        .unwrap_or(file)
+        .display()
+        .to_string();
     for (line, literal) in string_literals(&content, triggers) {
         check_text(&format!("{location}:{line}"), &literal, hits);
     }
@@ -501,13 +515,6 @@ fn tracked(root: &Path, dir: &str) -> Result<Vec<PathBuf>, DynError> {
         .lines()
         .map(|l| root.join(l))
         .collect())
-}
-
-fn relative(base: &Path, file: &Path) -> String {
-    file.strip_prefix(base)
-        .unwrap_or(file)
-        .display()
-        .to_string()
 }
 
 #[cfg(test)]

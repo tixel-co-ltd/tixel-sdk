@@ -9,8 +9,7 @@ use tokio::io::ReadBuf;
 use tokio::net::UdpSocket;
 use tokio::time::MissedTickBehavior;
 
-use crate::chain::{Chain, Destination};
-use crate::transport::WAVE_PERIOD;
+use crate::chain::{Chain, Destination, WAVE_PERIOD};
 
 const TICK_INTERVAL: Duration = Duration::from_millis(1);
 const RECV_BUFFER_BYTES: usize = 2048;
@@ -19,13 +18,6 @@ pub struct UdpEmulator {
     chain: Arc<Mutex<Chain>>,
     all_nodes: UdpSocket,
     units: Vec<UdpSocket>,
-}
-
-fn is_peer_gone(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
-    )
 }
 
 impl UdpEmulator {
@@ -95,7 +87,7 @@ impl UdpEmulator {
                     }
                 }
                 Some(Ok((dst, len, src))) => self.respond(dst, &buf[..len], src).await?,
-                Some(Err(e)) if is_peer_gone(&e) => {}
+                Some(Err(e)) if peer_gone(&e) => {}
                 Some(Err(e)) => return Err(e),
             }
         }
@@ -109,10 +101,17 @@ impl UdpEmulator {
             .handle(dst, datagram);
         for (unit, reply) in replies {
             match self.units[unit].send_to(&reply, src).await {
-                Err(e) if !is_peer_gone(&e) => return Err(e),
+                Err(e) if !peer_gone(&e) => return Err(e),
                 _ => {}
             }
         }
         Ok(())
     }
+}
+
+fn peer_gone(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
+    )
 }

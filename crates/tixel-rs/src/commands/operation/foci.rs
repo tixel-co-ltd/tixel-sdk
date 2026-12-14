@@ -1,8 +1,8 @@
-use crate::instruction::{MAX_COORD_SHIFT, MAX_FOCI, PATTERN_MAX_SAMPLES};
 use bytes::BytesMut;
 use tixel_protocol::{
     ConfigFociPatternRequest, ConfigFociTransducersRequest, FOCUS_COORD_LIMIT, FOCUS_LSB_MM,
-    FocusWord, SOUND_SPEED_SCALE, WritePatternFociRequest,
+    FocusWord, MAX_COORD_SHIFT, MAX_FOCI, PATTERN_MAX_SAMPLES, SOUND_SPEED_SCALE,
+    WritePatternFociRequest,
 };
 use tixel_rs_core::common::Velocity;
 use tixel_rs_core::geometry::{Device, Point3, Tixel};
@@ -10,7 +10,7 @@ use tixel_rs_core::protocol::Tag;
 use tixel_rs_core::value::{ControlPoints, PatternBank};
 use zerocopy::IntoBytes;
 
-use super::{Distribution, Operation, sealed};
+use super::{Distribution, Operation, check_device_layout, sealed};
 use crate::commands::Command;
 use crate::datagram::Expansion;
 use crate::error::{Error, PayloadError};
@@ -27,10 +27,6 @@ impl sealed::Sealed for ConfigFociPattern {}
 impl Operation for ConfigFociPattern {
     fn tag(&self) -> Tag {
         Tag::ArrayConfigFociPattern
-    }
-
-    fn distribution(&self) -> Distribution {
-        Distribution::Broadcast
     }
 
     fn encode(&self, _device: &Device, out: &mut BytesMut) -> Result<(), Error> {
@@ -85,13 +81,7 @@ impl Operation for ConfigFociTransducers {
     }
 
     fn encode(&self, device: &Device, out: &mut BytesMut) -> Result<(), Error> {
-        if device.num_transducers() != Tixel::NUM_TRANSDUCERS {
-            return Err(PayloadError::UnsupportedDeviceLayout {
-                device: device.idx(),
-                num_transducers: device.num_transducers(),
-            }
-            .into());
-        }
+        check_device_layout(device)?;
         if self.block_id == 0 || usize::from(self.block_id) > Tixel::BLOCKS_PER_LANE {
             return Err(PayloadError::FociBlockIdOutOfRange {
                 block_id: self.block_id,
@@ -126,6 +116,27 @@ pub struct WriteFociBuffer<'a> {
     pub points: &'a [ControlPoints],
 }
 
+impl Command for WriteFociBuffer<'_> {
+    fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
+        let chunk = samples_per_frame(usize::from(num_foci(self.points)?));
+        for (i, points) in self.points.chunks(chunk).enumerate() {
+            let index = self.start_index.saturating_add(i * chunk);
+            if index.saturating_add(points.len()) > usize::from(PATTERN_MAX_SAMPLES) {
+                return Err(PayloadError::PatternIndexOutOfRange {
+                    index: u16::try_from(index).unwrap_or(u16::MAX),
+                }
+                .into());
+            }
+            expansion.push_op(&WriteFociChunk {
+                bank: self.bank,
+                index: index as u16,
+                points,
+            })?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn num_foci(points: &[ControlPoints]) -> Result<u8, PayloadError> {
     let Some(first) = points.first() else {
         return Err(PayloadError::FociEmpty);
@@ -148,27 +159,6 @@ pub(crate) fn num_foci(points: &[ControlPoints]) -> Result<u8, PayloadError> {
         });
     }
     Ok(num_foci)
-}
-
-impl Command for WriteFociBuffer<'_> {
-    fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
-        let chunk = samples_per_frame(usize::from(num_foci(self.points)?));
-        for (i, points) in self.points.chunks(chunk).enumerate() {
-            let index = self.start_index.saturating_add(i * chunk);
-            if index.saturating_add(points.len()) > usize::from(PATTERN_MAX_SAMPLES) {
-                return Err(PayloadError::PatternIndexOutOfRange {
-                    index: u16::try_from(index).unwrap_or(u16::MAX),
-                }
-                .into());
-            }
-            expansion.push_op(&WriteFociChunk {
-                bank: self.bank,
-                index: index as u16,
-                points,
-            })?;
-        }
-        Ok(())
-    }
 }
 
 struct WriteFociChunk<'a> {
@@ -207,15 +197,15 @@ impl Operation for WriteFociChunk<'_> {
     }
 }
 
-pub(crate) fn quantize(mm: f32) -> Result<i32, Error> {
+pub(crate) fn quantize(mm: f32) -> Result<i32, PayloadError> {
     let units = tixel_rs_core::nalgebra::ComplexField::round(mm / FOCUS_LSB_MM);
     if !units.is_finite() || units.abs() > FOCUS_COORD_LIMIT as f32 {
-        return Err(PayloadError::FociCoordOutOfRange { mm }.into());
+        return Err(PayloadError::FociCoordOutOfRange { mm });
     }
     Ok(units as i32)
 }
 
-pub(crate) fn encode_focus(point: Point3<f32>, trailer: u8) -> Result<FocusWord, Error> {
+fn encode_focus(point: Point3<f32>, trailer: u8) -> Result<FocusWord, Error> {
     Ok(FocusWord::new()
         .with_x(quantize(point.x)?)
         .with_y(quantize(point.y)?)
@@ -226,7 +216,7 @@ pub(crate) fn encode_focus(point: Point3<f32>, trailer: u8) -> Result<FocusWord,
 const FOCI_UART_PAYLOAD_LIMIT: usize = 124;
 
 #[must_use]
-pub(crate) const fn samples_per_frame(num_foci: usize) -> usize {
+const fn samples_per_frame(num_foci: usize) -> usize {
     (FOCI_UART_PAYLOAD_LIMIT - size_of::<WritePatternFociRequest>())
         / (size_of::<FocusWord>() * num_foci)
 }
@@ -234,9 +224,12 @@ pub(crate) const fn samples_per_frame(num_foci: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use tixel_rs_core::geometry::Geometry;
+    use tixel_rs_core::value::{ControlPoint, Intensity, Phase};
+
+    use crate::datagram::Frames;
+    use crate::test_support::{geometry, payload};
 
     use super::*;
-    use crate::datagram::Frames;
 
     #[test]
     fn a_sound_speed_that_is_not_a_number_is_rejected() {
@@ -257,5 +250,64 @@ mod tests {
                 PayloadError::SoundSpeedOutOfRange { .. }
             ))
         ));
+    }
+
+    #[test]
+    fn config_foci_transducers_carries_one_lane_slot_per_lane_in_wire_order() {
+        let geometry = geometry(1);
+        let op = ConfigFociTransducers { block_id: 2 };
+        let mut buf = BytesMut::new();
+        op.encode(&geometry[0], &mut buf).unwrap();
+        assert_eq!(buf.len(), 2 + 4 * 14 * 8);
+        assert_eq!(&buf[..2], &[2, 0]);
+
+        let decode = |raw: u64, shift: u32| {
+            let v = ((raw >> shift) & 0x3_FFFF) as u32;
+            if v & 0x2_0000 == 0 {
+                v as i32
+            } else {
+                (v | 0xFFFC_0000) as i32
+            }
+        };
+        for lane in 0..Tixel::LANES {
+            for transducer in 0..Tixel::TRANSDUCERS_PER_BLOCK {
+                let entry = 2 + (lane * Tixel::TRANSDUCERS_PER_BLOCK + transducer) * 8;
+                let raw = u64::from_le_bytes(buf[entry..entry + 8].try_into().unwrap());
+                let wire = lane * Tixel::TRANSDUCERS_PER_LANE + 14 + transducer;
+                let expected = geometry[0].position(Tixel::grid_index(wire));
+                assert_eq!(decode(raw, 0), (expected.x / 0.025).round() as i32);
+                assert_eq!(decode(raw, 18), (expected.y / 0.025).round() as i32);
+                assert_eq!(decode(raw, 36), (expected.z / 0.025).round() as i32);
+                assert_eq!(raw >> 54, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn write_foci_buffer_packs_the_intensity_into_the_first_focus_and_offsets_after_it() {
+        let origin = crate::Point3::new(0.0, 0.0, 150.0);
+        let points = vec![ControlPoints::new(
+            [
+                ControlPoint::from(origin),
+                ControlPoint::new(origin, Phase(0x30)),
+            ],
+            Intensity(0x5A),
+        )];
+        let frames = Frames::encode(
+            &geometry(1),
+            WriteFociBuffer {
+                bank: PatternBank::B0,
+                start_index: 0,
+                points: &points,
+            },
+        )
+        .unwrap();
+        let buf = payload(&frames, 0, 0);
+        assert_eq!(buf.len(), 4 + 2 * 8);
+        let first = u64::from_le_bytes(buf[4..12].try_into().unwrap());
+        let second = u64::from_le_bytes(buf[12..20].try_into().unwrap());
+        assert_eq!((first >> 54) as u8, 0x5A);
+        assert_eq!((second >> 54) as u8, 0x30);
+        assert_eq!((first >> 36) & 0x3_FFFF, 6000);
     }
 }

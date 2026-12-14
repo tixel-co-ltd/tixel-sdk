@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 
 use crate::ffi::{build_release, ffi_dir};
-use crate::license::THIRD_PARTY;
-use crate::util::{DynError, cargo, repo_root, run};
+use crate::license::{THIRD_PARTY, notice};
+use crate::util::{self, DynError, cargo, repo_root};
 
 const SOLUTION: &str = "Tixel.slnx";
 
@@ -87,13 +87,13 @@ pub enum CsCmd {
     },
 }
 
-pub fn run_cs(cmd: CsCmd) -> Result<(), DynError> {
+pub fn run(cmd: CsCmd) -> Result<(), DynError> {
     let root = repo_root();
     let dir = root.join("bindings").join("csharp");
     match cmd {
         CsCmd::Build { debug } => {
             let config = if debug { "Debug" } else { "Release" };
-            run("dotnet", &["build", SOLUTION, "-c", config], &dir)
+            util::run("dotnet", &["build", SOLUTION, "-c", config], &dir)
         }
         CsCmd::Test => {
             let native = build_release(&root)?;
@@ -122,7 +122,7 @@ pub fn run_cs(cmd: CsCmd) -> Result<(), DynError> {
             }
             Ok(())
         }
-        CsCmd::Lint => run(
+        CsCmd::Lint => util::run(
             "dotnet",
             &[
                 "build",
@@ -139,7 +139,7 @@ pub fn run_cs(cmd: CsCmd) -> Result<(), DynError> {
             if !fix {
                 args.push("--verify-no-changes");
             }
-            run("dotnet", &args, &dir)
+            util::run("dotnet", &args, &dir)
         }
         CsCmd::Pack {
             native_dir,
@@ -184,7 +184,7 @@ fn pack(
         }
         write_notice(root, pkg, &pkg_dir.join(THIRD_PARTY), license)?;
         let proj = pkg_dir.join(format!("{}.csproj", pkg.assembly));
-        run(
+        util::run(
             "dotnet",
             &[
                 "pack",
@@ -207,32 +207,8 @@ pub fn write_notice(
     out: &Path,
     generate: bool,
 ) -> Result<(), DynError> {
-    if !generate {
-        std::fs::write(out, PLACEHOLDER)?;
-        return Ok(());
-    }
-    let config = root.join("about.toml").display().to_string();
-    let template = root.join("about.hbs").display().to_string();
-    let manifest = ffi_dir(root)
-        .join(pkg.ffi_crate)
-        .join("Cargo.toml")
-        .display()
-        .to_string();
-    let out = out.display().to_string();
-    cargo(
-        &[
-            "about",
-            "generate",
-            "-c",
-            &config,
-            "--manifest-path",
-            &manifest,
-            &template,
-            "-o",
-            &out,
-        ],
-        root,
-    )
+    let manifest = ffi_dir(root).join(pkg.ffi_crate).join("Cargo.toml");
+    notice(root, &manifest, out, generate, PLACEHOLDER)
 }
 
 pub fn native_file(rid: &str, lib: &str) -> String {

@@ -197,7 +197,9 @@ impl SamplingConfig {
     #[new]
     fn new(value: &Bound<'_, PyAny>) -> PyResult<Self> {
         if let Ok(freq) = value.extract::<Freq>() {
-            return freq.sampling_config().map(Self).map_err(invalid_argument);
+            return CoreSamplingConfig::from_freq(freq.0)
+                .map(Self)
+                .map_err(invalid_argument);
         }
         if let Ok(period) = value.extract::<Duration>() {
             return CoreSamplingConfig::from_period(period.0)

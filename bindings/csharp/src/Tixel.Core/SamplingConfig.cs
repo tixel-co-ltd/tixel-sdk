@@ -60,8 +60,6 @@ namespace Tixel
             return _divide;
         }
 
-        internal ushort DivideForNative() => Divide();
-
         public Freq Freq() => (float)Params.UltrasoundFreqHz / Divide() * Units.Hz;
 
         public TimeSpan Period() => TimeSpan.FromTicks(Params.UltrasoundPeriod.Ticks * Divide());

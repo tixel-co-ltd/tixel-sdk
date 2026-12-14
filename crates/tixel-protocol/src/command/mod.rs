@@ -1,5 +1,5 @@
 mod buf;
-mod clear;
+mod clear_diag;
 mod device_info;
 mod echo;
 mod fault;
@@ -18,7 +18,7 @@ mod sync_diag;
 mod unit_info;
 
 pub use buf::{ARRAY_WRITE_BUF_MAX_CHUNK, GATEWAY_WRITE_BUF_MAX_CHUNK, WriteBufRequest};
-pub use clear::{
+pub use clear_diag::{
     CLEAR_DIAG_ALL, CLEAR_DIAG_FAULT, CLEAR_DIAG_RELAY, CLEAR_DIAG_SYNC, ClearDiagRequest,
 };
 pub use device_info::{ARRAY_UID_LEN, ArrayDeviceInfo, DeviceInfoResponse, GATEWAY_UID_LEN};
@@ -78,53 +78,3 @@ pub use unit_info::{
     AssignIdRequest, DOWNSTREAM_BLOCKED_FLAG, DOWNSTREAM_LINK_FLAG, DownstreamFlagsResponse,
     FAILSAFE_FLAG, UnitInfoResponse,
 };
-
-#[cfg(test)]
-mod layout {
-    use super::*;
-
-    /// The Gateway forwards these payloads to the Array Modules byte for byte, so their size is
-    /// part of the protocol and not free to change.
-    #[test]
-    fn request_payloads_keep_their_wire_size() {
-        assert_eq!(size_of::<WritePatternComponentRequest>(), 4);
-        assert_eq!(size_of::<WritePatternPackedRequest>(), 4);
-        assert_eq!(size_of::<ConfigPatternRequest>(), 8);
-        assert_eq!(size_of::<ChangePatternBankRequest>(), 2);
-        assert_eq!(size_of::<ChangeModulationBankRequest>(), 2);
-        assert_eq!(size_of::<ClearDiagRequest>(), 1);
-        assert_eq!(size_of::<ConfigFociPatternRequest>(), 4);
-        assert_eq!(size_of::<ConfigFociTransducersRequest>(), 2);
-        assert_eq!(size_of::<WritePatternFociRequest>(), 4);
-        assert_eq!(size_of::<ConfigModulationRequest>(), 8);
-        assert_eq!(size_of::<ConfigSilencerRequest>(), 6);
-        assert_eq!(size_of::<WriteBufRequest>(), 6);
-        assert_eq!(size_of::<CheckFirmwareBufRequest>(), 4);
-        assert_eq!(size_of::<FlashFirmwareRequest>(), 4);
-        assert_eq!(size_of::<ReadFirmwareVersionResponse>(), 4);
-        assert_eq!(size_of::<UnitInfoResponse>(), 2);
-        assert_eq!(size_of::<DeviceInfoResponse>(), 16);
-        assert_eq!(size_of::<ArrayDeviceInfo>(), 12);
-        assert_eq!(size_of::<DownstreamFlagsResponse>(), 1);
-        assert_eq!(size_of::<ReadLastFaultResponse>(), 64);
-        assert_eq!(size_of::<ReadSyncDiagResponse>(), 42);
-        assert_eq!(size_of::<ReadPhaseCorrectionResponse>(), 14);
-        assert_eq!(size_of::<SyncStatus>(), 36);
-        assert_eq!(size_of::<GatewayConfigPayload>(), 48);
-    }
-
-    #[test]
-    fn multi_byte_fields_are_little_endian_on_the_wire() {
-        use zerocopy::IntoBytes;
-
-        let req = ConfigPatternRequest {
-            bank: crate::PatternBank::B1,
-            reserved: 0,
-            divider: 0x0201.into(),
-            size: 0x0403.into(),
-            rep: 0x0605.into(),
-        };
-
-        assert_eq!(req.as_bytes(), &[1, 0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
-    }
-}

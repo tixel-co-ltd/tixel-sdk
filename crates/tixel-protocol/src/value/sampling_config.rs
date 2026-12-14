@@ -7,9 +7,7 @@
 use core::{num::NonZeroU16, time::Duration};
 
 use super::freq::{Freq, Hz};
-use crate::params::ULTRASOUND_FREQ_HZ;
-
-pub const ULTRASOUND_PERIOD: Duration = Duration::from_micros(25);
+use crate::params::{ULTRASOUND_FREQ_HZ, ULTRASOUND_PERIOD};
 
 #[derive(Debug, PartialEq, Clone, thiserror::Error)]
 #[non_exhaustive]
@@ -26,10 +24,6 @@ pub enum SamplingConfigError {
 
 const PERIOD_MAX: Duration =
     Duration::from_micros(u16::MAX as u64 * ULTRASOUND_PERIOD.as_micros() as u64);
-
-fn at_least_one(value: u16) -> NonZeroU16 {
-    NonZeroU16::new(value).unwrap_or(NonZeroU16::MIN)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SamplingConfig(NonZeroU16);
@@ -56,7 +50,7 @@ impl SamplingConfig {
         if (divide - f64::from(nearest)).abs() > f64::from(nearest) * f32::EPSILON as f64 * 4.0 {
             return Err(SamplingConfigError::FreqInvalid(freq));
         }
-        Ok(Self(at_least_one(nearest)))
+        Ok(Self(NonZeroU16::new(nearest).unwrap_or(NonZeroU16::MIN)))
     }
 
     pub fn from_period(period: Duration) -> Result<Self, SamplingConfigError> {
@@ -73,9 +67,10 @@ impl SamplingConfig {
         {
             return Err(SamplingConfigError::PeriodInvalid(period));
         }
-        Ok(Self(at_least_one(
-            (period.as_nanos() / ULTRASOUND_PERIOD.as_nanos()) as u16,
-        )))
+        Ok(Self(
+            NonZeroU16::new((period.as_nanos() / ULTRASOUND_PERIOD.as_nanos()) as u16)
+                .unwrap_or(NonZeroU16::MIN),
+        ))
     }
 
     #[must_use]

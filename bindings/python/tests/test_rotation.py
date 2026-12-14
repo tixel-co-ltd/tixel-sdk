@@ -1,6 +1,6 @@
 import subprocess
 import sys
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -13,10 +13,6 @@ from tixel.units import deg, rad
 
 ORDERS = ["XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX", "XYX", "XZX", "YXY", "YZY", "ZXZ", "ZYZ"]
 ANGLES_DEG = (10.0, 20.0, 30.0)
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 def rotation_of(rotation: Any) -> npt.NDArray[np.float32]:
@@ -85,7 +81,7 @@ def test_scipy_rotation_equivalence() -> None:
 
 def test_invalid_rotation_raises() -> None:
     with pytest.raises(TypeError, match="scalar-first"):
-        Tixel([0.0, 0.0, 0.0], loose("not a rotation"))
+        Tixel([0.0, 0.0, 0.0], cast(Any, "not a rotation"))
 
 
 def test_an_omitted_rotation_is_the_identity() -> None:

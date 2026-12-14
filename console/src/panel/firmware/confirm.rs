@@ -15,19 +15,18 @@ pub(super) struct Versions {
     pub current: Vec<Current>,
 }
 
-#[derive(PartialEq, Eq, Debug)]
-pub(super) enum Answer {
-    Pending,
-    Update,
-    Cancel,
+pub(super) fn outcome(logs: &[String]) -> Result<Versions, String> {
+    if logs.last().map(String::as_str) != Some(FINISHED) {
+        return Err("reading the current firmware versions failed; see the log below".to_string());
+    }
+    let versions = parse(logs);
+    if versions.current.is_empty() {
+        return Err("no device reported its firmware version; see the log below".to_string());
+    }
+    Ok(versions)
 }
 
-pub(super) struct Confirm {
-    pub versions: Versions,
-    pub force: bool,
-}
-
-pub(super) fn parse(logs: &[String]) -> Versions {
+fn parse(logs: &[String]) -> Versions {
     let mut versions = Versions::default();
     for line in logs {
         if let Some(version) = line.strip_prefix("bundle = ") {
@@ -46,15 +45,16 @@ pub(super) fn parse(logs: &[String]) -> Versions {
     versions
 }
 
-pub(super) fn outcome(logs: &[String]) -> Result<Versions, String> {
-    if logs.last().map(String::as_str) != Some(FINISHED) {
-        return Err("reading the current firmware versions failed; see the log below".to_string());
-    }
-    let versions = parse(logs);
-    if versions.current.is_empty() {
-        return Err("no device reported its firmware version; see the log below".to_string());
-    }
-    Ok(versions)
+#[derive(PartialEq, Eq, Debug)]
+pub(super) enum Answer {
+    Pending,
+    Update,
+    Cancel,
+}
+
+pub(super) struct Confirm {
+    pub versions: Versions,
+    pub force: bool,
 }
 
 impl Confirm {

@@ -2,7 +2,7 @@ import datetime
 import subprocess
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -17,10 +17,6 @@ from tixel.geometry import Tixel, EulerAngles, Geometry, offset, point
 from tixel.units import Hz, deg, m, mm, s
 from tixel.value import ControlPoint, Phase
 from tixel_pattern_holo import Pa
-
-
-def loose(value: object) -> Any:
-    return value
 
 
 class NanosLookalike:
@@ -39,11 +35,11 @@ def two_devices() -> Geometry:
 
 def test_fixed_update_rate_has_no_defaults() -> None:
     with pytest.raises(TypeError):
-        loose(FixedUpdateRate)()
+        cast(Any, FixedUpdateRate)()
     with pytest.raises(TypeError):
-        loose(FixedUpdateRate)(intensity=256)
+        cast(Any, FixedUpdateRate)(intensity=256)
     with pytest.raises(TypeError):
-        loose(FixedUpdateRate)(phase=256)
+        cast(Any, FixedUpdateRate)(phase=256)
     SetSilencer(FixedUpdateRate(256, 256))
     SetSilencer(FixedUpdateRate(intensity=1, phase=2))
     SetSilencer(FixedCompletionTime())
@@ -78,10 +74,10 @@ def test_a_masked_transducer_mask_is_validated_on_use_not_on_construction() -> N
 )
 def test_time_arguments_accept_only_a_duration(value: object) -> None:
     with pytest.raises(TypeError, match="expected a Duration"):
-        FixedCompletionTime(intensity=loose(value), phase=tixel.Duration.from_micros(1000))
+        FixedCompletionTime(intensity=cast(Any, value), phase=tixel.Duration.from_micros(1000))
     if value is not None:
         with pytest.raises(TypeError, match="expected a Duration"):
-            tixel.FirmwareConfig(watchdog_timeout=loose(value))
+            tixel.FirmwareConfig(watchdog_timeout=cast(Any, value))
 
 
 @pytest.mark.parametrize(
@@ -91,7 +87,7 @@ def test_time_arguments_accept_only_a_duration(value: object) -> None:
 )
 def test_sampling_periods_accept_only_a_duration(value: object) -> None:
     with pytest.raises(TypeError):
-        tixel.value.SamplingConfig(loose(value))
+        tixel.value.SamplingConfig(cast(Any, value))
 
 
 def test_a_duration_is_accepted_wherever_time_is_taken() -> None:
@@ -143,7 +139,7 @@ def test_tixel_rotation_is_a_scalar_first_quaternion() -> None:
     )
 
     with pytest.raises(TypeError):
-        Tixel([0.0, 0.0, 0.0], loose(None))
+        Tixel([0.0, 0.0, 0.0], cast(Any, None))
 
 
 def test_rust_defaults_are_available_without_arguments() -> None:

@@ -57,7 +57,7 @@ pub enum CheckCmd {
     },
 }
 
-pub fn run_check(cmd: CheckCmd) -> Result<(), DynError> {
+pub fn run(cmd: CheckCmd) -> Result<(), DynError> {
     let root = repo_root();
     let target = |name: &str| root.join("target").join(name).display().to_string();
     match cmd {
@@ -126,7 +126,7 @@ pub fn run_check(cmd: CheckCmd) -> Result<(), DynError> {
             let output = target("mutants");
             let scratch = target("mutants-scratch");
             std::fs::create_dir_all(&scratch)?;
-            let packages = package_args(&selection(&package, MUTANTS_PACKAGES));
+            let packages = scope_args(&selection(&package, MUTANTS_PACKAGES));
             let mut args = vec!["mutants", "--output", &output, "--gitignore", "true"];
             args.extend(packages.iter().map(String::as_str));
             if list {
@@ -148,18 +148,14 @@ fn selection(requested: &[String], fallback: &[&str]) -> Vec<String> {
     }
 }
 
-fn package_args(packages: &[String]) -> Vec<String> {
-    packages
-        .iter()
-        .flat_map(|name| ["--package".to_owned(), name.clone()])
-        .collect()
-}
-
 fn scope_args(packages: &[String]) -> Vec<String> {
     if packages.is_empty() {
         vec!["--workspace".to_owned()]
     } else {
-        package_args(packages)
+        packages
+            .iter()
+            .flat_map(|name| ["--package".to_owned(), name.clone()])
+            .collect()
     }
 }
 

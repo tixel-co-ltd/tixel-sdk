@@ -1,12 +1,9 @@
 use glam::{
-    EulerRot, Mat3, Mat4, Quat, Vec2, Vec3,
+    Mat3, Mat4, Quat, Vec2, Vec3,
     camera::rh::{proj::directx::perspective, view::look_at_mat4},
 };
 
-fn quat_to_euler_deg(q: Quat) -> Vec3 {
-    let (x, y, z) = q.to_euler(EulerRot::XYZ);
-    Vec3::new(x.to_degrees(), y.to_degrees(), z.to_degrees())
-}
+use super::{quat_from_euler_deg, quat_to_euler_deg};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Camera {
@@ -21,16 +18,7 @@ pub(crate) struct Camera {
 
 impl Camera {
     fn quat(&self) -> Quat {
-        Quat::from_euler(
-            EulerRot::XYZ,
-            self.rot.x.to_radians(),
-            self.rot.y.to_radians(),
-            self.rot.z.to_radians(),
-        )
-    }
-
-    pub(crate) fn eye(&self) -> Vec3 {
-        self.pos
+        quat_from_euler_deg(self.rot)
     }
 
     pub(crate) fn aim_at_pivot(&mut self) {

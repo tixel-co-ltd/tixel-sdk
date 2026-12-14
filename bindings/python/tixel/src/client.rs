@@ -2,14 +2,15 @@ use std::time::Duration;
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
+use tixel_python_capsule::convert::{
+    duration_to_py, extract_duration, geometry_to_py, none_or_duration,
+};
 use tixel_python_capsule::error::client as client_error;
-use tixel_python_capsule::extract::{duration_to_py, extract_duration, geometry_to_py};
 use tixel_python_capsule::{capsule_of, geometry_from_capsule};
 use tixel_rs::{FirmwareConfig as CoreFirmwareConfig, Frames, Geometry};
 
-use crate::datagram::{Expand, command_of};
 use crate::future::{Completed, future_into_py};
-use crate::udp::none_or_duration;
+use crate::push_command::{Expand, command_of};
 
 #[pyclass(name = "FirmwareVersion", module = "tixel", eq, ord, hash, frozen)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -174,6 +175,14 @@ impl Client {
         let client = self.shared()?;
         future_into_py(py, async move { call(client).await.map(|()| Completed) })
     }
+
+    fn encode(&self, command: &Bound<'_, PyAny>) -> PyResult<(tixel_binding_rt::Client, Frames)> {
+        let client = self.shared()?;
+        let command = command_of(command, &self.geometry)?;
+        let frames =
+            Frames::encode(client.geometry(), Expand(command.as_ref())).map_err(client_error)?;
+        Ok((client, frames))
+    }
 }
 
 #[pymethods]
@@ -250,10 +259,7 @@ impl Client {
         py: Python<'py>,
         command: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.shared()?;
-        let command = command_of(command, &self.geometry)?;
-        let frames =
-            Frames::encode(client.geometry(), Expand(command.as_ref())).map_err(client_error)?;
+        let (client, frames) = self.encode(command)?;
         future_into_py(
             py,
             async move { client.send(&frames).await.map(|()| Completed) },
@@ -265,10 +271,7 @@ impl Client {
         py: Python<'py>,
         command: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.shared()?;
-        let command = command_of(command, &self.geometry)?;
-        let frames =
-            Frames::encode(client.geometry(), Expand(command.as_ref())).map_err(client_error)?;
+        let (client, frames) = self.encode(command)?;
         future_into_py(py, async move {
             client.send_streaming(&frames).await.map(|()| Completed)
         })
@@ -287,4 +290,11 @@ impl Client {
     ) {
         self.inner = None;
     }
+}
+
+pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<Client>()?;
+    m.add_class::<FirmwareVersion>()?;
+    m.add_class::<FirmwareConfig>()?;
+    Ok(())
 }

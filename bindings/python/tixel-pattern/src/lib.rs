@@ -2,25 +2,25 @@ use pyo3::exceptions::{PyIndexError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::PyCapsule;
 use tixel_python_capsule::cell::{BufferCell, ExclusiveGuard, SharedGuard};
-use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::{
+use tixel_python_capsule::convert::{
     extract_angle, extract_direction, extract_length, extract_point, extract_u8, extract_velocity,
     length_to_py,
 };
+use tixel_python_capsule::error::invalid_argument;
 use tixel_python_capsule::numpy;
 use tixel_python_capsule::{capsule_of, geometry_from_capsule};
-use tixel_rs_core::Length;
 use tixel_rs_core::geometry::Tixel;
 use tixel_rs_core::geometry::TransducerMask as CoreTransducerMask;
 use tixel_rs_core::value::{Intensity, Phase};
+use tixel_rs_core::{Geometry, Length};
 use zerocopy::{FromBytes, IntoBytes};
 
 fn phase_to_py(py: Python<'_>, phase: Phase) -> PyResult<Py<PyAny>> {
-    Ok(tixel_python_capsule::extract::phase_to_py(py, phase)?.unbind())
+    Ok(tixel_python_capsule::convert::phase_to_py(py, phase)?.unbind())
 }
 
 fn intensity_to_py(py: Python<'_>, intensity: Intensity) -> PyResult<Py<PyAny>> {
-    Ok(tixel_python_capsule::extract::intensity_to_py(py, intensity)?.unbind())
+    Ok(tixel_python_capsule::convert::intensity_to_py(py, intensity)?.unbind())
 }
 
 fn extract_intensity(obj: &Bound<'_, PyAny>) -> PyResult<Intensity> {
@@ -47,10 +47,6 @@ macro_rules! buffer_class {
         pub struct $buffer(BufferCell<$ty>);
 
         impl $buffer {
-            fn from_vec(inner: Vec<Vec<$ty>>) -> Self {
-                Self(BufferCell::new(inner))
-            }
-
             fn read(&self) -> PyResult<SharedGuard<'_, $ty>> {
                 Ok(self.0.try_read()?)
             }
@@ -64,7 +60,10 @@ macro_rules! buffer_class {
         impl $buffer {
             #[staticmethod]
             fn _with_num_devices(num_devices: usize) -> Self {
-                Self::from_vec(vec![vec![$init; Tixel::NUM_TRANSDUCERS]; num_devices])
+                Self(BufferCell::new(vec![
+                    vec![$init; Tixel::NUM_TRANSDUCERS];
+                    num_devices
+                ]))
             }
 
             #[staticmethod]
@@ -76,7 +75,7 @@ macro_rules! buffer_class {
                         .chunks_exact(Tixel::NUM_TRANSDUCERS)
                         .map(<[$ty]>::to_vec)
                         .collect::<Vec<Vec<$ty>>>();
-                    return Ok($buffer::from_vec(inner));
+                    return Ok($buffer(BufferCell::new(inner)));
                 }
                 let values: Vec<Vec<Bound<'_, PyAny>>> = values.extract().map_err(|e| {
                     PyTypeError::new_err(format!(
@@ -94,7 +93,7 @@ macro_rules! buffer_class {
                     }
                     inner.push(device.iter().map($extract).collect::<PyResult<Vec<_>>>()?);
                 }
-                Ok($buffer::from_vec(inner))
+                Ok($buffer(BufferCell::new(inner)))
             }
 
             fn copy_from(&self, values: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -198,6 +197,23 @@ buffer_class!(
     tixel_python_capsule::intensity_capsule
 );
 
+fn fill<T>(
+    geometry: &Bound<'_, PyAny>,
+    mut dst: ExclusiveGuard<'_, T>,
+    f: impl FnOnce(&Geometry, &mut [Vec<T>]) -> PyResult<()>,
+) -> PyResult<()> {
+    let capsule = capsule_of(geometry)?;
+    let geometry = geometry_from_capsule(&capsule)?;
+    if dst.len() != geometry.num_devices() {
+        return Err(invalid_argument(format!(
+            "dst must have one slot per device: the geometry has {} devices, but dst has {}",
+            geometry.num_devices(),
+            dst.len()
+        )));
+    }
+    f(geometry, &mut dst)
+}
+
 #[pyfunction]
 fn wavelength<'py>(sound_speed: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     length_to_py(
@@ -214,13 +230,11 @@ fn focus(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, PhaseBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    let target = extract_point(target)?;
-    tixel_rs_pattern::focus(geometry, target, extract_length(wavelength)?, &mut dst);
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        let target = extract_point(target)?;
+        tixel_rs_pattern::focus(geometry, target, extract_length(wavelength)?, dst);
+        Ok(())
+    })
 }
 
 #[pyfunction]
@@ -231,13 +245,11 @@ fn plane(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, PhaseBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    let direction = extract_direction(direction)?;
-    tixel_rs_pattern::plane(geometry, direction, extract_length(wavelength)?, &mut dst);
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        let direction = extract_direction(direction)?;
+        tixel_rs_pattern::plane(geometry, direction, extract_length(wavelength)?, dst);
+        Ok(())
+    })
 }
 
 #[pyfunction]
@@ -250,22 +262,20 @@ fn bessel(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, PhaseBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    let apex = extract_point(apex)?;
-    let direction = extract_direction(direction)?;
-    let theta = extract_angle(theta)?;
-    tixel_rs_pattern::bessel(
-        geometry,
-        apex,
-        direction,
-        theta,
-        extract_length(wavelength)?,
-        &mut dst,
-    );
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        let apex = extract_point(apex)?;
+        let direction = extract_direction(direction)?;
+        let theta = extract_angle(theta)?;
+        tixel_rs_pattern::bessel(
+            geometry,
+            apex,
+            direction,
+            theta,
+            extract_length(wavelength)?,
+            dst,
+        );
+        Ok(())
+    })
 }
 
 fn check_waist(waist: Length) -> PyResult<()> {
@@ -287,18 +297,6 @@ fn check_order(name: &str, order: u32) -> PyResult<()> {
     }
 }
 
-fn check_slots<T>(geometry: &tixel_rs_core::Geometry, dst: &[Vec<T>]) -> PyResult<()> {
-    if dst.len() == geometry.num_devices() {
-        Ok(())
-    } else {
-        Err(invalid_argument(format!(
-            "dst must have one slot per device: the geometry has {} devices, but dst has {}",
-            geometry.num_devices(),
-            dst.len()
-        )))
-    }
-}
-
 #[pyclass(name = "LaguerreGaussianOption", module = "tixel_pattern", eq, frozen)]
 #[derive(PartialEq)]
 pub struct LaguerreGaussianOption(tixel_rs_pattern::LaguerreGaussianOption);
@@ -309,6 +307,12 @@ impl LaguerreGaussianOption {
         check_order("p", self.0.p)?;
         Ok(self.0)
     }
+}
+
+fn extract_lg_option(
+    option: &Bound<'_, PyAny>,
+) -> PyResult<tixel_rs_pattern::LaguerreGaussianOption> {
+    option.cast::<LaguerreGaussianOption>()?.get().checked()
 }
 
 #[pymethods]
@@ -352,6 +356,12 @@ impl HermiteGaussianOption {
     }
 }
 
+fn extract_hg_option(
+    option: &Bound<'_, PyAny>,
+) -> PyResult<tixel_rs_pattern::HermiteGaussianOption> {
+    option.cast::<HermiteGaussianOption>()?.get().checked()
+}
+
 #[pymethods]
 impl HermiteGaussianOption {
     #[new]
@@ -390,19 +400,17 @@ fn laguerre_gaussian_phase(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, PhaseBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    tixel_rs_pattern::laguerre_gaussian_phase(
-        geometry,
-        extract_point(target)?,
-        extract_direction(axis)?,
-        option.checked()?,
-        extract_length(wavelength)?,
-        &mut dst,
-    );
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        tixel_rs_pattern::laguerre_gaussian_phase(
+            geometry,
+            extract_point(target)?,
+            extract_direction(axis)?,
+            option.checked()?,
+            extract_length(wavelength)?,
+            dst,
+        );
+        Ok(())
+    })
 }
 
 #[pyfunction]
@@ -415,19 +423,17 @@ fn laguerre_gaussian_intensity(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, IntensityBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    tixel_rs_pattern::laguerre_gaussian_intensity(
-        geometry,
-        extract_point(target)?,
-        extract_direction(axis)?,
-        option.checked()?,
-        extract_length(wavelength)?,
-        &mut dst,
-    );
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        tixel_rs_pattern::laguerre_gaussian_intensity(
+            geometry,
+            extract_point(target)?,
+            extract_direction(axis)?,
+            option.checked()?,
+            extract_length(wavelength)?,
+            dst,
+        );
+        Ok(())
+    })
 }
 
 #[pyfunction]
@@ -441,20 +447,18 @@ fn hermite_gaussian_phase(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, PhaseBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    tixel_rs_pattern::hermite_gaussian_phase(
-        geometry,
-        extract_point(target)?,
-        extract_direction(axis)?,
-        extract_direction(x_dir)?,
-        option.checked()?,
-        extract_length(wavelength)?,
-        &mut dst,
-    );
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        tixel_rs_pattern::hermite_gaussian_phase(
+            geometry,
+            extract_point(target)?,
+            extract_direction(axis)?,
+            extract_direction(x_dir)?,
+            option.checked()?,
+            extract_length(wavelength)?,
+            dst,
+        );
+        Ok(())
+    })
 }
 
 #[pyfunction]
@@ -468,20 +472,18 @@ fn hermite_gaussian_intensity(
     wavelength: &Bound<'_, PyAny>,
     dst: PyRef<'_, IntensityBuffer>,
 ) -> PyResult<()> {
-    let mut dst = dst.write()?;
-    let capsule = capsule_of(geometry)?;
-    let geometry = geometry_from_capsule(&capsule)?;
-    check_slots(geometry, &dst)?;
-    tixel_rs_pattern::hermite_gaussian_intensity(
-        geometry,
-        extract_point(target)?,
-        extract_direction(axis)?,
-        extract_direction(x_dir)?,
-        option.checked()?,
-        extract_length(wavelength)?,
-        &mut dst,
-    );
-    Ok(())
+    fill(geometry, dst.write()?, |geometry, dst| {
+        tixel_rs_pattern::hermite_gaussian_intensity(
+            geometry,
+            extract_point(target)?,
+            extract_direction(axis)?,
+            extract_direction(x_dir)?,
+            option.checked()?,
+            extract_length(wavelength)?,
+            dst,
+        );
+        Ok(())
+    })
 }
 
 macro_rules! transducer_fn {
@@ -498,18 +500,6 @@ macro_rules! transducer_fn {
             )
         }
     };
-}
-
-fn extract_lg_option(
-    option: &Bound<'_, PyAny>,
-) -> PyResult<tixel_rs_pattern::LaguerreGaussianOption> {
-    option.cast::<LaguerreGaussianOption>()?.get().checked()
-}
-
-fn extract_hg_option(
-    option: &Bound<'_, PyAny>,
-) -> PyResult<tixel_rs_pattern::HermiteGaussianOption> {
-    option.cast::<HermiteGaussianOption>()?.get().checked()
 }
 
 transducer_fn!(
@@ -553,6 +543,7 @@ transducer_fn!(
         wavelength: extract_length
     )
 );
+
 #[pyclass(name = "TransducerMask", module = "tixel_pattern", from_py_object)]
 #[derive(Clone)]
 pub struct TransducerMask {

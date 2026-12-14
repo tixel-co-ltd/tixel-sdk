@@ -1,78 +1,19 @@
 use pyo3::exceptions::{PyIndexError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::PyCapsule;
+use tixel_python_capsule::convert::{
+    angle_to_py, extract_angle, extract_freq, extract_sampling_config, freq_to_py,
+};
 use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::{angle_to_py, extract_angle, extract_sampling_config};
 use tixel_python_capsule::modulation_into_capsule;
 use tixel_python_capsule::numpy;
 use tixel_rs_core::common::Angle;
 use tixel_rs_core::params::MOD_BUFFER_SAMPLES;
-use tixel_rs_core::units::Hz;
 use tixel_rs_core::value::SamplingConfig;
 use tixel_rs_modulation::{
     FourierOption as CoreFourierOption, SineComponent as CoreSineComponent,
     SineOption as CoreSineOption, SquareOption as CoreSquareOption,
 };
-
-fn freq_hz(freq: &Bound<'_, PyAny>) -> PyResult<f32> {
-    freq.getattr("hz").and_then(|v| v.extract()).map_err(|_| {
-        PyTypeError::new_err(
-            "frequency must carry a unit, e.g. 200 * Hz (bare numbers are no longer accepted)",
-        )
-    })
-}
-
-#[pyclass(name = "SineOption", module = "tixel_modulation", eq, frozen)]
-#[derive(Clone, Copy, PartialEq)]
-pub struct SineOption(pub(crate) CoreSineOption);
-
-#[pymethods]
-impl SineOption {
-    #[new]
-    #[pyo3(signature = (
-        amplitude = CoreSineOption::default().amplitude,
-        offset = CoreSineOption::default().offset,
-        phase = CoreSineOption::default().phase,
-        clamp = CoreSineOption::default().clamp,
-    ))]
-    fn new(
-        amplitude: u8,
-        offset: u8,
-        #[pyo3(from_py_with = extract_angle)] phase: Angle,
-        clamp: bool,
-    ) -> Self {
-        Self(CoreSineOption {
-            amplitude,
-            offset,
-            phase,
-            clamp,
-        })
-    }
-
-    #[getter]
-    fn amplitude(&self) -> u8 {
-        self.0.amplitude
-    }
-
-    #[getter]
-    fn offset(&self) -> u8 {
-        self.0.offset
-    }
-
-    #[getter]
-    fn phase<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        angle_to_py(py, self.0.phase)
-    }
-
-    #[getter]
-    fn clamp(&self) -> bool {
-        self.0.clamp
-    }
-
-    fn __repr__(&self) -> String {
-        format!("{:?}", self.0)
-    }
-}
 
 #[pyclass(name = "ModulationBuffer", module = "tixel_modulation")]
 pub struct ModulationBuffer {
@@ -157,6 +98,58 @@ fn modulation_buffer() -> ModulationBuffer {
     }
 }
 
+#[pyclass(name = "SineOption", module = "tixel_modulation", eq, frozen)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct SineOption(pub(crate) CoreSineOption);
+
+#[pymethods]
+impl SineOption {
+    #[new]
+    #[pyo3(signature = (
+        amplitude = CoreSineOption::default().amplitude,
+        offset = CoreSineOption::default().offset,
+        phase = CoreSineOption::default().phase,
+        clamp = CoreSineOption::default().clamp,
+    ))]
+    fn new(
+        amplitude: u8,
+        offset: u8,
+        #[pyo3(from_py_with = extract_angle)] phase: Angle,
+        clamp: bool,
+    ) -> Self {
+        Self(CoreSineOption {
+            amplitude,
+            offset,
+            phase,
+            clamp,
+        })
+    }
+
+    #[getter]
+    fn amplitude(&self) -> u8 {
+        self.0.amplitude
+    }
+
+    #[getter]
+    fn offset(&self) -> u8 {
+        self.0.offset
+    }
+
+    #[getter]
+    fn phase<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        angle_to_py(py, self.0.phase)
+    }
+
+    #[getter]
+    fn clamp(&self) -> bool {
+        self.0.clamp
+    }
+
+    fn __repr__(&self) -> String {
+        format!("{:?}", self.0)
+    }
+}
+
 #[pyclass(name = "SquareOption", module = "tixel_modulation", eq, frozen)]
 #[derive(PartialEq)]
 pub struct SquareOption(CoreSquareOption);
@@ -186,6 +179,36 @@ impl SquareOption {
     #[getter]
     fn duty(&self) -> f32 {
         self.0.duty
+    }
+
+    fn __repr__(&self) -> String {
+        format!("{:?}", self.0)
+    }
+}
+
+#[pyclass(name = "SineComponent", module = "tixel_modulation", eq, frozen)]
+#[derive(Clone, Copy, PartialEq)]
+pub struct SineComponent(CoreSineComponent);
+
+#[pymethods]
+impl SineComponent {
+    #[new]
+    #[pyo3(signature = (freq, option))]
+    fn new(freq: &Bound<'_, PyAny>, option: &SineOption) -> PyResult<Self> {
+        Ok(Self(CoreSineComponent {
+            freq: extract_freq(freq)?,
+            option: option.0,
+        }))
+    }
+
+    #[getter]
+    fn freq<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        freq_to_py(py, self.0.freq)
+    }
+
+    #[getter]
+    fn option(&self) -> SineOption {
+        SineOption(self.0.option)
     }
 
     fn __repr__(&self) -> String {
@@ -233,38 +256,6 @@ impl FourierOption {
     }
 }
 
-#[pyclass(name = "SineComponent", module = "tixel_modulation", eq, frozen)]
-#[derive(Clone, Copy, PartialEq)]
-pub struct SineComponent(CoreSineComponent);
-
-#[pymethods]
-impl SineComponent {
-    #[new]
-    #[pyo3(signature = (freq, option))]
-    fn new(freq: &Bound<'_, PyAny>, option: &SineOption) -> PyResult<Self> {
-        Ok(Self(CoreSineComponent {
-            freq: freq_hz(freq)? * Hz,
-            option: option.0,
-        }))
-    }
-
-    #[getter]
-    fn freq<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        py.import("tixel_core")?
-            .getattr("Freq")?
-            .call_method1("from_hz", (self.0.freq.hz(),))
-    }
-
-    #[getter]
-    fn option(&self) -> SineOption {
-        SineOption(self.0.option)
-    }
-
-    fn __repr__(&self) -> String {
-        format!("{:?}", self.0)
-    }
-}
-
 #[pyfunction]
 #[pyo3(signature = (freq, option, config, dst))]
 fn sine(
@@ -273,7 +264,7 @@ fn sine(
     #[pyo3(from_py_with = extract_sampling_config)] config: SamplingConfig,
     mut dst: PyRefMut<'_, ModulationBuffer>,
 ) -> PyResult<()> {
-    tixel_rs_modulation::sine(freq_hz(freq)? * Hz, &option.0, config, &mut dst.data)
+    tixel_rs_modulation::sine(extract_freq(freq)?, &option.0, config, &mut dst.data)
         .map_err(invalid_argument)?;
     Ok(())
 }
@@ -286,7 +277,7 @@ fn square(
     #[pyo3(from_py_with = extract_sampling_config)] config: SamplingConfig,
     mut dst: PyRefMut<'_, ModulationBuffer>,
 ) -> PyResult<()> {
-    tixel_rs_modulation::square(freq_hz(freq)? * Hz, &option.0, config, &mut dst.data)
+    tixel_rs_modulation::square(extract_freq(freq)?, &option.0, config, &mut dst.data)
         .map_err(invalid_argument)?;
     Ok(())
 }
@@ -316,10 +307,9 @@ fn radiation_pressure(mut buffer: PyRefMut<'_, ModulationBuffer>) {
 
 #[pyfunction]
 fn samples_per_period(divider: u16, freq: &Bound<'_, PyAny>) -> PyResult<Option<u32>> {
-    let freq_hz = freq_hz(freq)?;
-    Ok(core::num::NonZeroU16::new(divider).and_then(|divider| {
-        tixel_rs_modulation::samples_per_period(divider, tixel_rs_core::Freq::from_hz(freq_hz))
-    }))
+    let freq = extract_freq(freq)?;
+    Ok(core::num::NonZeroU16::new(divider)
+        .and_then(|divider| tixel_rs_modulation::samples_per_period(divider, freq)))
 }
 
 #[pymodule(gil_used = false)]

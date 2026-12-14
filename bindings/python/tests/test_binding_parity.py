@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -43,10 +43,6 @@ from tixel_core import Duration, Velocity
 from tixel_pattern_holo import Pa, kPa
 
 
-def loose(value: object) -> Any:
-    return value
-
-
 def one_device() -> Geometry:
     return Geometry([Tixel()])
 
@@ -55,17 +51,17 @@ def test_phase_arithmetic_wraps_like_rust() -> None:
     assert Phase(0xF0) + Phase(0x20) == Phase(0x10)
     assert Phase(0x10) - Phase(0x20) == Phase(0xF0)
     with pytest.raises(TypeError):
-        loose(Phase(1)) + 1
+        cast(Any, Phase(1)) + 1
     with pytest.raises(TypeError):
-        loose(Phase(0x81)) * 2
+        cast(Any, Phase(0x81)) * 2
 
 
 def test_intensity_has_no_arithmetic_like_rust() -> None:
     assert Intensity(0x10) < Intensity(0x20)
     with pytest.raises(TypeError):
-        loose(Intensity(0xF0)) + Intensity(0x20)
+        cast(Any, Intensity(0xF0)) + Intensity(0x20)
     with pytest.raises(TypeError):
-        loose(Intensity(0x80)) * 3
+        cast(Any, Intensity(0x80)) * 3
 
 
 def test_length_arithmetic_and_ordering() -> None:
@@ -91,7 +87,7 @@ def test_angle_arithmetic_without_ordering() -> None:
     assert ((1 * rad) * 2).rad == pytest.approx(2.0)
     assert ((1 * rad) / 2).rad == pytest.approx(0.5)
     with pytest.raises(TypeError):
-        loose(1 * rad) < loose(2 * rad)
+        cast(Any, 1 * rad) < cast(Any, 2 * rad)
 
 
 def test_freq_is_a_single_float_like_rust() -> None:
@@ -105,7 +101,7 @@ def test_freq_is_a_single_float_like_rust() -> None:
     assert 1 * kHz > 999 * Hz
     assert 100 * Hz == 100.0 * Hz
     with pytest.raises(TypeError):
-        loose(100 * Hz) // 2
+        cast(Any, 100 * Hz) // 2
 
 
 def test_amplitude_arithmetic_and_ordering() -> None:
@@ -126,7 +122,7 @@ def test_tixel_defaults_to_the_origin_and_identity() -> None:
     assert Tixel() == Tixel([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0])
     assert Tixel(rotation=[1.0, 0.0, 0.0, 0.0]).origin.tolist() == [0.0, 0.0, 0.0]
     with pytest.raises(TypeError):
-        Tixel(loose(None))
+        Tixel(cast(Any, None))
 
 
 def test_a_negative_device_index_is_an_index_error() -> None:
@@ -138,17 +134,17 @@ def test_a_negative_device_index_is_an_index_error() -> None:
 def test_rust_required_fields_cannot_be_omitted() -> None:
     config = SamplingConfig.FREQ_4K
     with pytest.raises(TypeError):
-        loose(ConfigPattern)(PatternBank.B0, config, 2)
+        cast(Any, ConfigPattern)(PatternBank.B0, config, 2)
     with pytest.raises(TypeError):
-        loose(ConfigModulation)(ModulationBank.B0, config, 2)
+        cast(Any, ConfigModulation)(ModulationBank.B0, config, 2)
     with pytest.raises(TypeError):
-        loose(ConfigFociPattern)(1, 0)
+        cast(Any, ConfigFociPattern)(1, 0)
     with pytest.raises(TypeError):
-        loose(ActivatePatternBank)(PatternBank.B0)
+        cast(Any, ActivatePatternBank)(PatternBank.B0)
     with pytest.raises(TypeError):
-        loose(ActivateModulationBank)(ModulationBank.B0)
+        cast(Any, ActivateModulationBank)(ModulationBank.B0)
     with pytest.raises(TypeError):
-        loose(PatternStm)(1.0 * Hz, [])
+        cast(Any, PatternStm)(1.0 * Hz, [])
     ConfigPattern(PatternBank.B0, config, 2, LoopBehavior.Infinite)
     ConfigModulation(ModulationBank.B0, config, 2, LoopBehavior.Infinite)
     ConfigFociPattern(1, 0, 340 * m / s)
@@ -159,13 +155,13 @@ def test_rust_required_fields_cannot_be_omitted() -> None:
 @pytest.mark.parametrize(
     "build",
     [
-        lambda: FociStmOption(bank=loose(None)),
-        lambda: FociStmOption(sound_speed=loose(None)),
-        lambda: PatternStmOption(transition_mode=loose(None)),
-        lambda: FixedCompletionTime(intensity=loose(None)),
-        lambda: SetSilencer(loose(None)),
-        lambda: tixel.commands.SetPulseWidthTable(loose(None)),
-        lambda: holo.GspatOption(mask=loose(None)),
+        lambda: FociStmOption(bank=cast(Any, None)),
+        lambda: FociStmOption(sound_speed=cast(Any, None)),
+        lambda: PatternStmOption(transition_mode=cast(Any, None)),
+        lambda: FixedCompletionTime(intensity=cast(Any, None)),
+        lambda: SetSilencer(cast(Any, None)),
+        lambda: tixel.commands.SetPulseWidthTable(cast(Any, None)),
+        lambda: holo.GspatOption(mask=cast(Any, None)),
     ],
 )
 def test_none_is_not_a_default_for_rust_non_option_fields(build: Any) -> None:
@@ -202,7 +198,7 @@ def test_pattern_options_are_frozen_values() -> None:
     assert hg == pattern.HermiteGaussianOption(m=1, n=0, waist=10 * mm)
     assert "HermiteGaussianOption" in repr(hg)
     with pytest.raises(AttributeError):
-        loose(lg).p = 1
+        cast(Any, lg).p = 1
 
 
 def test_holo_options_expose_their_fields() -> None:
@@ -262,9 +258,9 @@ def test_validations_the_rust_type_system_does_are_invalid_arguments() -> None:
 
 def test_type_and_state_errors_stay_builtin() -> None:
     with pytest.raises(TypeError, match="SamplingConfig expects"):
-        SamplingConfig(loose("4000"))
+        SamplingConfig(cast(Any, "4000"))
     with pytest.raises(TypeError, match="expected a number"):
-        Freq.from_hz(loose("x"))
+        Freq.from_hz(cast(Any, "x"))
     with pytest.raises(tixel.InvalidArgumentError, match="0-255"):
         Phase(300)
     with pytest.raises(tixel.InvalidArgumentError, match="at most 65535"):
@@ -309,7 +305,7 @@ def test_sampling_configs_are_resolved_when_constructed() -> None:
     with pytest.raises(tixel.InvalidArgumentError, match="non-zero"):
         SamplingConfig(0)
     with pytest.raises(TypeError, match="SamplingConfig expects"):
-        SamplingConfig(loose("4000"))
+        SamplingConfig(cast(Any, "4000"))
 
     geometry = one_device()
     resolved = SamplingConfig(13)
@@ -333,7 +329,7 @@ def test_command_contents_are_checked_when_encoded() -> None:
         WriteFociBuffer(PatternBank.B0, 0, [ControlPoints([point] * 9, 0xFF)]),
     ):
         with pytest.raises(tixel.InvalidArgumentError):
-            tixel.Frames.encode(geometry, loose(command))
+            tixel.Frames.encode(geometry, cast(Any, command))
 
 
 def test_set_phase_correction_takes_a_phase_buffer_of_the_geometry() -> None:

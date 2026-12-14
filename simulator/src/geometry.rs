@@ -1,7 +1,84 @@
 use glam::{EulerRot, Quat, Vec3};
-use tixel_rs::geometry::{Geometry, Tixel};
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use tixel_rs::geometry::{Geometry, Point3, Tixel, UnitQuaternion};
+use tixel_rs::nalgebra::Quaternion;
 
-use crate::emulator::{DevicePose, geometry_from_poses};
+pub(crate) const MAX_UNITS: usize = u8::MAX as usize;
+const ROTATION_NORM_TOLERANCE: f32 = 1e-3;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DevicePose {
+    pub origin: [f32; 3],
+    pub rotation: [f32; 4],
+}
+
+#[derive(Debug, Error, PartialEq)]
+pub(crate) enum GeometryError {
+    #[error("the number of Units must be 1..={MAX_UNITS}, but {0} were given")]
+    UnitCountOutOfRange(usize),
+    #[error("Unit {unit} has a non-finite origin or rotation")]
+    NonFinite { unit: usize },
+    #[error("the rotation of Unit {unit} must be a unit quaternion, but its norm is {norm}")]
+    RotationNotUnit { unit: usize, norm: f32 },
+}
+
+pub(crate) fn geometry_from_poses(poses: &[DevicePose]) -> Result<Geometry, GeometryError> {
+    if !(1..=MAX_UNITS).contains(&poses.len()) {
+        return Err(GeometryError::UnitCountOutOfRange(poses.len()));
+    }
+    poses
+        .iter()
+        .enumerate()
+        .map(|(unit, pose)| {
+            let [w, x, y, z] = pose.rotation;
+            if pose
+                .origin
+                .iter()
+                .chain(&pose.rotation)
+                .any(|v| !v.is_finite())
+            {
+                return Err(GeometryError::NonFinite { unit });
+            }
+            let rotation = Quaternion::new(w, x, y, z);
+            let norm = rotation.norm();
+            if (norm - 1.0).abs() > ROTATION_NORM_TOLERANCE {
+                return Err(GeometryError::RotationNotUnit { unit, norm });
+            }
+            Ok(Tixel::new(
+                Point3::from(pose.origin),
+                UnitQuaternion::from_quaternion(rotation),
+            ))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Geometry::new)
+}
+
+pub(crate) fn device_poses(geometry: &Geometry) -> Vec<DevicePose> {
+    geometry
+        .iter()
+        .map(|dev| {
+            let origin = dev.position(0);
+            let rotation = dev.rotation();
+            DevicePose {
+                origin: [origin.x, origin.y, origin.z],
+                rotation: [rotation.w, rotation.i, rotation.j, rotation.k],
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn transducer_buffers(geometry: &Geometry) -> (Vec<[f32; 4]>, Vec<[f32; 4]>) {
+    geometry
+        .iter()
+        .flat_map(|dev| {
+            let dir = dev.axial_direction();
+            dev.positions()
+                .iter()
+                .map(move |pos| ([pos.x, pos.y, pos.z, 0.0], [dir.x, dir.y, dir.z, 0.0]))
+        })
+        .unzip()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct DeviceDraft {
@@ -65,6 +142,88 @@ mod tests {
     use super::*;
 
     use approx::assert_relative_eq;
+
+    #[test]
+    fn transducer_buffers_flatten_every_unit() {
+        let geometry = Geometry::new(vec![
+            Tixel::default(),
+            Tixel::new(Point3::new(0.0, 200.0, 0.0), UnitQuaternion::identity()),
+        ]);
+        let (positions, directions) = transducer_buffers(&geometry);
+        assert_eq!(positions.len(), 2 * Tixel::NUM_TRANSDUCERS);
+        assert_eq!(directions.len(), 2 * Tixel::NUM_TRANSDUCERS);
+        let second = geometry.iter().nth(1).unwrap().position(0);
+        assert_relative_eq!(
+            positions[Tixel::NUM_TRANSDUCERS][..],
+            [second.x, second.y, second.z, 0.0][..]
+        );
+        assert_relative_eq!(directions[0][..], [0.0, 0.0, 1.0, 0.0][..]);
+    }
+
+    #[test]
+    fn device_poses_round_trip_through_the_geometry() {
+        let geometry = Geometry::new(vec![
+            Tixel::default(),
+            Tixel::new(
+                Point3::new(210.0, -10.5, 300.0),
+                UnitQuaternion::from_euler_angles(0.3, -0.7, 1.1),
+            ),
+        ]);
+        let poses = device_poses(&geometry);
+        assert_eq!(poses[0].origin, [0.0; 3]);
+        assert_eq!(poses[0].rotation, [1.0, 0.0, 0.0, 0.0]);
+        let restored = geometry_from_poses(&poses).unwrap();
+        assert_eq!(restored.num_devices(), 2);
+        for (expected, actual) in geometry.iter().zip(restored.iter()) {
+            assert_relative_eq!(expected.position(0), actual.position(0), epsilon = 1e-4);
+            assert_relative_eq!(
+                expected.rotation().angle_to(&actual.rotation()),
+                0.0,
+                epsilon = 1e-4
+            );
+        }
+    }
+
+    #[test]
+    fn an_invalid_pose_is_refused() {
+        let pose = DevicePose {
+            origin: [0.0; 3],
+            rotation: [2.0, 0.0, 0.0, 0.0],
+        };
+        assert!(matches!(
+            geometry_from_poses(&[pose]),
+            Err(GeometryError::RotationNotUnit { unit: 0, .. })
+        ));
+        assert_eq!(
+            geometry_from_poses(&[]).unwrap_err(),
+            GeometryError::UnitCountOutOfRange(0)
+        );
+        let identity = DevicePose {
+            origin: [0.0; 3],
+            rotation: [1.0, 0.0, 0.0, 0.0],
+        };
+        assert_eq!(
+            geometry_from_poses(&vec![identity; MAX_UNITS + 1]).unwrap_err(),
+            GeometryError::UnitCountOutOfRange(MAX_UNITS + 1)
+        );
+        assert_eq!(
+            geometry_from_poses(&[
+                identity,
+                DevicePose {
+                    origin: [f32::INFINITY, 0.0, 0.0],
+                    ..identity
+                }
+            ])
+            .unwrap_err(),
+            GeometryError::NonFinite { unit: 1 }
+        );
+        assert_eq!(
+            geometry_from_poses(&vec![identity; MAX_UNITS])
+                .unwrap()
+                .num_devices(),
+            MAX_UNITS
+        );
+    }
 
     #[test]
     fn a_hand_written_file_loads() {

@@ -23,9 +23,11 @@ pub use silencer::{FixedCompletionTime, FixedUpdateRate, SetSilencer, SilencerCo
 
 use alloc::vec::Vec;
 use bytes::BytesMut;
+use tixel_protocol::{ARRAY_WRITE_BUF_MAX_CHUNK, WriteBufRequest};
 use tixel_rs_core::geometry::{Device, Tixel};
 use tixel_rs_core::protocol::Tag;
 use tixel_rs_core::value::{Intensity, PatternIntensity};
+use zerocopy::IntoBytes;
 
 use crate::error::{Error, PayloadError};
 
@@ -83,6 +85,30 @@ impl<O: Operation + ?Sized> Operation for &O {
     #[allow(private_interfaces)]
     fn timing(&self) -> Option<Timing> {
         (**self).timing()
+    }
+}
+
+struct WriteBufChunk<'a> {
+    tag: Tag,
+    offset: u32,
+    data: &'a [u8],
+}
+
+impl WriteBufChunk<'_> {
+    const MAX_LEN: usize = ARRAY_WRITE_BUF_MAX_CHUNK;
+}
+
+impl sealed::Sealed for WriteBufChunk<'_> {}
+
+impl Operation for WriteBufChunk<'_> {
+    fn tag(&self) -> Tag {
+        self.tag
+    }
+
+    fn encode(&self, _device: &Device, out: &mut BytesMut) -> Result<(), Error> {
+        out.extend_from_slice(WriteBufRequest::new(self.offset, self.data.len() as u16).as_bytes());
+        out.extend_from_slice(self.data);
+        Ok(())
     }
 }
 

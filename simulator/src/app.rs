@@ -5,12 +5,9 @@ use std::time::Duration;
 use eframe::egui;
 use tixel_rs::geometry::Geometry;
 
-use crate::emulator::{
-    UnitState, extract_states, extract_unit_states, geometry_from_poses, transducer_buffers,
-};
-use crate::geometry::{DeviceDraft, to_poses};
+use crate::emulator::{Emulator, UnitState, extract_states, extract_unit_states};
+use crate::geometry::{DeviceDraft, geometry_from_poses, to_poses, transducer_buffers};
 use crate::render::{GizmoMode, Renderer};
-use crate::scene::Scene;
 use crate::settings::Settings;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,7 +51,7 @@ impl Tab {
 const SETTINGS_KEY: &str = "settings";
 
 pub(crate) struct SimulatorApp {
-    scene: Scene,
+    emulator: Emulator,
     renderer: Option<Renderer>,
     settings: Settings,
     applied_settings: Option<Settings>,
@@ -67,7 +64,11 @@ pub(crate) struct SimulatorApp {
 }
 
 impl SimulatorApp {
-    pub(crate) fn new(cc: &eframe::CreationContext<'_>, scene: Scene, geometry: &Geometry) -> Self {
+    pub(crate) fn new(
+        cc: &eframe::CreationContext<'_>,
+        emulator: Emulator,
+        geometry: &Geometry,
+    ) -> Self {
         let settings = cc
             .storage
             .and_then(|storage| eframe::get_value(storage, SETTINGS_KEY))
@@ -76,12 +77,12 @@ impl SimulatorApp {
             .wgpu_render_state
             .as_ref()
             .map(|render_state| Renderer::new(render_state, &settings));
-        let drafts: Vec<DeviceDraft> = crate::emulator::device_poses(geometry)
+        let drafts: Vec<DeviceDraft> = crate::geometry::device_poses(geometry)
             .iter()
             .map(DeviceDraft::from_pose)
             .collect();
         let mut app = Self {
-            scene,
+            emulator,
             renderer,
             settings,
             applied_settings: None,
@@ -114,7 +115,7 @@ impl SimulatorApp {
     }
 
     fn apply_geometry(&mut self, next: Vec<DeviceDraft>, geometry: &Geometry) {
-        match self.scene.resize(geometry.num_devices()) {
+        match self.emulator.resize(geometry.num_devices()) {
             Ok(()) => {
                 tracing::info!(
                     "the GUI set the geometry: {} emulated Unit(s)",
@@ -250,7 +251,7 @@ impl eframe::App for SimulatorApp {
             }
             if self.settings.playing {
                 let mod_enabled = self.settings.mod_enabled;
-                if let Some(states) = self.scene.sample(|units| {
+                if let Some(states) = self.emulator.sample(|units| {
                     extract_states(units, mod_enabled)
                         .iter()
                         .map(|s| [s.amp, s.phase, f32::from(u8::from(s.enable)), 0.0])
@@ -261,7 +262,10 @@ impl eframe::App for SimulatorApp {
             }
         }
         if self.tab == Tab::State {
-            self.unit_states = self.scene.sample(extract_unit_states).unwrap_or_default();
+            self.unit_states = self
+                .emulator
+                .sample(extract_unit_states)
+                .unwrap_or_default();
         }
         ctx.request_repaint_after(Duration::from_millis(33));
     }

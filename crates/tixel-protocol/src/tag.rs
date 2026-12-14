@@ -139,6 +139,11 @@ mod tests {
     }
 
     #[test]
+    fn unassigned_values_are_unknown() {
+        assert_eq!(Tag::from(0x40), Tag::Unknown);
+    }
+
+    #[test]
     fn tag_values_match_the_specification() {
         for (tag, value) in [
             (Tag::Discover, 0x01),
@@ -162,6 +167,7 @@ mod tests {
             (Tag::GatewaySetConfig, 0x1A),
             (Tag::GatewayReadConfig, 0x1B),
             (Tag::ReadFirmwareVersion, 0x30),
+            (Tag::InternalDiag, 0x31),
             (Tag::ArrayReadFirmwareVersion, 0x80),
             (Tag::ArrayEcho, 0x81),
             (Tag::ArrayHeartbeat, 0x82),

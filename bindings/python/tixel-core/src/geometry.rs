@@ -2,6 +2,7 @@ use pyo3::exceptions::{PyIndexError, PyTypeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyCapsule, PyIterator, PyList};
 use tixel_python_capsule::error::invalid_argument;
+use tixel_python_capsule::numpy::{f32_vec3_rows, f32_vector};
 use tixel_rs_core::{
     Device as CoreDevice, Geometry as CoreGeometry, Point3, Quaternion, Tixel as CoreTixel,
     UnitQuaternion, UnitVector3, Vector3,
@@ -10,14 +11,6 @@ use tixel_rs_core::{
 use crate::units::{Angle, Length};
 
 const ROTATION_NORM_TOLERANCE: f32 = 1e-3;
-
-fn np_vec3(py: Python<'_>, x: f32, y: f32, z: f32) -> PyResult<Bound<'_, PyAny>> {
-    tixel_python_capsule::numpy::f32_vector(py, [x, y, z])
-}
-
-fn np_quat<'py>(py: Python<'py>, q: &UnitQuaternion<f32>) -> PyResult<Bound<'py, PyAny>> {
-    tixel_python_capsule::numpy::f32_vector(py, [q.w, q.i, q.j, q.k])
-}
 
 #[pyclass(name = "EulerAngles", module = "tixel_core", from_py_object)]
 #[derive(Clone)]
@@ -166,12 +159,13 @@ impl Tixel {
 
     #[getter]
     fn origin<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        np_vec3(py, self.origin.x, self.origin.y, self.origin.z)
+        f32_vector(py, [self.origin.x, self.origin.y, self.origin.z])
     }
 
     #[getter]
     fn rotation<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        np_quat(py, &self.rotation)
+        let q = &self.rotation;
+        f32_vector(py, [q.w, q.i, q.j, q.k])
     }
 
     fn __repr__(&self) -> String {
@@ -191,7 +185,7 @@ impl Tixel {
 #[pyfunction]
 pub(crate) fn point(py: Python<'_>, x: Length, y: Length, z: Length) -> PyResult<Bound<'_, PyAny>> {
     let p = tixel_rs_core::point(x.0, y.0, z.0);
-    np_vec3(py, p.x, p.y, p.z)
+    f32_vector(py, [p.x, p.y, p.z])
 }
 
 #[pyfunction]
@@ -202,7 +196,7 @@ pub(crate) fn offset(
     z: Length,
 ) -> PyResult<Bound<'_, PyAny>> {
     let v = tixel_rs_core::offset(x.0, y.0, z.0);
-    np_vec3(py, v.x, v.y, v.z)
+    f32_vector(py, [v.x, v.y, v.z])
 }
 
 fn pattern_module<'py>(py: Python<'py>, method: &str) -> PyResult<Bound<'py, PyModule>> {
@@ -239,7 +233,7 @@ impl Geometry {
 
     fn center<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let c = self.0.center();
-        np_vec3(py, c.x, c.y, c.z)
+        f32_vector(py, [c.x, c.y, c.z])
     }
 
     fn num_devices(&self) -> usize {
@@ -353,19 +347,16 @@ impl Device {
     fn to_local<'py>(&self, py: Python<'py>, point: [f32; 3]) -> PyResult<Bound<'py, PyAny>> {
         let [x, y, z] = point;
         let p = self.0.to_local(Point3::new(x, y, z));
-        np_vec3(py, p.x, p.y, p.z)
+        f32_vector(py, [p.x, p.y, p.z])
     }
 
     fn center<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let c = self.0.center();
-        np_vec3(py, c.x, c.y, c.z)
+        f32_vector(py, [c.x, c.y, c.z])
     }
 
     fn positions<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        tixel_python_capsule::numpy::f32_vec3_rows(
-            py,
-            self.0.positions().iter().map(|p| [p.x, p.y, p.z]),
-        )
+        f32_vec3_rows(py, self.0.positions().iter().map(|p| [p.x, p.y, p.z]))
     }
 
     fn position<'py>(&self, py: Python<'py>, index: usize) -> PyResult<Bound<'py, PyAny>> {
@@ -373,25 +364,26 @@ impl Device {
             return Err(PyIndexError::new_err("transducer index out of range"));
         }
         let p = self.0.position(index);
-        np_vec3(py, p.x, p.y, p.z)
+        f32_vector(py, [p.x, p.y, p.z])
     }
 
     fn rotation<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        np_quat(py, &self.0.rotation())
+        let q = self.0.rotation();
+        f32_vector(py, [q.w, q.i, q.j, q.k])
     }
 
     fn x_direction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let d = self.0.x_direction().into_inner();
-        np_vec3(py, d.x, d.y, d.z)
+        f32_vector(py, [d.x, d.y, d.z])
     }
 
     fn y_direction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let d = self.0.y_direction().into_inner();
-        np_vec3(py, d.x, d.y, d.z)
+        f32_vector(py, [d.x, d.y, d.z])
     }
 
     fn axial_direction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let d = self.0.axial_direction().into_inner();
-        np_vec3(py, d.x, d.y, d.z)
+        f32_vector(py, [d.x, d.y, d.z])
     }
 }

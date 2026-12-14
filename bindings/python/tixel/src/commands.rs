@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use tixel_python_capsule::convert::{duration_to_py, extract_duration};
 use tixel_python_capsule::error::invalid_argument;
-use tixel_python_capsule::extract::{duration_to_py, extract_duration};
 use tixel_rs::commands::{
     Clear as CoreClear, ConfigureFociGeometry as CoreConfigureFociGeometry, Expansion,
     FixedCompletionTime, FixedUpdateRate, PWE_TABLE_SIZE, ReleaseFailsafe as CoreReleaseFailsafe,
@@ -14,7 +14,8 @@ use tixel_rs::commands::{
 };
 use tixel_rs::value::PulseWidth as CorePulseWidth;
 
-use crate::datagram::PushCommand;
+use crate::push_command::{PushCommand, extract_phases};
+use crate::value::PulseWidth;
 
 macro_rules! simple_command {
     ($pyname:literal, $py:ident, $core:ident) => {
@@ -181,7 +182,7 @@ impl SetPhaseCorrectionPy {
     #[new]
     fn new(phases: &Bound<'_, PyAny>) -> PyResult<Self> {
         Ok(Self(Arc::new(SetPhaseCorrectionCmd(SetPhaseCorrection {
-            phases: crate::datagram::extract_phases(phases)?,
+            phases: extract_phases(phases)?,
         }))))
     }
 }
@@ -234,42 +235,6 @@ impl SetPulseWidthTablePy {
     }
 }
 
-#[pyclass(
-    name = "PulseWidth",
-    module = "tixel.value",
-    eq,
-    hash,
-    frozen,
-    from_py_object
-)]
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PulseWidth(pub(crate) CorePulseWidth);
-
-#[pymethods]
-impl PulseWidth {
-    #[new]
-    fn new(pulse_width: u8) -> PyResult<Self> {
-        CorePulseWidth::new(pulse_width)
-            .map(Self)
-            .map_err(invalid_argument)
-    }
-
-    #[staticmethod]
-    fn from_duty(duty: f32) -> PyResult<Self> {
-        CorePulseWidth::from_duty(duty)
-            .map(Self)
-            .map_err(invalid_argument)
-    }
-
-    fn pulse_width(&self) -> u8 {
-        self.0.pulse_width()
-    }
-
-    fn __repr__(&self) -> String {
-        format!("{:?}", self.0)
-    }
-}
-
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Clear>()?;
     m.add_class::<ReleaseFailsafe>()?;
@@ -281,6 +246,5 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<SetOutputMaskPy>()?;
     m.add_class::<SetPhaseCorrectionPy>()?;
     m.add_class::<SetPulseWidthTablePy>()?;
-    m.add_class::<PulseWidth>()?;
     Ok(())
 }

@@ -1,4 +1,4 @@
-use core::net::Ipv6Addr;
+use core::{net::Ipv6Addr, time::Duration};
 
 pub const TIXEL_UDP_PORT: u16 = 34997;
 
@@ -19,3 +19,6 @@ pub const TRANSDUCERS_PER_LANE: usize = NUM_BLOCKS_PER_LANE * TRANSDUCERS_PER_BL
 pub const MOD_BUF_SIZE: usize = 4096;
 
 pub const ULTRASOUND_FREQ_HZ: u32 = 40_000;
+
+pub const ULTRASOUND_PERIOD: Duration =
+    Duration::from_nanos(1_000_000_000 / ULTRASOUND_FREQ_HZ as u64);

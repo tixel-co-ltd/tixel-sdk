@@ -37,25 +37,6 @@ pub(crate) struct GaussianBeam {
     rayleigh_mm: f32,
 }
 
-pub(crate) struct BeamSample {
-    pub(crate) offset: Vector3<f32>,
-    pub(crate) x: f32,
-    pub(crate) y: f32,
-    pub(crate) width_mm: f32,
-    zeta: f32,
-    spread: f32,
-}
-
-impl BeamSample {
-    pub(crate) fn gouy(&self) -> f32 {
-        self.zeta.atan()
-    }
-
-    pub(crate) fn log_waist_ratio(&self) -> f32 {
-        -self.spread.ln()
-    }
-}
-
 impl GaussianBeam {
     pub(crate) fn new(
         target: Point3<f32>,
@@ -98,42 +79,23 @@ impl GaussianBeam {
     }
 }
 
-pub(crate) fn laguerre(p: u32, alpha: f32, x: f32) -> f32 {
-    if p == 0 {
-        return 1.0;
-    }
-    let mut prev = 1.0;
-    let mut cur = 1.0 + alpha - x;
-    for k in 1..p {
-        let k = k as f32;
-        let next = ((2.0 * k + 1.0 + alpha - x) * cur - (k + alpha) * prev) / (k + 1.0);
-        prev = cur;
-        cur = next;
-    }
-    cur
+pub(crate) struct BeamSample {
+    pub(crate) offset: Vector3<f32>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width_mm: f32,
+    zeta: f32,
+    spread: f32,
 }
 
-pub(crate) fn hermite(n: u32, x: f32) -> f32 {
-    if n == 0 {
-        return 1.0;
+impl BeamSample {
+    pub(crate) fn gouy(&self) -> f32 {
+        self.zeta.atan()
     }
-    let mut prev = 1.0;
-    let mut cur = 2.0 * x;
-    for k in 1..n {
-        let next = 2.0 * x * cur - 2.0 * k as f32 * prev;
-        prev = cur;
-        cur = next;
-    }
-    cur
-}
 
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn scaled_intensity(log_amplitude: f32, log_max: f32) -> Intensity {
-    if !log_max.is_finite() {
-        return Intensity::MIN;
+    pub(crate) fn log_waist_ratio(&self) -> f32 {
+        -self.spread.ln()
     }
-    let relative = (log_amplitude - log_max).exp();
-    Intensity((relative * 255.0).round().clamp(0.0, 255.0) as u8)
 }
 
 pub(crate) fn write_intensity(
@@ -156,6 +118,15 @@ pub(crate) fn write_intensity(
             *slot = scaled_intensity(log_amplitude, log_max);
         }
     }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn scaled_intensity(log_amplitude: f32, log_max: f32) -> Intensity {
+    if !log_max.is_finite() {
+        return Intensity::MIN;
+    }
+    let relative = (log_amplitude - log_max).exp();
+    Intensity((relative * 255.0).round().clamp(0.0, 255.0) as u8)
 }
 
 #[cfg(test)]
@@ -188,36 +159,6 @@ mod tests {
         let basis = azimuth_basis(Vector3::z_axis());
         assert_eq!(basis.u, Vector3::x());
         assert_eq!(basis.v, Vector3::y());
-    }
-
-    #[test]
-    fn laguerre_matches_closed_forms() {
-        for &x in &[0.0_f32, 0.3, 1.0, 2.5, 4.0] {
-            for &a in &[0.0_f32, 1.0, 3.0] {
-                approx::assert_relative_eq!(laguerre(0, a, x), 1.0);
-                approx::assert_relative_eq!(laguerre(1, a, x), 1.0 + a - x, epsilon = 1.0e-5);
-                let l2 = f32::midpoint(x * x - 2.0 * (a + 2.0) * x, (a + 1.0) * (a + 2.0));
-                approx::assert_relative_eq!(laguerre(2, a, x), l2, epsilon = 1.0e-4);
-                let l3 = (-x * x * x + 3.0 * (a + 3.0) * x * x - 3.0 * (a + 2.0) * (a + 3.0) * x
-                    + (a + 1.0) * (a + 2.0) * (a + 3.0))
-                    / 6.0;
-                approx::assert_relative_eq!(laguerre(3, a, x), l3, epsilon = 1.0e-4);
-            }
-        }
-    }
-
-    #[test]
-    fn hermite_matches_closed_forms() {
-        for &x in &[-2.0_f32, -0.5, 0.0, 0.7, 1.5] {
-            approx::assert_relative_eq!(hermite(0, x), 1.0);
-            approx::assert_relative_eq!(hermite(1, x), 2.0 * x);
-            approx::assert_relative_eq!(hermite(2, x), 4.0 * x * x - 2.0, epsilon = 1.0e-5);
-            approx::assert_relative_eq!(
-                hermite(3, x),
-                8.0 * x * x * x - 12.0 * x,
-                epsilon = 1.0e-4
-            );
-        }
     }
 
     #[test]

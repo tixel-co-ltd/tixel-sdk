@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 
 namespace Tixel
 {
@@ -7,40 +6,6 @@ namespace Tixel
     {
         B0 = 0,
         B1 = 1,
-    }
-
-    internal static class NativePatternOp
-    {
-        private const string Lib = "tixelcapi";
-
-        static NativePatternOp() => NativeAbi.Verify(Lib, tixel_abi_version());
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        private static extern uint tixel_abi_version();
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_pattern(byte bank, PhaseBufferHandle phases, IntensityBufferHandle intensities, byte transitionMode, byte encoding);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_write_pattern_phase(byte bank, ushort index, PhaseBufferHandle phases);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_write_pattern_intensity(byte bank, ushort index, IntensityBufferHandle intensities);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_write_pattern_packed(byte bank, ushort index, PhaseBufferHandle phases, IntensityBufferHandle intensities);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_write_pattern_fused(byte bank, byte transitionMode, PhaseBufferHandle phases, IntensityBufferHandle intensities);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_config_pattern(byte bank, ushort samplingDivide, uint size, ushort loopRep);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_config_foci_pattern(byte numFoci, byte coordShift, float soundSpeedMPerS);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_activate_pattern_bank(byte bank, byte transitionMode);
     }
 
     public sealed class WritePatternPhase : ICommand
@@ -131,7 +96,7 @@ namespace Tixel
         }
 
         IntPtr ICommand.CreateOp(Geometry geometry) =>
-            NativePatternOp.tixel_op_config_pattern((byte)_bank, _config.DivideForNative(), _size, _loopBehavior.Wire);
+            NativePatternOp.tixel_op_config_pattern((byte)_bank, _config.Divide(), _size, _loopBehavior.Wire);
     }
 
     public sealed class ConfigFociPattern : ICommand

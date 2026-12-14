@@ -28,6 +28,26 @@ pub fn cargo_env(args: &[&str], dir: &Path, env: &[(&str, &str)]) -> Result<(), 
     spawn(cmd, "cargo", args, dir)
 }
 
+pub fn cargo_fmt(dir: &Path, all: bool, fix: bool) -> Result<(), DynError> {
+    let mut args = vec!["fmt"];
+    if all {
+        args.push("--all");
+    }
+    if !fix {
+        args.extend(["--", "--check"]);
+    }
+    cargo(&args, dir)
+}
+
+pub fn cargo_clippy(dir: &Path, workspace: bool) -> Result<(), DynError> {
+    let mut args = vec!["clippy"];
+    if workspace {
+        args.push("--workspace");
+    }
+    args.extend(["--all-targets", "--", "-D", "warnings"]);
+    cargo(&args, dir)
+}
+
 pub fn run(program: &str, args: &[&str], dir: &Path) -> Result<(), DynError> {
     let mut cmd = Command::new(program);
     cmd.args(args).current_dir(dir);
@@ -85,12 +105,19 @@ pub fn succeeds(program: &str, args: &[&str], dir: &Path) -> Result<bool, DynErr
 }
 
 pub fn workspace_version() -> Result<String, DynError> {
-    let manifest = repo_root().join("Cargo.toml");
-    let doc: toml_edit::DocumentMut = std::fs::read_to_string(&manifest)?.parse()?;
-    doc["workspace"]["package"]["version"]
-        .as_str()
+    manifest_version(
+        &repo_root().join("Cargo.toml"),
+        &["workspace", "package", "version"],
+    )
+}
+
+pub fn manifest_version(manifest: &Path, keys: &[&str]) -> Result<String, DynError> {
+    let doc: toml_edit::DocumentMut = std::fs::read_to_string(manifest)?.parse()?;
+    keys.iter()
+        .try_fold(doc.as_item(), |item, key| item.get(key))
+        .and_then(toml_edit::Item::as_str)
         .map(str::to_owned)
-        .ok_or_else(|| format!("{} has no workspace.package.version", manifest.display()).into())
+        .ok_or_else(|| format!("{} has no {}", manifest.display(), keys.join(".")).into())
 }
 
 pub fn publishable_crates() -> Result<Vec<String>, DynError> {
@@ -109,6 +136,24 @@ pub fn on_crates_io(spec: &str) -> Result<bool, DynError> {
     )
 }
 
+pub fn publish_unless_released(
+    dir: &Path,
+    name: &str,
+    version: &str,
+    select: &[&str],
+    dry_run: bool,
+) -> Result<(), DynError> {
+    if on_crates_io(&format!("{name}@{version}"))? {
+        println!("skipping {name} v{version} (already on crates.io)");
+        return Ok(());
+    }
+    let mut args = [&["publish"], select, &["--no-verify"]].concat();
+    if dry_run {
+        args.push("--dry-run");
+    }
+    cargo(&args, dir)
+}
+
 pub fn capture(program: &str, args: &[&str], dir: &Path) -> Result<String, DynError> {
     let output = Command::new(program)
         .args(args)
@@ -119,4 +164,18 @@ pub fn capture(program: &str, args: &[&str], dir: &Path) -> Result<String, DynEr
         return Err(format!("`{} {}` failed", program, args.join(" ")).into());
     }
     Ok(String::from_utf8(output.stdout)?)
+}
+
+pub fn on_path(program: &str) -> bool {
+    succeeds(program, &["--version"], Path::new(".")).unwrap_or(false)
+}
+
+pub const NPM: &[&str] = if cfg!(windows) {
+    &["cmd", "/C", "npm"]
+} else {
+    &["npm"]
+};
+
+pub fn run_npm(args: &[&str], dir: &Path) -> Result<(), DynError> {
+    run(NPM[0], &[&NPM[1..], args].concat(), dir)
 }

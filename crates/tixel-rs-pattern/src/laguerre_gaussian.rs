@@ -4,7 +4,9 @@ use tixel_rs_core::geometry::{Geometry, Point3, UnitVector3};
 use tixel_rs_core::value::{Intensity, Phase};
 
 use crate::each::fill_each_transducer;
-use crate::gaussian::{GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, laguerre, write_intensity};
+use crate::gaussian::{
+    BeamSample, GaussianBeam, MAX_GAUSSIAN_ORDER, azimuth_basis, write_intensity,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LaguerreGaussianOption {
@@ -37,26 +39,21 @@ impl LaguerreGaussianMode {
         }
     }
 
-    fn alpha(&self) -> f32 {
-        self.l.unsigned_abs() as f32
-    }
-
-    fn radial_argument(x: f32, y: f32, width_mm: f32) -> f32 {
-        2.0 * x.mul_add(x, y * y) / (width_mm * width_mm)
+    fn envelope(&self, s: &BeamSample) -> (f32, f32) {
+        let alpha = self.l.unsigned_abs() as f32;
+        let arg = 2.0 * s.x.mul_add(s.x, s.y * s.y) / (s.width_mm * s.width_mm);
+        (alpha, arg)
     }
 
     fn phase(&self, position: Point3<f32>) -> Phase {
         let s = self.beam.sample(position);
-        let gouy_order = (2 * self.p) as f32 + self.alpha() + 1.0;
+        let (alpha, arg) = self.envelope(&s);
+        let gouy_order = (2 * self.p) as f32 + alpha + 1.0;
         let azimuth = s.y.atan2(s.x);
         let phase = Phase::from(
             self.beam.focus_phase(&s) + (self.l as f32 * azimuth - gouy_order * s.gouy()) * rad,
         );
-        let radial = laguerre(
-            self.p,
-            self.alpha(),
-            Self::radial_argument(s.x, s.y, s.width_mm),
-        );
+        let radial = laguerre(self.p, alpha, arg);
         if radial < 0.0 {
             phase + Phase::PI
         } else {
@@ -66,8 +63,7 @@ impl LaguerreGaussianMode {
 
     fn log_amplitude(&self, position: Point3<f32>) -> f32 {
         let s = self.beam.sample(position);
-        let arg = Self::radial_argument(s.x, s.y, s.width_mm);
-        let alpha = self.alpha();
+        let (alpha, arg) = self.envelope(&s);
         let vortex_core = if self.l == 0 {
             0.0
         } else {
@@ -75,6 +71,21 @@ impl LaguerreGaussianMode {
         };
         s.log_waist_ratio() + vortex_core + laguerre(self.p, alpha, arg).abs().ln() - 0.5 * arg
     }
+}
+
+fn laguerre(p: u32, alpha: f32, x: f32) -> f32 {
+    if p == 0 {
+        return 1.0;
+    }
+    let mut prev = 1.0;
+    let mut cur = 1.0 + alpha - x;
+    for k in 1..p {
+        let k = k as f32;
+        let next = ((2.0 * k + 1.0 + alpha - x) * cur - (k + alpha) * prev) / (k + 1.0);
+        prev = cur;
+        cur = next;
+    }
+    cur
 }
 
 #[must_use]
@@ -375,5 +386,21 @@ mod tests {
             option(0, 0),
         );
         assert_eq!(peak(&far), Intensity::MAX);
+    }
+
+    #[test]
+    fn laguerre_matches_closed_forms() {
+        for &x in &[0.0_f32, 0.3, 1.0, 2.5, 4.0] {
+            for &a in &[0.0_f32, 1.0, 3.0] {
+                approx::assert_relative_eq!(laguerre(0, a, x), 1.0);
+                approx::assert_relative_eq!(laguerre(1, a, x), 1.0 + a - x, epsilon = 1.0e-5);
+                let l2 = f32::midpoint(x * x - 2.0 * (a + 2.0) * x, (a + 1.0) * (a + 2.0));
+                approx::assert_relative_eq!(laguerre(2, a, x), l2, epsilon = 1.0e-4);
+                let l3 = (-x * x * x + 3.0 * (a + 3.0) * x * x - 3.0 * (a + 2.0) * (a + 3.0) * x
+                    + (a + 1.0) * (a + 2.0) * (a + 3.0))
+                    / 6.0;
+                approx::assert_relative_eq!(laguerre(3, a, x), l3, epsilon = 1.0e-4);
+            }
+        }
     }
 }

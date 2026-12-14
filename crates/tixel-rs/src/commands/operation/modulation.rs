@@ -1,12 +1,12 @@
 use bytes::BytesMut;
-use tixel_protocol::{ChangeModulationBankRequest, ConfigModulationRequest, WriteBufRequest};
+use tixel_protocol::{ChangeModulationBankRequest, ConfigModulationRequest};
 use tixel_rs_core::geometry::Device;
 use tixel_rs_core::params::MOD_BUFFER_SAMPLES;
 use tixel_rs_core::protocol::Tag;
 use tixel_rs_core::value::{LoopBehavior, ModulationBank, SamplingConfig, TransitionMode};
 use zerocopy::IntoBytes;
 
-use super::{Operation, Timing, sealed};
+use super::{Operation, Timing, WriteBufChunk, sealed};
 use crate::commands::Command;
 use crate::datagram::Expansion;
 use crate::error::{Error, PayloadError};
@@ -30,35 +30,13 @@ impl Command for WriteModulationBuffer<'_> {
             .into());
         }
         let base = usize::from(self.bank.as_u8()) * MOD_BUFFER_SAMPLES + self.offset;
-        for (i, data) in self.data.chunks(WriteModulationChunk::MAX_LEN).enumerate() {
-            expansion.push_op(&WriteModulationChunk {
-                offset: (base + i * WriteModulationChunk::MAX_LEN) as u32,
+        for (i, data) in self.data.chunks(WriteBufChunk::MAX_LEN).enumerate() {
+            expansion.push_op(&WriteBufChunk {
+                tag: Tag::ArrayWriteModulationBuf,
+                offset: (base + i * WriteBufChunk::MAX_LEN) as u32,
                 data,
             })?;
         }
-        Ok(())
-    }
-}
-
-struct WriteModulationChunk<'a> {
-    offset: u32,
-    data: &'a [u8],
-}
-
-impl WriteModulationChunk<'_> {
-    const MAX_LEN: usize = crate::instruction::ArrayWriteModulationBuf::MAX_CHUNK_SIZE;
-}
-
-impl sealed::Sealed for WriteModulationChunk<'_> {}
-
-impl Operation for WriteModulationChunk<'_> {
-    fn tag(&self) -> Tag {
-        Tag::ArrayWriteModulationBuf
-    }
-
-    fn encode(&self, _device: &Device, out: &mut BytesMut) -> Result<(), Error> {
-        out.extend_from_slice(WriteBufRequest::new(self.offset, self.data.len() as u16).as_bytes());
-        out.extend_from_slice(self.data);
         Ok(())
     }
 }
@@ -126,5 +104,36 @@ impl Operation for ActivateModulationBank {
             .as_bytes(),
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tixel_rs_core::params::MOD_BUFFER_SAMPLES;
+    use tixel_rs_core::value::ModulationBank;
+
+    use crate::Frames;
+    use crate::test_support::{geometry, payload};
+
+    #[test]
+    fn write_modulation_buffer_offsets_into_the_bank() {
+        let data = vec![0x80u8; 4];
+        let frames = Frames::encode(
+            &geometry(1),
+            crate::commands::WriteModulationBuffer {
+                bank: ModulationBank::B1,
+                offset: 7,
+                data: &data,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            &payload(&frames, 0, 0)[..6],
+            &[
+                ((MOD_BUFFER_SAMPLES + 7) as u32).to_le_bytes().as_slice(),
+                &4u16.to_le_bytes()
+            ]
+            .concat()[..]
+        );
     }
 }

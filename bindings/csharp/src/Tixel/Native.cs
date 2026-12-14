@@ -39,6 +39,13 @@ namespace Tixel
         public ulong WatchdogTimeoutNs;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct TransportOptionNative
+    {
+        public ulong SendBufferBytes;
+        public byte InitOnOpen;
+    }
+
     internal static class NativeClient
     {
         private const string Lib = "tixelcapi";

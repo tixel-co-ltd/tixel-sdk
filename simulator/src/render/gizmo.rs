@@ -1,4 +1,6 @@
-use glam::{EulerRot, Quat, Vec3};
+use glam::{Quat, Vec3};
+
+use super::quat_to_euler_deg;
 
 pub(crate) const RING_SEGMENTS: u32 = 64;
 
@@ -19,15 +21,6 @@ fn axis_unit(axis: usize) -> Vec3 {
         1 => Vec3::Y,
         _ => Vec3::Z,
     }
-}
-
-fn quat_of(rot: Vec3) -> Quat {
-    Quat::from_euler(
-        EulerRot::XYZ,
-        rot.x.to_radians(),
-        rot.y.to_radians(),
-        rot.z.to_radians(),
-    )
 }
 
 fn axis_param(anchor: Vec3, dir: Vec3, ray_o: Vec3, ray_d: Vec3) -> f32 {
@@ -124,9 +117,8 @@ impl Gizmo {
         best.map(|(axis, _)| axis)
     }
 
-    fn pick_rotate(&self, center: Vec3, rot: Vec3, o: Vec3, rd: Vec3) -> Option<usize> {
+    fn pick_rotate(&self, center: Vec3, q: Quat, o: Vec3, rd: Vec3) -> Option<usize> {
         let tol = self.len * 0.12;
-        let q = quat_of(rot);
         let mut best: Option<(usize, f32)> = None;
         for axis in 0..3 {
             let n = q * axis_unit(axis);
@@ -146,7 +138,7 @@ impl Gizmo {
         best.map(|(axis, _)| axis)
     }
 
-    pub(crate) fn pick(&self, center: Vec3, rot: Vec3, o: Vec3, rd: Vec3) -> Option<usize> {
+    pub(crate) fn pick(&self, center: Vec3, rot: Quat, o: Vec3, rd: Vec3) -> Option<usize> {
         if !self.visible || self.len <= 0.0 {
             return None;
         }
@@ -156,7 +148,7 @@ impl Gizmo {
         }
     }
 
-    pub(crate) fn set_hover(&mut self, center: Vec3, rot: Vec3, o: Vec3, rd: Vec3) {
+    pub(crate) fn set_hover(&mut self, center: Vec3, rot: Quat, o: Vec3, rd: Vec3) {
         self.active_axis = self.pick(center, rot, o, rd);
     }
 
@@ -164,7 +156,7 @@ impl Gizmo {
         &mut self,
         axis: usize,
         slice_center: Vec3,
-        slice_rot: Vec3,
+        q0: Quat,
         o: Vec3,
         rd: Vec3,
     ) {
@@ -176,7 +168,6 @@ impl Gizmo {
                 self.drag_start_t = axis_param(slice_center, axis_unit(axis), o, rd);
             }
             GizmoMode::Rotate => {
-                let q0 = quat_of(slice_rot);
                 let (r0, r1) = match axis {
                     0 => (Vec3::Y, Vec3::Z),
                     1 => (Vec3::Z, Vec3::X),
@@ -222,12 +213,7 @@ impl Gizmo {
                 }
                 let q =
                     Quat::from_axis_angle(self.drag_axis, delta.to_radians()) * self.drag_start_q;
-                let (rx, ry, rz) = q.to_euler(EulerRot::XYZ);
-                Some(DragUpdate::Rotate([
-                    rx.to_degrees(),
-                    ry.to_degrees(),
-                    rz.to_degrees(),
-                ]))
+                Some(DragUpdate::Rotate(quat_to_euler_deg(q).to_array()))
             }
         }
     }

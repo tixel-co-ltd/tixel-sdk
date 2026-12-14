@@ -61,10 +61,4 @@ mod tests {
         assert_eq!(header.tag(), Tag::ArrayWritePatternPhase);
         assert_eq!(header.error(), ErrorKind::Busy);
     }
-
-    #[test]
-    fn unknown_values_fall_back_to_unknown_variants() {
-        assert_eq!(Tag::from(0x40), Tag::Unknown);
-        assert_eq!(ErrorKind::from(0x40), ErrorKind::Unknown);
-    }
 }

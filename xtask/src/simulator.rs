@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use crate::util::{DynError, cargo, repo_root};
+use crate::util::{DynError, cargo, cargo_clippy, cargo_fmt, repo_root};
 
 #[derive(Subcommand)]
 pub enum SimulatorCmd {
@@ -31,14 +31,8 @@ pub fn run(cmd: SimulatorCmd) -> Result<(), DynError> {
     match cmd {
         SimulatorCmd::Build => cargo(&["build", "--release"], &dir),
         SimulatorCmd::Test => cargo(&["test"], &dir),
-        SimulatorCmd::Lint => cargo(&["clippy", "--all-targets", "--", "-D", "warnings"], &dir),
-        SimulatorCmd::Format { fix } => {
-            let mut args = vec!["fmt"];
-            if !fix {
-                args.extend(["--", "--check"]);
-            }
-            cargo(&args, &dir)
-        }
+        SimulatorCmd::Lint => cargo_clippy(&dir, false),
+        SimulatorCmd::Format { fix } => cargo_fmt(&dir, false, fix),
         SimulatorCmd::Run { args } => {
             let mut argv = vec!["run", "--release", "--"];
             argv.extend(args.iter().map(String::as_str));

@@ -20,6 +20,8 @@ pub struct UnitInfoResponse {
     pub flags: u8,
 }
 
+const _: () = assert!(size_of::<UnitInfoResponse>() == 2);
+
 impl UnitInfoResponse {
     pub fn new(
         unit_id: u8,
@@ -59,6 +61,8 @@ impl UnitInfoResponse {
 pub struct DownstreamFlagsResponse {
     pub flags: u8,
 }
+
+const _: () = assert!(size_of::<DownstreamFlagsResponse>() == 1);
 
 impl DownstreamFlagsResponse {
     pub fn new(downstream_link: bool) -> Self {

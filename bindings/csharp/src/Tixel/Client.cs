@@ -37,7 +37,7 @@ namespace Tixel
 
         static FirmwareConfigDefaults()
         {
-            OptionNative.Apply("preset", NativeClient.tixel_firmware_config_default(out Native));
+            OptionNative.ThrowIfOutOfRange("preset", NativeClient.tixel_firmware_config_default(out Native));
         }
     }
 

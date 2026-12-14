@@ -17,7 +17,7 @@ namespace Tixel
         static TracingDefaults()
         {
             var filter = new byte[NativeAbi.ErrorBufferLength];
-            OptionNative.Apply("tracing", NativeClient.tixel_tracing_option_default(filter, (UIntPtr)filter.Length, out var writer));
+            OptionNative.ThrowIfOutOfRange("tracing", NativeClient.tixel_tracing_option_default(filter, (UIntPtr)filter.Length, out var writer));
             DefaultFilter = NativeUtil.Utf8(filter);
             Writer = (LogWriter)writer;
         }

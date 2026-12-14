@@ -11,6 +11,55 @@ pub const PATTERN_DIVIDER_SILENCED_MIN: u16 = 10;
 pub const PATTERN_DIVIDER_HOLD: u16 = 0;
 pub const PATTERN_REP_INFINITE: u16 = 0;
 
+pub const PATTERN_DATA_SIZE: usize = NUM_BLOCKS_PER_LANE * TRANSDUCERS_PER_BLOCK;
+pub const PATTERN_FUSED_LANE_SIZE: usize = 2 * PATTERN_DATA_SIZE;
+
+#[repr(C)]
+#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+pub struct WritePatternComponentRequest {
+    pub bank: PatternBank,
+    pub reserved: u8,
+    pub index: U16,
+}
+
+const _: () = assert!(size_of::<WritePatternComponentRequest>() == 4);
+
+/// A packed pattern sample carries the same header as a component write; only the meaning of the
+/// per-transducer byte differs.
+pub type WritePatternPackedRequest = WritePatternComponentRequest;
+
+#[repr(C)]
+#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+pub struct ConfigPatternRequest {
+    pub bank: PatternBank,
+    pub reserved: u8,
+    pub divider: U16,
+    pub size: U16,
+    pub rep: U16,
+}
+
+const _: () = assert!(size_of::<ConfigPatternRequest>() == 8);
+
+#[repr(C)]
+#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+pub struct ChangePatternBankRequest {
+    pub bank: PatternBank,
+    pub transition_mode: u8,
+}
+
+const _: () = assert!(size_of::<ChangePatternBankRequest>() == 2);
+
+pub type WritePatternFusedRequest = ChangePatternBankRequest;
+
+#[repr(C)]
+#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
+pub struct ChangeModulationBankRequest {
+    pub bank: ModulationBank,
+    pub transition_mode: u8,
+}
+
+const _: () = assert!(size_of::<ChangeModulationBankRequest>() == 2);
+
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[cfg_attr(any(feature = "impl-debug", test), derive(Debug))]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,9 +67,6 @@ pub enum EmissionComponent {
     Phase,
     Intensity,
 }
-
-pub const PATTERN_DATA_SIZE: usize = NUM_BLOCKS_PER_LANE * TRANSDUCERS_PER_BLOCK;
-pub const PATTERN_FUSED_LANE_SIZE: usize = 2 * PATTERN_DATA_SIZE;
 
 pub const PACKED_PHASE_MASK: u8 = 0xFC;
 pub const PACKED_INTENSITY_MASK: u8 = 0x03;
@@ -40,44 +86,6 @@ pub const fn unpack_emission(byte: u8) -> (Phase, Intensity) {
         Phase(byte & PACKED_PHASE_MASK),
         Intensity((byte & PACKED_INTENSITY_MASK) * PACKED_INTENSITY_STEP),
     )
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct WritePatternComponentRequest {
-    pub bank: PatternBank,
-    pub reserved: u8,
-    pub index: U16,
-}
-
-/// A packed pattern sample carries the same header as a component write; only the meaning of the
-/// per-transducer byte differs.
-pub type WritePatternPackedRequest = WritePatternComponentRequest;
-
-#[repr(C)]
-#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct ConfigPatternRequest {
-    pub bank: PatternBank,
-    pub reserved: u8,
-    pub divider: U16,
-    pub size: U16,
-    pub rep: U16,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct ChangePatternBankRequest {
-    pub bank: PatternBank,
-    pub transition_mode: u8,
-}
-
-pub type WritePatternFusedRequest = ChangePatternBankRequest;
-
-#[repr(C)]
-#[derive(Clone, Copy, TryFromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct ChangeModulationBankRequest {
-    pub bank: ModulationBank,
-    pub transition_mode: u8,
 }
 
 #[cfg(test)]
@@ -132,5 +140,20 @@ mod tests {
             let (phase, intensity) = unpack_emission(byte);
             assert_eq!(pack_emission(phase, intensity), byte);
         }
+    }
+
+    #[test]
+    fn multi_byte_fields_are_little_endian_on_the_wire() {
+        use zerocopy::IntoBytes;
+
+        let req = ConfigPatternRequest {
+            bank: crate::PatternBank::B1,
+            reserved: 0,
+            divider: 0x0201.into(),
+            size: 0x0403.into(),
+            rep: 0x0605.into(),
+        };
+
+        assert_eq!(req.as_bytes(), &[1, 0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
     }
 }
