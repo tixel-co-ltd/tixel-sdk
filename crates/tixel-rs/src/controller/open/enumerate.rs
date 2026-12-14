@@ -9,8 +9,8 @@ use tixel_rs_core::protocol::{ALL_NODES, TixelHeader};
 use zerocopy::FromBytes;
 
 use crate::instruction::{
-    AssignId, BumpMacSalt, Discover, Instruction, ReadUnitInfo, ReadUnitInfoOutput, ResetId,
-    Response, RxFrame, UnblockDownstream, UnblockDownstreamOutput,
+    AssignId, Discover, Instruction, ReadUnitInfo, ReadUnitInfoOutput, ResetId, Response, RxFrame,
+    UnblockDownstream, UnblockDownstreamOutput,
 };
 use crate::transport::Transport;
 use crate::udp::{Channel, RECV_BUFFER_BYTES, UdpError, build_frame};
@@ -29,7 +29,6 @@ pub enum InitError {
     InvalidResponse { reason: String },
     Io { reason: String },
     Retry { reason: String },
-    DuplicateAddress { addr: Ipv6Addr, device: usize },
 }
 
 impl core::fmt::Display for InitError {
@@ -41,17 +40,11 @@ impl core::fmt::Display for InitError {
             Self::InvalidResponse { reason } => write!(f, "invalid response: {reason}"),
             Self::Io { reason } => write!(f, "I/O error: {reason}"),
             Self::Retry { reason } => write!(f, "retry: {reason}"),
-            Self::DuplicateAddress { addr, device } => write!(
-                f,
-                "two devices answer at {addr}: device {device} shares its MAC address with another device"
-            ),
         }
     }
 }
 
 impl core::error::Error for InitError {}
-
-const MAC_SALT_EXTRA_CYCLES: usize = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 enum CrossCheckResult {
@@ -68,8 +61,6 @@ pub(crate) struct InitializerConfig {
     pub(crate) discover_timeout: Duration,
     pub(crate) unicast_timeout: Duration,
     pub(crate) read_unit_info_collect: Duration,
-    pub(crate) auto_bump_mac_salt: bool,
-    pub(crate) mac_salt_reboot_wait: Duration,
 }
 
 impl Default for InitializerConfig {
@@ -81,8 +72,6 @@ impl Default for InitializerConfig {
             discover_timeout: Duration::from_millis(200),
             unicast_timeout: Duration::from_millis(200),
             read_unit_info_collect: Duration::from_millis(200),
-            auto_bump_mac_salt: true,
-            mac_salt_reboot_wait: Duration::from_secs(12),
         }
     }
 }
@@ -93,8 +82,6 @@ pub(crate) struct Initializer<'a, T> {
     pub(crate) msg_id: u16,
     discover_msg_ids: Vec<u16>,
     extra_discover_responses: usize,
-    mac_salt_bumps: usize,
-    min_units: usize,
 }
 
 impl<'a, T: Transport> Initializer<'a, T> {
@@ -105,27 +92,17 @@ impl<'a, T: Transport> Initializer<'a, T> {
             msg_id: 0,
             discover_msg_ids: Vec::new(),
             extra_discover_responses: 0,
-            mac_salt_bumps: 0,
-            min_units: 0,
         }
     }
 
     pub(crate) async fn initialize(&mut self) -> Result<Vec<UnitEntry>, InitError> {
         let mut last_reason = String::new();
-        let mut budget = self.config.retry;
-        self.mac_salt_bumps = 0;
-        self.min_units = 0;
-        while budget > 0 {
-            budget -= 1;
-            let bumps_before = self.mac_salt_bumps;
+        for _ in 0..self.config.retry {
             match self.initialize_once().await {
                 Ok(tbl) => return Ok(tbl),
                 Err(InitError::Retry { reason }) => {
                     tracing::warn!("device discovery failed; retrying: {reason}");
                     last_reason = reason;
-                    if self.mac_salt_bumps > bumps_before {
-                        budget += MAC_SALT_EXTRA_CYCLES;
-                    }
                 }
                 Err(e) => return Err(e),
             }
@@ -143,16 +120,6 @@ impl<'a, T: Transport> Initializer<'a, T> {
         self.sleep(self.config.reset_settle).await;
 
         let assigned = self.enumerate().await?;
-        if assigned.len() < self.min_units {
-            return Err(InitError::Retry {
-                reason: format!(
-                    "device discovery found {} devices but a previous cycle already saw {}; \
-                     the device that just restarted is probably still bringing its link to the next device up",
-                    assigned.len(),
-                    self.min_units
-                ),
-            });
-        }
         let observed = self.read_unit_info().await?;
 
         if self.extra_discover_responses > 0 {
@@ -195,7 +162,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
     async fn enumerate(&mut self) -> Result<Vec<UnitEntry>, InitError> {
         let mut assigned = Vec::<UnitEntry>::new();
         loop {
-            let Some(addr) = self.discover().await? else {
+            let Some(unassigned) = self.discover().await? else {
                 if assigned.is_empty() {
                     return Err(InitError::RequirePowerCycle {
                         reason: format!(
@@ -211,62 +178,13 @@ impl<'a, T: Transport> Initializer<'a, T> {
                     reason: "device discovery stopped early (is the chain broken?)".to_string(),
                 });
             };
-            if let Some(dup) = assigned.iter().find(|entry| entry.addr == addr).copied() {
-                let seen = assigned.len() + 1;
-                return Err(self.recover_mac_collision(dup, seen).await);
-            }
             let unit_id = assigned.len() as u8;
-            self.assign_id(addr, unit_id).await?;
+            let addr = self.assign_id(unassigned, unit_id).await?;
             let output = self.unblock_downstream(addr, unit_id).await?;
             assigned.push(UnitEntry { unit_id, addr });
             if !output.downstream_link {
-                if let Some(dup) = first_duplicate(&assigned) {
-                    let seen = assigned.len();
-                    return Err(self.recover_mac_collision(dup, seen).await);
-                }
                 return Ok(assigned);
             }
-        }
-    }
-
-    async fn recover_mac_collision(&mut self, dup: UnitEntry, seen: usize) -> InitError {
-        if !self.config.auto_bump_mac_salt || self.mac_salt_bumps >= self.config.retry {
-            return InitError::DuplicateAddress {
-                addr: dup.addr,
-                device: usize::from(dup.unit_id),
-            };
-        }
-
-        let current = self.msg_id;
-        let instruction = BumpMacSalt {
-            unit_id: dup.unit_id,
-        };
-        if let Err(e) = self.send_multicast(instruction).await {
-            return e;
-        }
-        self.msg_id = self.msg_id.wrapping_add(1);
-        let acked = match self
-            .wait_for_response(current, self.config.unicast_timeout)
-            .await
-        {
-            Ok(frame) => frame.is_some(),
-            Err(e) => return e,
-        };
-        if !acked {
-            return InitError::DuplicateAddress {
-                addr: dup.addr,
-                device: usize::from(dup.unit_id),
-            };
-        }
-        self.mac_salt_bumps += 1;
-        self.min_units = self.min_units.max(seen);
-        self.sleep(self.config.mac_salt_reboot_wait).await;
-        InitError::Retry {
-            reason: format!(
-                "two devices answer at {}; moved device {} to a new address",
-                self.describe(dup.addr),
-                dup.unit_id
-            ),
         }
     }
 
@@ -303,7 +221,6 @@ impl<'a, T: Transport> Initializer<'a, T> {
             if let Some(frame) = self
                 .wait_for_response(current, self.config.unicast_timeout)
                 .await?
-                && frame.src_addr == addr
             {
                 return Ok(frame);
             }
@@ -316,10 +233,35 @@ impl<'a, T: Transport> Initializer<'a, T> {
         }
     }
 
-    async fn assign_id(&mut self, addr: Ipv6Addr, unit_id: u8) -> Result<(), InitError> {
-        self.exchange_until_answered(addr, unit_id, AssignId { unit_id })
-            .await
-            .map(|_| ())
+    async fn assign_id(
+        &mut self,
+        unassigned: Ipv6Addr,
+        unit_id: u8,
+    ) -> Result<Ipv6Addr, InitError> {
+        loop {
+            let current = self.msg_id;
+            self.send_to(unassigned, &AssignId { unit_id }).await?;
+            self.msg_id = self.msg_id.wrapping_add(1);
+            if let Some(frame) = self
+                .wait_for_response(current, self.config.unicast_timeout)
+                .await?
+            {
+                return Ok(frame.src_addr);
+            }
+            if let Some(found) = self
+                .read_unit_info()
+                .await?
+                .into_iter()
+                .find(|entry| entry.unit_id == unit_id)
+            {
+                return Ok(found.addr);
+            }
+            tracing::warn!(
+                device = unit_id,
+                addr = %self.describe(unassigned),
+                "no reply; retrying"
+            );
+        }
     }
 
     async fn unblock_downstream(
@@ -375,7 +317,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         let subset = |a: &[UnitEntry], b: &[UnitEntry]| a.iter().all(|entry| b.contains(entry));
         let a_in_o = subset(assigned, observed);
         let o_in_a = subset(observed, assigned);
-        if a_in_o && o_in_a {
+        if a_in_o && o_in_a && observed.len() == assigned.len() {
             return CrossCheckResult::Consistent;
         }
         if a_in_o {
@@ -482,15 +424,6 @@ fn parse_frame(src_addr: Ipv6Addr, bytes: &[u8]) -> Option<RxFrame> {
     })
 }
 
-fn first_duplicate(assigned: &[UnitEntry]) -> Option<UnitEntry> {
-    assigned.iter().enumerate().find_map(|(i, entry)| {
-        assigned[..i]
-            .iter()
-            .find(|first| first.addr == entry.addr)
-            .copied()
-    })
-}
-
 fn io_err(e: UdpError) -> InitError {
     InitError::Io {
         reason: e.to_string(),
@@ -500,7 +433,7 @@ fn io_err(e: UdpError) -> InitError {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::collections::{HashSet, VecDeque};
+    use std::collections::VecDeque;
     use std::convert::Infallible;
     use std::future::{Future, poll_fn, ready};
     use std::net::SocketAddrV6;
@@ -513,25 +446,46 @@ mod tests {
 
     use super::*;
 
-    fn entry(unit_id: u8, last: u16) -> UnitEntry {
+    fn addr(unit_id: Option<u8>) -> Ipv6Addr {
+        Ipv6Addr::new(
+            0xfe80,
+            0,
+            0,
+            0,
+            0,
+            0xff,
+            0xfe00,
+            unit_id.map_or(0x100, u16::from),
+        )
+    }
+
+    fn entry(unit_id: u8) -> UnitEntry {
         UnitEntry {
             unit_id,
-            addr: Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, last),
+            addr: addr(Some(unit_id)),
         }
     }
 
     #[test]
     fn cross_check_detects_each_case() {
         type Init<'a> = Initializer<'a, SimTransport>;
-        let a = vec![entry(0, 3), entry(1, 4)];
+        let a = vec![entry(0), entry(1)];
 
         assert_eq!(Init::cross_check(&a, &a), CrossCheckResult::Consistent);
 
         let mut extra = a.clone();
-        extra.push(entry(7, 9));
+        extra.push(entry(7));
         assert_eq!(
             Init::cross_check(&a, &extra),
             CrossCheckResult::ExtraneousResponses
+        );
+
+        let mut twice = a.clone();
+        twice.push(entry(0));
+        assert_eq!(
+            Init::cross_check(&a, &twice),
+            CrossCheckResult::ExtraneousResponses,
+            "two units holding the same id answer from the same address"
         );
 
         assert_eq!(
@@ -539,7 +493,13 @@ mod tests {
             CrossCheckResult::Insufficient
         );
 
-        let wrong_addr = vec![entry(0, 3), entry(1, 5)];
+        let wrong_addr = vec![
+            entry(0),
+            UnitEntry {
+                unit_id: 1,
+                addr: addr(Some(5)),
+            },
+        ];
         assert_eq!(
             Init::cross_check(&a, &wrong_addr),
             CrossCheckResult::Mismatch
@@ -548,16 +508,12 @@ mod tests {
 
     struct Sim {
         now_ns: u64,
-        units: Vec<Ipv6Addr>,
         assigned: Vec<Option<u8>>,
+        unblocked: Vec<bool>,
         duplicate_discover: bool,
-        bumps: Vec<u8>,
-        next_addr: u16,
-        bump_is_ineffective: bool,
-        blocked_below: Option<usize>,
-        link_down_at: Option<usize>,
-        flap_link_after_bump: bool,
-        unanswered_assign_ids: usize,
+        misses_reset_id: Option<usize>,
+        lost_assign_ids: usize,
+        lost_assign_id_replies: usize,
         assign_ids: usize,
         queue: VecDeque<(Ipv6Addr, Vec<u8>)>,
     }
@@ -566,102 +522,93 @@ mod tests {
         fn new(units: usize, duplicate_discover: bool) -> Self {
             Self {
                 now_ns: 0,
-                units: (0..units).map(|i| entry(0, 3 + i as u16).addr).collect(),
                 assigned: vec![None; units],
+                unblocked: vec![false; units],
                 duplicate_discover,
-                bumps: Vec::new(),
-                next_addr: 3 + units as u16,
-                bump_is_ineffective: false,
-                blocked_below: None,
-                link_down_at: None,
-                flap_link_after_bump: false,
-                unanswered_assign_ids: 0,
+                misses_reset_id: None,
+                lost_assign_ids: 0,
+                lost_assign_id_replies: 0,
                 assign_ids: 0,
                 queue: VecDeque::new(),
             }
         }
 
-        fn colliding(units: usize, at: usize, partner: usize) -> Self {
+        fn enumerated(units: usize) -> Self {
             let mut sim = Self::new(units, false);
-            sim.units[at] = sim.units[partner];
+            sim.assigned = (0..units).map(|i| Some(i as u8)).collect();
+            sim.unblocked = vec![true; units];
             sim
+        }
+
+        fn addr(&self, index: usize) -> Ipv6Addr {
+            addr(self.assigned[index])
+        }
+
+        fn reachable(&self, index: usize) -> bool {
+            self.duplicate_discover || self.unblocked[..index].iter().all(|u| *u)
         }
 
         fn reply(&mut self, index: usize, msg_id: u16, tag: Tag, payload: &[u8]) {
             let frame = [TixelHeader::new(msg_id, tag).as_bytes(), payload].concat();
-            self.queue.push_back((self.units[index], frame));
+            let src = self.addr(index);
+            self.queue.push_back((src, frame));
         }
 
         fn on_send(&mut self, dst: Ipv6Addr, tx: &[u8]) {
             let (header, body) = TixelHeader::read_from_prefix(tx).unwrap();
             let msg_id = header.msg_id();
+            let units = self.assigned.len();
+            let targets: Vec<usize> = (0..units)
+                .filter(|&i| self.reachable(i) && (dst == ALL_NODES || self.addr(i) == dst))
+                .collect();
             match header.tag() {
                 Tag::ResetId => {
-                    let reach = self.blocked_below.unwrap_or(self.units.len());
-                    self.assigned
-                        .iter_mut()
-                        .take(reach + 1)
-                        .for_each(|a| *a = None);
-                    for i in 0..self.units.len() {
+                    let missed = self.misses_reset_id.take();
+                    for i in targets.into_iter().filter(|i| Some(*i) != missed) {
+                        self.assigned[i] = None;
+                        self.unblocked[i] = false;
                         self.reply(i, msg_id, Tag::ResetId, &[]);
                     }
                 }
                 Tag::Discover => {
-                    let free: Vec<usize> = (0..self.units.len())
-                        .filter(|i| self.assigned[*i].is_none())
-                        .collect();
                     let answering = if self.duplicate_discover { 2 } else { 1 };
-                    for i in free.into_iter().take(answering) {
+                    let free: Vec<usize> = targets
+                        .into_iter()
+                        .filter(|i| self.assigned[*i].is_none())
+                        .take(answering)
+                        .collect();
+                    for i in free {
                         self.reply(i, msg_id, Tag::Discover, &[]);
                     }
                 }
                 Tag::AssignId => {
-                    let index = self.units.iter().position(|a| *a == dst).unwrap();
-                    self.assigned[index] = Some(body[0]);
                     self.assign_ids += 1;
-                    if self.unanswered_assign_ids > 0 {
-                        self.unanswered_assign_ids -= 1;
+                    if self.lost_assign_ids > 0 {
+                        self.lost_assign_ids -= 1;
+                        return;
+                    }
+                    let index = targets[0];
+                    self.assigned[index] = Some(body[0]);
+                    if self.lost_assign_id_replies > 0 {
+                        self.lost_assign_id_replies -= 1;
                         return;
                     }
                     self.reply(index, msg_id, Tag::AssignId, &[]);
                 }
                 Tag::UnblockDownstream => {
-                    let index = self.units.iter().position(|a| *a == dst).unwrap();
-                    if self.blocked_below == Some(index) {
-                        self.blocked_below = None;
+                    for index in targets {
+                        self.unblocked[index] = true;
+                        let payload = DownstreamFlagsResponse::new(index + 1 < units);
+                        self.reply(index, msg_id, Tag::UnblockDownstream, payload.as_bytes());
                     }
-                    let mut link = index + 1 < self.units.len();
-                    if self.link_down_at == Some(index) {
-                        self.link_down_at = None;
-                        link = false;
-                    }
-                    let payload = DownstreamFlagsResponse::new(link);
-                    self.reply(index, msg_id, Tag::UnblockDownstream, payload.as_bytes());
                 }
                 Tag::ReadUnitInfo => {
-                    for index in 0..self.units.len() {
+                    for index in targets {
                         let Some(unit_id) = self.assigned[index] else {
                             continue;
                         };
-                        let payload = UnitInfoResponse::new(unit_id, true, false, false, 0);
+                        let payload = UnitInfoResponse::new(unit_id, true, false, false);
                         self.reply(index, msg_id, Tag::ReadUnitInfo, payload.as_bytes());
-                    }
-                }
-                Tag::GatewayBumpMacSalt => {
-                    let unit_id = body[0];
-                    let Some(index) = self.assigned.iter().position(|a| *a == Some(unit_id)) else {
-                        return;
-                    };
-                    self.bumps.push(unit_id);
-                    self.reply(index, msg_id, Tag::GatewayBumpMacSalt, &[]);
-                    if !self.bump_is_ineffective {
-                        self.units[index] = entry(0, self.next_addr).addr;
-                        self.next_addr += 1;
-                    }
-                    self.assigned[index] = None;
-                    self.blocked_below = Some(index);
-                    if self.flap_link_after_bump {
-                        self.link_down_at = Some(index);
                     }
                 }
                 other => panic!("unexpected tag {other:?}"),
@@ -752,7 +699,6 @@ mod tests {
                 discover_timeout: Duration::from_millis(20),
                 unicast_timeout: Duration::from_millis(20),
                 read_unit_info_collect: Duration::from_millis(20),
-                mac_salt_reboot_wait: Duration::from_millis(1),
                 ..InitializerConfig::default()
             },
         )
@@ -771,101 +717,63 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_healthy_chain_does_not_report_extra_discover_responses() {
-        let transport = transport(&shared(Sim::new(2, false)));
+    async fn each_unit_is_addressed_where_its_assign_id_reply_came_from() {
+        let transport = transport(&shared(Sim::new(3, false)));
         let mut init = initializer(&transport);
         let assigned = init.initialize_once().await.unwrap();
-        assert_eq!(assigned.len(), 2);
+        assert_eq!(assigned, vec![entry(0), entry(1), entry(2)]);
         assert_eq!(init.extra_discover_responses, 0);
     }
 
     #[tokio::test]
-    async fn an_unanswered_assign_id_is_retried_until_it_is_answered() {
+    async fn a_lost_assign_id_is_resent_until_it_is_answered() {
         let mut sim = Sim::new(2, false);
-        sim.unanswered_assign_ids = 10;
+        sim.lost_assign_ids = 10;
         let sim = shared(sim);
         let transport = transport(&sim);
         let mut init = initializer(&transport);
         let assigned = init.initialize_once().await.unwrap();
-        assert_eq!(assigned.len(), 2);
+        assert_eq!(assigned, vec![entry(0), entry(1)]);
         assert_eq!(sim.borrow().assign_ids, 12);
     }
 
     #[tokio::test]
-    async fn a_shared_address_without_auto_recovery_is_reported() {
-        let sim = shared(Sim::colliding(3, 2, 1));
+    async fn a_lost_assign_id_reply_is_found_at_the_new_address() {
+        let mut sim = Sim::new(2, false);
+        sim.lost_assign_id_replies = 1;
+        let sim = shared(sim);
         let transport = transport(&sim);
         let mut init = initializer(&transport);
-        init.config.auto_bump_mac_salt = false;
-        match init.initialize_once().await {
-            Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
-            other => panic!("expected DuplicateAddress, got {other:?}"),
-        }
-        assert!(sim.borrow().bumps.is_empty());
+        let assigned = init.initialize_once().await.unwrap();
+        assert_eq!(assigned, vec![entry(0), entry(1)]);
+        assert_eq!(
+            sim.borrow().assign_ids,
+            2,
+            "the unit already moved, so a resend to the unassigned address would never arrive"
+        );
     }
 
     #[tokio::test]
-    async fn a_shared_address_moves_the_assigned_unit_and_retries() {
-        let sim = shared(Sim::colliding(3, 2, 1));
-        let transport = transport(&sim);
+    async fn a_unit_that_missed_reset_id_and_shares_an_id_forces_a_retry() {
+        let mut sim = Sim::enumerated(3);
+        sim.misses_reset_id = Some(0);
+        let transport = transport(&shared(sim));
         let mut init = initializer(&transport);
         match init.initialize_once().await {
-            Err(InitError::Retry { reason }) => assert!(reason.contains("new address"), "{reason}"),
+            Err(InitError::Retry { reason }) => {
+                assert!(reason.contains("unexpected devices"), "{reason}");
+            }
             other => panic!("expected Retry, got {other:?}"),
         }
-        assert_eq!(sim.borrow().bumps, vec![1]);
     }
 
     #[tokio::test]
-    async fn a_shared_address_recovers_within_the_retry_budget() {
-        let sim = shared(Sim::colliding(6, 5, 1));
-        let transport = transport(&sim);
+    async fn a_missed_reset_id_recovers_on_the_next_cycle() {
+        let mut sim = Sim::enumerated(3);
+        sim.misses_reset_id = Some(0);
+        let transport = transport(&shared(sim));
         let mut init = initializer(&transport);
         let assigned = init.initialize().await.unwrap();
-        assert_eq!(assigned.len(), 6);
-        let addrs: HashSet<_> = assigned.iter().map(|entry| entry.addr).collect();
-        assert_eq!(addrs.len(), 6, "every unit ends on its own address");
-        assert_eq!(sim.borrow().bumps, vec![1]);
-    }
-
-    #[tokio::test]
-    async fn a_bump_buys_the_extra_cycles_its_reboot_costs() {
-        let sim = shared(Sim::colliding(6, 5, 1));
-        let transport = transport(&sim);
-        let mut init = initializer(&transport);
-        init.config.retry = 1;
-        let assigned = init.initialize().await.unwrap();
-        assert_eq!(assigned.len(), 6, "one retry alone cannot cover a reboot");
-        assert_eq!(sim.borrow().bumps, vec![1]);
-    }
-
-    #[tokio::test]
-    async fn a_short_enumeration_after_a_bump_retries_instead_of_reporting_success() {
-        let mut sim = Sim::colliding(3, 2, 1);
-        sim.flap_link_after_bump = true;
-        let sim = shared(sim);
-        let transport = transport(&sim);
-        let mut init = initializer(&transport);
-        let assigned = init.initialize().await.unwrap();
-        assert_eq!(
-            assigned.len(),
-            3,
-            "a cycle that stops at the unit still bringing its link up must not be accepted"
-        );
-        assert_eq!(sim.borrow().bumps, vec![1]);
-    }
-
-    #[tokio::test]
-    async fn a_bump_that_never_takes_effect_stops_instead_of_looping() {
-        let mut sim = Sim::colliding(3, 2, 1);
-        sim.bump_is_ineffective = true;
-        let sim = shared(sim);
-        let transport = transport(&sim);
-        let mut init = initializer(&transport);
-        match init.initialize().await {
-            Err(InitError::DuplicateAddress { device, .. }) => assert_eq!(device, 1),
-            other => panic!("expected DuplicateAddress, got {other:?}"),
-        }
-        assert_eq!(sim.borrow().bumps.len(), init.config.retry);
+        assert_eq!(assigned, vec![entry(0), entry(1), entry(2)]);
     }
 }

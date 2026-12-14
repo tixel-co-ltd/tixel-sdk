@@ -58,7 +58,7 @@ impl Transport for OneUnitLoopback {
         let (header, _) = TixelHeader::read_from_prefix(datagram).unwrap();
         let body = match header.tag() {
             Tag::UnblockDownstream => DownstreamFlagsResponse::new(false).as_bytes().to_vec(),
-            Tag::ReadUnitInfo => UnitInfoResponse::new(0, false, false, false, 0)
+            Tag::ReadUnitInfo => UnitInfoResponse::new(0, false, false, false)
                 .as_bytes()
                 .to_vec(),
             Tag::ReadSyncStatus => SyncStatus {

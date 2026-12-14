@@ -19,7 +19,6 @@ pub struct ReadUnitInfoOutput {
     pub downstream_link: bool,
     pub downstream_blocked: bool,
     pub failsafe: bool,
-    pub mac_salt: u32,
 }
 
 impl Instruction for ReadUnitInfo {
@@ -52,7 +51,6 @@ impl Response for ReadUnitInfoResponse {
             downstream_link: info.downstream_link(),
             downstream_blocked: info.downstream_blocked(),
             failsafe: info.failsafe(),
-            mac_salt: info.mac_salt.get(),
         })
     }
 }

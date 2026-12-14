@@ -75,8 +75,8 @@ pub use sync::{
 };
 pub use sync_diag::ReadSyncDiagResponse;
 pub use unit_info::{
-    AssignIdRequest, BumpMacSaltRequest, DOWNSTREAM_BLOCKED_FLAG, DOWNSTREAM_LINK_FLAG,
-    DownstreamFlagsResponse, FAILSAFE_FLAG, UnitInfoResponse,
+    AssignIdRequest, DOWNSTREAM_BLOCKED_FLAG, DOWNSTREAM_LINK_FLAG, DownstreamFlagsResponse,
+    FAILSAFE_FLAG, UnitInfoResponse,
 };
 
 #[cfg(test)]
@@ -102,10 +102,9 @@ mod layout {
         assert_eq!(size_of::<CheckFirmwareBufRequest>(), 4);
         assert_eq!(size_of::<FlashFirmwareRequest>(), 4);
         assert_eq!(size_of::<ReadFirmwareVersionResponse>(), 4);
-        assert_eq!(size_of::<UnitInfoResponse>(), 6);
+        assert_eq!(size_of::<UnitInfoResponse>(), 2);
         assert_eq!(size_of::<DeviceInfoResponse>(), 16);
         assert_eq!(size_of::<ArrayDeviceInfo>(), 12);
-        assert_eq!(size_of::<BumpMacSaltRequest>(), 1);
         assert_eq!(size_of::<DownstreamFlagsResponse>(), 1);
         assert_eq!(size_of::<ReadLastFaultResponse>(), 64);
         assert_eq!(size_of::<ReadSyncDiagResponse>(), 42);

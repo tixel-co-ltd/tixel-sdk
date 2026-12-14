@@ -20,7 +20,6 @@ pub enum Tag {
     GatewayCommitFirmwareUpdate = 0x14,
     GatewayReadLastFault = 0x15,
     GatewayResetArray = 0x16,
-    GatewayBumpMacSalt = 0x17,
     GatewayReboot = 0x18,
     ReleaseFailsafe = 0x19,
     GatewaySetConfig = 0x1A,
@@ -118,7 +117,6 @@ mod tests {
         assert!(!Tag::ReadFirmwareVersion.is_array_forward());
         assert!(!Tag::InternalDiag.is_array_forward());
         assert!(!Tag::GatewayUpdateFirmware.is_array_forward());
-        assert!(!Tag::GatewayBumpMacSalt.is_array_forward());
         assert!(!Tag::GatewayReboot.is_array_forward());
         assert!(!Tag::ReleaseFailsafe.is_array_forward());
         assert!(!Tag::GatewaySetConfig.is_array_forward());
@@ -159,7 +157,6 @@ mod tests {
             (Tag::GatewayCommitFirmwareUpdate, 0x14),
             (Tag::GatewayReadLastFault, 0x15),
             (Tag::GatewayResetArray, 0x16),
-            (Tag::GatewayBumpMacSalt, 0x17),
             (Tag::GatewayReboot, 0x18),
             (Tag::ReleaseFailsafe, 0x19),
             (Tag::GatewaySetConfig, 0x1A),

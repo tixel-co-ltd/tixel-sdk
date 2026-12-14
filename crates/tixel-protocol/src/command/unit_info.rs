@@ -1,4 +1,4 @@
-use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned, little_endian::U32};
+use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 pub const DOWNSTREAM_LINK_FLAG: u8 = 0b01;
 pub const DOWNSTREAM_BLOCKED_FLAG: u8 = 0b10;
@@ -13,22 +13,11 @@ pub struct AssignIdRequest {
 
 const _: () = assert!(size_of::<AssignIdRequest>() == 1);
 
-/// `GatewayBumpMacSalt` names its target by `unit_id` because the colliding Units share an
-/// address and cannot be told apart by a unicast destination.
-#[repr(C)]
-#[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-pub struct BumpMacSaltRequest {
-    pub unit_id: u8,
-}
-
-const _: () = assert!(size_of::<BumpMacSaltRequest>() == 1);
-
 #[repr(C)]
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 pub struct UnitInfoResponse {
     pub unit_id: u8,
     pub flags: u8,
-    pub mac_salt: U32,
 }
 
 impl UnitInfoResponse {
@@ -37,7 +26,6 @@ impl UnitInfoResponse {
         downstream_link: bool,
         downstream_blocked: bool,
         failsafe: bool,
-        mac_salt: u32,
     ) -> Self {
         let mut flags = 0;
         if downstream_link {
@@ -49,11 +37,7 @@ impl UnitInfoResponse {
         if failsafe {
             flags |= FAILSAFE_FLAG;
         }
-        Self {
-            unit_id,
-            flags,
-            mac_salt: mac_salt.into(),
-        }
+        Self { unit_id, flags }
     }
 
     pub const fn downstream_link(&self) -> bool {
