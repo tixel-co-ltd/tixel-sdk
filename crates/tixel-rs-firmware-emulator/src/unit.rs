@@ -1,14 +1,14 @@
 use tixel_protocol::{
-    ARRAY_ECHO_SLOT_MAX, ARRAY_UID_LEN, ArrayDeviceInfo, AssignIdRequest, BumpMacSaltRequest,
-    CheckFirmwareBufRequest, ClearDiagRequest, ConfigFociTransducersRequest, DeviceInfoResponse,
-    DownstreamFlagsResponse, ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC,
-    EnableSyncAtWire, EnableSyncRequest, ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion,
-    FlashFirmwareRequest, FocusWord, GATEWAY_UID_LEN, GatewayConfigPayload, LANES_PER_UNIT,
-    MAX_FOCI, NUM_BLOCKS_PER_LANE, OUTPUT_MASK_LANE_SIZE, PATTERN_DATA_SIZE,
-    PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, ReadLastFaultResponse,
-    ReadPhaseCorrectionResponse, ReadRelayDiagResponse, ReadSyncDiagResponse, SyncState,
-    SyncStatus, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest, WriteFirmwareBufRequest,
-    WritePatternComponentRequest, WritePatternFociRequest, WritePatternFusedRequest,
+    ARRAY_ECHO_SLOT_MAX, ARRAY_UID_LEN, ArrayDeviceInfo, AssignIdRequest, CheckFirmwareBufRequest,
+    ClearDiagRequest, ConfigFociTransducersRequest, DeviceInfoResponse, DownstreamFlagsResponse,
+    ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
+    ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FirmwareVersion, FlashFirmwareRequest, FocusWord,
+    GATEWAY_UID_LEN, GatewayConfigPayload, LANES_PER_UNIT, MAX_FOCI, NUM_BLOCKS_PER_LANE,
+    OUTPUT_MASK_LANE_SIZE, PATTERN_DATA_SIZE, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES,
+    PWE_TABLE_SIZE, ReadLastFaultResponse, ReadPhaseCorrectionResponse, ReadRelayDiagResponse,
+    ReadSyncDiagResponse, SyncState, SyncStatus, Tag, TixelHeader, UnitInfoResponse,
+    WriteBufRequest, WriteFirmwareBufRequest, WritePatternComponentRequest,
+    WritePatternFociRequest, WritePatternFusedRequest,
 };
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
@@ -52,7 +52,6 @@ pub struct Unit {
     downstream_link: bool,
     sync_enabled: bool,
     enable_seq: u8,
-    mac_salt: u32,
     config: GatewayConfigPayload,
     blocks: Vec<Block>,
 }
@@ -102,7 +101,6 @@ impl Unit {
             downstream_link,
             sync_enabled: true,
             enable_seq: 0,
-            mac_salt: 0,
             config: GatewayConfigPayload::DEFAULT,
             blocks: (0..NUM_BLOCKS_PER_UNIT)
                 .map(|d| Block::new((d % NUM_BLOCKS_PER_LANE + 1) as u8))
@@ -192,15 +190,13 @@ impl Unit {
                     .as_bytes()
                     .to_vec())
             }
-            Tag::ReadUnitInfo => ok(UnitInfoResponse::new(
-                self.unit_id?,
-                self.downstream_link,
-                self.blocked,
-                false,
-                self.mac_salt,
-            )
-            .as_bytes()
-            .to_vec()),
+            Tag::ReadUnitInfo => {
+                ok(
+                    UnitInfoResponse::new(self.unit_id?, self.downstream_link, self.blocked, false)
+                        .as_bytes()
+                        .to_vec(),
+                )
+            }
             Tag::ResetId => {
                 self.reset_id();
                 ok(Vec::new())
@@ -251,15 +247,6 @@ impl Unit {
                 }
                 self.sync_enabled = false;
                 self.blocks.iter_mut().for_each(Block::power_cycle);
-                ok(Vec::new())
-            }
-            Tag::GatewayBumpMacSalt => {
-                let (req, _) = BumpMacSaltRequest::read_from_prefix(payload).ok()?;
-                if self.unit_id != Some(req.unit_id) {
-                    return None;
-                }
-                self.mac_salt = self.mac_salt.wrapping_add(1);
-                self.reboot();
                 ok(Vec::new())
             }
             Tag::GatewayReboot => {

@@ -104,7 +104,7 @@ impl Chain {
             Tag::ReadUnitInfo => {
                 for unit in 0..units {
                     if let Some(unit_id) = self.assigned[unit] {
-                        let info = UnitInfoResponse::new(unit_id, true, false, false, 0);
+                        let info = UnitInfoResponse::new(unit_id, true, false, false);
                         self.reply(unit, header, info.as_bytes());
                     }
                 }

@@ -713,7 +713,7 @@ async fn flash_chunk<T: FlashTarget, L: Transport>(
 }
 
 const GATEWAY_RESET_INITIAL_WAIT: Duration = Duration::from_secs(10);
-const GATEWAY_REVIVE_POLL_INTERVAL: Duration = Duration::from_secs(5);
+const GATEWAY_REVIVE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const GATEWAY_REVIVE_TOTAL_BUDGET: Duration = Duration::from_secs(60);
 
 async fn update_gateway<L, O, F>(
@@ -770,13 +770,11 @@ where
             "Not every device runs the bundle version; restarting the devices one by one, \
              starting from the last, so that an unfinished update rolls back before writing"
         );
+        let mut driver = driver;
         for unit_idx in (0..driver.units().len()).rev() {
-            reboot_unit(&driver, unit_idx, instruction::GatewayReboot).await?;
+            driver = reboot_unit(driver, open, unit_idx, instruction::GatewayReboot).await?;
         }
-        drop(driver);
-        open()
-            .await
-            .context("reconnecting to the devices after the restart failed")?
+        driver
     };
 
     flash_image::<GatewayTarget, L>(&driver, &section.binary).await?;
@@ -785,12 +783,13 @@ where
     match only_unit {
         Some(idx) => {
             log!("Restarting device {idx} into the new firmware");
-            update_gateway_one_unit(&driver, idx, section).await?;
+            update_gateway_one_unit(driver, open, idx, section).await?;
         }
         None => {
             log!("Restarting {count} device(s) into the new firmware, starting from the last");
+            let mut driver = driver;
             for idx in (0..count).rev() {
-                update_gateway_one_unit(&driver, idx, section).await?;
+                driver = update_gateway_one_unit(driver, open, idx, section).await?;
             }
         }
     }
@@ -801,12 +800,22 @@ where
     Ok(())
 }
 
-async fn update_gateway_one_unit<L: Transport>(
-    driver: &Controller<L>,
+async fn update_gateway_one_unit<L, O, F>(
+    driver: Controller<L>,
+    open: &O,
     idx: usize,
     section: &FirmwareSection,
-) -> Result<()> {
-    let new_version = reboot_unit(driver, idx, instruction::GatewayUpdateFirmware).await?;
+) -> Result<Controller<L>>
+where
+    L: Transport,
+    O: Fn() -> F,
+    F: Future<Output = Result<Controller<L>>>,
+{
+    let driver = reboot_unit(driver, open, idx, instruction::GatewayUpdateFirmware).await?;
+    let new_version = retry(&format!("read the version of device {idx}"), || {
+        driver.request_to(idx, instruction::ReadFirmwareVersion, SEND_TIMEOUT)
+    })
+    .await?;
     log!("  [device {idx}] after the update = {new_version}");
     if !triple_eq(new_version, section.version) {
         bail!(
@@ -825,52 +834,57 @@ async fn update_gateway_one_unit<L: Transport>(
         )
     })
     .await?;
-    Ok(())
+    Ok(driver)
 }
 
-async fn reboot_unit<L: Transport, I: Instruction>(
-    driver: &Controller<L>,
+async fn reboot_unit<L, O, F, I>(
+    driver: Controller<L>,
+    open: &O,
     idx: usize,
     reboot: I,
-) -> Result<FirmwareVersion> {
+) -> Result<Controller<L>>
+where
+    L: Transport,
+    O: Fn() -> F,
+    F: Future<Output = Result<Controller<L>>>,
+    I: Instruction,
+{
     report::status(format_args!("Step 2/2: restarting device {idx}"));
     driver
         .request_to(idx, reboot, UPDATE_FIRMWARE_TIMEOUT)
         .await
         .with_context(|| format!("restarting device {idx} failed"))?;
+    drop(driver);
 
     tokio::time::sleep(GATEWAY_RESET_INITIAL_WAIT).await;
 
     log!("  [device {idx}] waiting for it to come back");
-    let version = poll_unit_alive(driver, idx).await?;
+    let driver = reconnect(open, idx).await?;
     report::advance(RESTART_WEIGHT);
-    Ok(version)
+    Ok(driver)
 }
 
-async fn poll_unit_alive<L: Transport>(
-    driver: &Controller<L>,
-    idx: usize,
-) -> Result<FirmwareVersion> {
+async fn reconnect<L, O, F>(open: &O, idx: usize) -> Result<Controller<L>>
+where
+    L: Transport,
+    O: Fn() -> F,
+    F: Future<Output = Result<Controller<L>>>,
+{
     let deadline = std::time::Instant::now() + GATEWAY_REVIVE_TOTAL_BUDGET;
     let mut attempt = 0usize;
     loop {
         attempt += 1;
-        match driver
-            .request_to(idx, instruction::ReadFirmwareVersion, SEND_TIMEOUT)
-            .await
-        {
-            Ok(v) => return Ok(v),
+        match open().await {
+            Ok(driver) => return Ok(driver),
             Err(e) => {
                 if std::time::Instant::now() >= deadline {
-                    return Err(anyhow!(
-                        "device {} did not come back within {} s after the restart (last error: {})",
-                        idx,
-                        GATEWAY_REVIVE_TOTAL_BUDGET.as_secs(),
-                        e
-                    ));
+                    return Err(e.context(format!(
+                        "device {idx} did not come back within {} s after the restart",
+                        GATEWAY_REVIVE_TOTAL_BUDGET.as_secs()
+                    )));
                 }
                 log!(
-                    "  [device {}] attempt {}: not back yet ({}); retrying in {} ms",
+                    "  [device {}] attempt {}: not back yet ({:#}); retrying in {} ms",
                     idx,
                     attempt,
                     e,
