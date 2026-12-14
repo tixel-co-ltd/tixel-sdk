@@ -20,10 +20,6 @@ struct LinkLocalInterface {
     scope_id: u32,
 }
 
-fn link_local_interfaces() -> Result<Vec<LinkLocalInterface>, UdpError> {
-    Ok(link_local_interfaces_in(if_addrs::get_if_addrs()?))
-}
-
 fn link_local_interfaces_in(ifaces: Vec<if_addrs::Interface>) -> Vec<LinkLocalInterface> {
     let mut out: Vec<LinkLocalInterface> = Vec::new();
     for iface in ifaces {
@@ -50,12 +46,6 @@ fn link_local_interfaces_in(ifaces: Vec<if_addrs::Interface>) -> Vec<LinkLocalIn
     out
 }
 
-fn interface_exists(name: &str) -> bool {
-    if_addrs::get_if_addrs()
-        .map(|list| list.iter().any(|i| i.name == name))
-        .unwrap_or(false)
-}
-
 pub(crate) async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpError> {
     let send_buffer_bytes = option.send_buffer_bytes;
     match &option.iface {
@@ -64,12 +54,17 @@ pub(crate) async fn resolve(option: &TransportOption) -> Result<TokioUdpTranspor
             Ok(TokioUdpTransport::open_loopback(*port, send_buffer_bytes)?)
         }
         Interface::Name(name) => {
-            let iface = link_local_interfaces()?
+            let iface = link_local_interfaces_in(if_addrs::get_if_addrs()?)
                 .into_iter()
                 .find(|i| i.name == *name)
-                .ok_or_else(|| match interface_exists(name) {
-                    true => UdpError::NoLinkLocalAddress(name.clone()),
-                    false => UdpError::InterfaceNotFound(name.clone()),
+                .ok_or_else(|| {
+                    match if_addrs::get_if_addrs()
+                        .map(|list| list.iter().any(|i| i.name == *name))
+                        .unwrap_or(false)
+                    {
+                        true => UdpError::NoLinkLocalAddress(name.clone()),
+                        false => UdpError::InterfaceNotFound(name.clone()),
+                    }
                 })?;
             Ok(TokioUdpTransport::open(iface.scope_id, send_buffer_bytes)?)
         }
@@ -80,7 +75,7 @@ async fn autodetect(
     send_buffer_bytes: Option<core::num::NonZeroUsize>,
 ) -> Result<TokioUdpTransport, UdpError> {
     let mut responded = Vec::new();
-    for iface in link_local_interfaces()? {
+    for iface in link_local_interfaces_in(if_addrs::get_if_addrs()?) {
         let Ok(transport) = TokioUdpTransport::open(iface.scope_id, send_buffer_bytes) else {
             continue;
         };

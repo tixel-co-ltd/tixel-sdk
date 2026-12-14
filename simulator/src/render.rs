@@ -289,7 +289,12 @@ impl Renderer {
             aspect: width as f32 / height as f32,
             num_trans: 0,
             show_markers: true,
-            bg: clear_color(settings.bg),
+            bg: wgpu::Color {
+                r: f64::from(settings.bg[0]),
+                g: f64::from(settings.bg[1]),
+                b: f64::from(settings.bg[2]),
+                a: 1.0,
+            },
             axis_range: [(0.0, 0.0); 3],
             slice_center: Vec3::ZERO,
             slice_rot: Vec3::ZERO,
@@ -501,7 +506,12 @@ impl Renderer {
     }
 
     pub(crate) fn set_background(&mut self, rgb: [f32; 3]) {
-        self.bg = clear_color(rgb);
+        self.bg = wgpu::Color {
+            r: f64::from(rgb[0]),
+            g: f64::from(rgb[1]),
+            b: f64::from(rgb[2]),
+            a: 1.0,
+        };
     }
 
     pub(crate) fn set_gizmo_visible(&mut self, visible: bool) {
@@ -803,15 +813,6 @@ impl Renderer {
         self.camera.aim_at_pivot();
         self.gizmo.len = dist * 0.2;
         self.initial_camera = self.camera;
-    }
-}
-
-fn clear_color(rgb: [f32; 3]) -> wgpu::Color {
-    wgpu::Color {
-        r: f64::from(rgb[0]),
-        g: f64::from(rgb[1]),
-        b: f64::from(rgb[2]),
-        a: 1.0,
     }
 }
 

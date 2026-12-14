@@ -51,7 +51,8 @@ pub fn run_console(cmd: ConsoleCmd) -> Result<(), DynError> {
         }
         ConsoleCmd::Stage { license } => stage(license).map(|_| ()),
         ConsoleCmd::Run => {
-            let console = stage(false)?.join(exe("tixel-console"));
+            let console =
+                stage(false)?.join(format!("tixel-console{}", std::env::consts::EXE_SUFFIX));
             run(&console.display().to_string(), &[], &dir)
         }
         ConsoleCmd::BumpVersion { version } => bump_version(&dir, &version),
@@ -74,10 +75,6 @@ pub(crate) fn bump_version(dir: &Path, version: &str) -> Result<(), DynError> {
         )?;
     }
     Ok(())
-}
-
-fn exe(name: &str) -> String {
-    format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
 fn package_version(manifest: &Path) -> Result<String, DynError> {
@@ -138,7 +135,7 @@ fn stage(license: bool) -> Result<PathBuf, DynError> {
             built = built.join(target);
         }
         cargo(&args, dir)?;
-        let name = exe(bin);
+        let name = format!("{bin}{}", std::env::consts::EXE_SUFFIX);
         std::fs::copy(built.join("release").join(&name), out.join(&name))?;
     }
     std::fs::copy(root.join("LICENSE"), out.join("LICENSE"))?;

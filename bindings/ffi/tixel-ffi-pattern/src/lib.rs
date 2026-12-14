@@ -48,16 +48,6 @@ unsafe fn buffer_from_array<T: FromBytes + Immutable + KnownLayout + Clone>(
     into_handle(Buffer(buffer))
 }
 
-unsafe fn buffer_num_devices<T>(buffer: *const Buffer<T>) -> usize {
-    unsafe { handle_ref(buffer) }.map_or(0, |buffer| buffer.0.len())
-}
-
-unsafe fn buffer_num_transducers<T>(buffer: *const Buffer<T>, dev: usize) -> usize {
-    unsafe { handle_ref(buffer) }
-        .and_then(|buffer| buffer.0.get(dev))
-        .map_or(0, Vec::len)
-}
-
 unsafe fn buffer_get<T: IntoBytes + Immutable>(
     buffer: *const Buffer<T>,
     dev: usize,
@@ -159,12 +149,14 @@ macro_rules! buffer_api {
 
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $num_devices(buffer: *const $ty) -> usize {
-            unsafe { buffer_num_devices(buffer) }
+            unsafe { handle_ref(buffer) }.map_or(0, |buffer| buffer.0.len())
         }
 
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $num_transducers(buffer: *const $ty, dev: usize) -> usize {
-            unsafe { buffer_num_transducers(buffer, dev) }
+            unsafe { handle_ref(buffer) }
+                .and_then(|buffer| buffer.0.get(dev))
+                .map_or(0, Vec::len)
         }
 
         #[unsafe(no_mangle)]
@@ -375,10 +367,6 @@ pub unsafe extern "C" fn tixel_pattern_bessel_transducer(
     0
 }
 
-fn waist(waist_mm: f32) -> Option<Length> {
-    (waist_mm.is_finite() && waist_mm > 0.0).then(|| Length::from_mm(waist_mm))
-}
-
 fn laguerre_gaussian_option(
     p: u32,
     l: i32,
@@ -388,7 +376,7 @@ fn laguerre_gaussian_option(
     Some(tixel_rs_pattern::LaguerreGaussianOption {
         p,
         l,
-        waist: waist(waist_mm)?,
+        waist: (waist_mm.is_finite() && waist_mm > 0.0).then(|| Length::from_mm(waist_mm))?,
     })
 }
 
@@ -401,7 +389,7 @@ fn hermite_gaussian_option(
     Some(tixel_rs_pattern::HermiteGaussianOption {
         m,
         n,
-        waist: waist(waist_mm)?,
+        waist: (waist_mm.is_finite() && waist_mm > 0.0).then(|| Length::from_mm(waist_mm))?,
     })
 }
 

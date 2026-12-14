@@ -21,15 +21,6 @@ fn axis_unit(axis: usize) -> Vec3 {
     }
 }
 
-fn quat_of(rot: Vec3) -> Quat {
-    Quat::from_euler(
-        EulerRot::XYZ,
-        rot.x.to_radians(),
-        rot.y.to_radians(),
-        rot.z.to_radians(),
-    )
-}
-
 fn axis_param(anchor: Vec3, dir: Vec3, ray_o: Vec3, ray_d: Vec3) -> f32 {
     let delta = anchor - ray_o;
     let dir_dot_ray = dir.dot(ray_d);
@@ -126,7 +117,12 @@ impl Gizmo {
 
     fn pick_rotate(&self, center: Vec3, rot: Vec3, o: Vec3, rd: Vec3) -> Option<usize> {
         let tol = self.len * 0.12;
-        let q = quat_of(rot);
+        let q = Quat::from_euler(
+            EulerRot::XYZ,
+            rot.x.to_radians(),
+            rot.y.to_radians(),
+            rot.z.to_radians(),
+        );
         let mut best: Option<(usize, f32)> = None;
         for axis in 0..3 {
             let n = q * axis_unit(axis);
@@ -176,7 +172,12 @@ impl Gizmo {
                 self.drag_start_t = axis_param(slice_center, axis_unit(axis), o, rd);
             }
             GizmoMode::Rotate => {
-                let q0 = quat_of(slice_rot);
+                let q0 = Quat::from_euler(
+                    EulerRot::XYZ,
+                    slice_rot.x.to_radians(),
+                    slice_rot.y.to_radians(),
+                    slice_rot.z.to_radians(),
+                );
                 let (r0, r1) = match axis {
                     0 => (Vec3::Y, Vec3::Z),
                     1 => (Vec3::Z, Vec3::X),

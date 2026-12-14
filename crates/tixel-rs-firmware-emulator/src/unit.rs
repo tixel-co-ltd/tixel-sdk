@@ -80,18 +80,6 @@ fn lane_slots(body_len: usize, block_body: bool, status: &[ErrorKind]) -> Vec<u8
     out
 }
 
-fn first_error(status: &[ErrorKind]) -> ErrorKind {
-    status
-        .iter()
-        .copied()
-        .find(|&kind| kind != ErrorKind::NoError)
-        .unwrap_or(ErrorKind::NoError)
-}
-
-fn is_internal_diag(raw: u8) -> bool {
-    (0x31..=0x3F).contains(&raw)
-}
-
 impl Unit {
     pub(crate) fn new(index: u32, downstream_link: bool) -> Self {
         Self {
@@ -170,7 +158,7 @@ impl Unit {
                 | Tag::GatewayReadConfig
                 | Tag::ReadUnitInfo
         ) || tag.is_array_forward()
-            || is_internal_diag(raw_tag);
+            || (0x31..=0x3F).contains(&raw_tag);
         if assigned_only && !assigned {
             return None;
         }
@@ -422,7 +410,14 @@ impl Unit {
             }
             _ => Vec::new(),
         };
-        Some((first_error(&status), body))
+        Some((
+            status
+                .iter()
+                .copied()
+                .find(|&kind| kind != ErrorKind::NoError)
+                .unwrap_or(ErrorKind::NoError),
+            body,
+        ))
     }
 
     fn validate(&mut self, tag: Tag, payload: &[u8]) -> Result<Vec<ErrorKind>, ErrorKind> {

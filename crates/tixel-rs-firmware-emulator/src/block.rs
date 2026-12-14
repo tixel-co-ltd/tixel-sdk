@@ -219,7 +219,8 @@ impl Block {
         let intensities = self.pattern_intensities(bank, index);
         std::array::from_fn(|ch| Drive {
             phase: self.output[ch].phase,
-            pulse_width: self.pulse_width[usize::from(self.masked(intensities[ch].0, ch))],
+            pulse_width: self.pulse_width
+                [usize::from(if self.mask[ch] { intensities[ch].0 } else { 0 })],
         })
     }
 
@@ -279,7 +280,7 @@ impl Block {
         let (phases, intensities) = (self.pattern_phases[slot], self.pattern_intensities[slot]);
         for ch in 0..CHANNELS {
             let phase = phases[ch].0.wrapping_add(self.correction[ch]);
-            let intensity = mul_255(self.masked(intensities[ch].0, ch), factor);
+            let intensity = mul_255(if self.mask[ch] { intensities[ch].0 } else { 0 }, factor);
             let (phase, intensity) = if transparent {
                 (
                     self.phase[ch].force(phase),
@@ -297,10 +298,6 @@ impl Block {
             };
         }
         self.wave_count = self.wave_count.wrapping_add(1);
-    }
-
-    const fn masked(&self, intensity: u8, ch: usize) -> u8 {
-        if self.mask[ch] { intensity } else { 0 }
     }
 
     fn own<'a>(&self, lane: &'a [u8]) -> &'a [u8] {
@@ -326,28 +323,6 @@ impl Block {
         };
         faster(pattern, completion.phase.max(completion.intensity))
             || faster(modulation, completion.intensity)
-    }
-
-    fn check_strict(
-        &self,
-        pattern: &[PlaybackConfig; NUM_BANKS],
-        pattern_usage: u8,
-    ) -> Result<(), ErrorKind> {
-        self.strict_result(
-            (pattern, pattern_usage),
-            (&self.modulation_configs, self.modulation_usage),
-        )
-    }
-
-    fn check_strict_modulation(
-        &self,
-        modulation: &[PlaybackConfig; NUM_BANKS],
-        modulation_usage: u8,
-    ) -> Result<(), ErrorKind> {
-        self.strict_result(
-            (&self.pattern_configs, self.pattern_usage),
-            (modulation, modulation_usage),
-        )
     }
 
     fn strict_result(
@@ -462,7 +437,10 @@ impl Block {
         let mut configs = self.pattern_configs;
         configs[usize::from(req.bank.as_u8())] = PlaybackConfig::STATIC;
         let usage = usage_after(self.pattern_usage, change, &configs);
-        self.check_strict(&configs, usage)?;
+        self.strict_result(
+            (&configs, usage),
+            (&self.modulation_configs, self.modulation_usage),
+        )?;
         let (phases, intensities) = data.split_at(PATTERN_DATA_SIZE);
         let (phases, intensities) = (self.own(phases), self.own(intensities));
         let slot = sample_slot(req.bank.as_u8(), 0);
@@ -487,7 +465,10 @@ impl Block {
         let mut configs = self.pattern_configs;
         configs[usize::from(req.bank.as_u8())] =
             PlaybackConfig::new(req.divider.get(), size, req.rep.get());
-        self.check_strict(&configs, self.pattern_usage)?;
+        self.strict_result(
+            (&configs, self.pattern_usage),
+            (&self.modulation_configs, self.modulation_usage),
+        )?;
         self.pattern_configs = configs;
         Ok(())
     }
@@ -496,7 +477,10 @@ impl Block {
         let (req, _) = parse::<ChangePatternBankRequest>(payload)?;
         let change = bank_change(req.bank.as_u8(), req.transition_mode)?;
         let usage = usage_after(self.pattern_usage, change, &self.pattern_configs);
-        self.check_strict(&self.pattern_configs, usage)?;
+        self.strict_result(
+            (&self.pattern_configs, usage),
+            (&self.modulation_configs, self.modulation_usage),
+        )?;
         self.pattern_usage = usage;
         self.playback.request(change);
         Ok(())
@@ -511,7 +495,10 @@ impl Block {
         let mut configs = self.modulation_configs;
         configs[usize::from(req.bank.as_u8())] =
             PlaybackConfig::new(req.divider.get(), size, req.rep.get());
-        self.check_strict_modulation(&configs, self.modulation_usage)?;
+        self.strict_result(
+            (&self.pattern_configs, self.pattern_usage),
+            (&configs, self.modulation_usage),
+        )?;
         self.modulation_configs = configs;
         Ok(())
     }
@@ -520,7 +507,10 @@ impl Block {
         let (req, _) = parse::<ChangeModulationBankRequest>(payload)?;
         let change = bank_change(req.bank.as_u8(), req.transition_mode)?;
         let usage = usage_after(self.modulation_usage, change, &self.modulation_configs);
-        self.check_strict_modulation(&self.modulation_configs, usage)?;
+        self.strict_result(
+            (&self.pattern_configs, self.pattern_usage),
+            (&self.modulation_configs, usage),
+        )?;
         self.modulation_usage = usage;
         self.modulation_playback.request(change);
         Ok(())

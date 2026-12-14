@@ -489,7 +489,9 @@ impl<T: Transport> Controller<T> {
                     landed[unit] = Some(polled_at);
                 }
             }
-            if landed.iter().all(Option::is_some) || self.is_due(deadline) {
+            if landed.iter().all(Option::is_some)
+                || T::signed_nanos_between(deadline, self.transport.now()) >= 0
+            {
                 return Ok((landed, status));
             }
         }
@@ -544,10 +546,6 @@ impl<T: Transport> Controller<T> {
         let payload = serialize(&instruction);
         self.start_round(I::tag(), Payloads::Broadcast(&payload), false, NO_DEADLINE)
             .await
-    }
-
-    fn is_due(&self, deadline: T::Instant) -> bool {
-        T::signed_nanos_between(deadline, self.transport.now()) >= 0
     }
 
     async fn start_round(
@@ -700,7 +698,9 @@ impl<T: Transport> Controller<T> {
                 if let Some(r) = ready(&mut rounds) {
                     return Ok(Some(r));
                 }
-                if deadline.is_some_and(|deadline| self.is_due(deadline)) {
+                if deadline.is_some_and(|deadline| {
+                    T::signed_nanos_between(deadline, self.transport.now()) >= 0
+                }) {
                     return Ok(None);
                 }
                 match (deadline, rounds.next_expiry()) {

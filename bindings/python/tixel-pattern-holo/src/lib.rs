@@ -18,10 +18,6 @@ use tixel_rs_pattern_holo::{
     NaiveOption as CoreNaiveOption, Pa, dB, kPa,
 };
 
-fn hash_f32<H: core::hash::Hasher>(value: f32, state: &mut H) {
-    core::hash::Hash::hash(&(value + 0.0).to_bits(), state);
-}
-
 #[pyclass(
     name = "Amplitude",
     module = "tixel_pattern_holo",
@@ -36,7 +32,7 @@ pub struct Amplitude(pub(crate) CoreAmplitude);
 
 impl core::hash::Hash for Amplitude {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
-        hash_f32(self.0.pascal(), state);
+        (self.0.pascal() + 0.0).to_bits().hash(state);
     }
 }
 
@@ -151,7 +147,7 @@ impl core::hash::Hash for IntensityConstraint {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         core::mem::discriminant(&self.0).hash(state);
         match self.0 {
-            CoreIntensityConstraint::Multiply(value) => hash_f32(value, state),
+            CoreIntensityConstraint::Multiply(value) => (value + 0.0).to_bits().hash(state),
             CoreIntensityConstraint::Clamp(min, max) => (min, max).hash(state),
             _ => unreachable!(),
         }
@@ -212,10 +208,6 @@ impl Directivity {
 
 type Mask = Option<Vec<Vec<bool>>>;
 
-fn all_enabled() -> Mask {
-    None
-}
-
 fn extract_mask(mask: &Bound<'_, PyAny>) -> PyResult<Mask> {
     if !mask.hasattr("_mask")? {
         return Err(PyTypeError::new_err(
@@ -253,7 +245,7 @@ impl NaiveOption {
     #[pyo3(signature = (
         constraint = IntensityConstraint(CoreNaiveOption::default().constraint),
         directivity = Directivity(CoreNaiveOption::default().directivity),
-        mask = all_enabled(),
+        mask = None,
     ))]
     fn new(
         constraint: IntensityConstraint,
@@ -309,7 +301,7 @@ impl GsOption {
         repeat = CoreGsOption::default().repeat.get(),
         constraint = IntensityConstraint(CoreGsOption::default().constraint),
         directivity = Directivity(CoreGsOption::default().directivity),
-        mask = all_enabled(),
+        mask = None,
     ))]
     fn new(
         repeat: usize,
@@ -374,7 +366,7 @@ impl GspatOption {
         repeat = CoreGspatOption::default().repeat.get(),
         constraint = IntensityConstraint(CoreGspatOption::default().constraint),
         directivity = Directivity(CoreGspatOption::default().directivity),
-        mask = all_enabled(),
+        mask = None,
     ))]
     fn new(
         repeat: usize,

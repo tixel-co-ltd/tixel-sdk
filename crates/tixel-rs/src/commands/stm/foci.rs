@@ -64,7 +64,9 @@ impl Command for FociStm<'_> {
         let span = axis_span_units(expansion.geometry(), self.points)?;
         let Some(coord_shift) = coord_shift_for(span) else {
             return Err(PayloadError::FociOutOfRange {
-                max_axis_delta_mm: units_to_mm(span),
+                max_axis_delta_mm: tixel_rs_core::nalgebra::ComplexField::ceil(
+                    f64::from(span) * f64::from(FOCUS_LSB_MM),
+                ) as u32,
             }
             .into());
         };
@@ -140,8 +142,4 @@ impl Span {
             .max()
             .unwrap_or(0)
     }
-}
-
-fn units_to_mm(units: u32) -> u32 {
-    tixel_rs_core::nalgebra::ComplexField::ceil(f64::from(units) * f64::from(FOCUS_LSB_MM)) as u32
 }

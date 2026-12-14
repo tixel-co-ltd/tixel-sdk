@@ -27,7 +27,7 @@ use tixel_rs::value::{
     ControlPoint, ControlPoints, Intensity, LoopBehavior, ModulationBank, PatternBank, Phase,
     PulseWidth, SamplingConfig, TransitionMode,
 };
-use tixel_rs::{Error, FirmwareConfig, FirmwareVersion, Frames, Geometry, Point3, Velocity};
+use tixel_rs::{Error, FirmwareConfig, Frames, Geometry, Point3, Velocity};
 use tokio::sync::watch;
 
 fn to_pattern_bank(v: u8) -> Option<PatternBank> {
@@ -542,11 +542,6 @@ pub extern "C" fn tixel_op_set_silencer_disable() -> *mut OwnedCommand {
     op(OwnedCommand::SetSilencer(SetSilencer::disable()))
 }
 
-fn total_len(lens: &[usize]) -> Option<usize> {
-    lens.iter()
-        .try_fold(0usize, |acc, &len| acc.checked_add(len))
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_op_set_output_mask(
     masks: *const u8,
@@ -559,7 +554,13 @@ pub unsafe extern "C" fn tixel_op_set_output_mask(
         num_devices: usize,
     ) -> Option<Vec<Vec<bool>>> {
         let lens = unsafe { slice_ref(lens, num_devices) }?;
-        let mut rest = unsafe { slice_ref(values, total_len(lens)?) }?;
+        let mut rest = unsafe {
+            slice_ref(
+                values,
+                lens.iter()
+                    .try_fold(0usize, |acc, &len| acc.checked_add(len))?,
+            )
+        }?;
         Some(
             lens.iter()
                 .map(|&len| {
@@ -925,12 +926,6 @@ impl OwnedCommand {
     }
 }
 
-fn is_distinct(ops: &[*mut OwnedCommand]) -> bool {
-    ops.iter()
-        .enumerate()
-        .all(|(i, p)| p.is_null() || !ops[..i].contains(p))
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_command_each(
     ops: *const *mut OwnedCommand,
@@ -968,7 +963,12 @@ pub unsafe extern "C" fn tixel_command_sequence(
     let Some(ops) = (unsafe { slice_ref(ops, len) }) else {
         return std::ptr::null_mut();
     };
-    if ops.iter().any(|p| p.is_null()) || !is_distinct(ops) {
+    if ops.iter().any(|p| p.is_null())
+        || !ops
+            .iter()
+            .enumerate()
+            .all(|(i, p)| p.is_null() || !ops[..i].contains(p))
+    {
         return std::ptr::null_mut();
     }
     op(OwnedCommand::Sequence(
@@ -1362,14 +1362,6 @@ pub unsafe extern "C" fn tixel_firmware_config_array_free(array: *mut FirmwareCo
     unsafe { drop_handle(array) }
 }
 
-fn to_version(version: FirmwareVersion) -> TixelFirmwareVersion {
-    TixelFirmwareVersion {
-        major: version.major,
-        minor: version.minor,
-        patch: version.patch,
-    }
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tixel_client_read_firmware_version(
     client: *const ClientHandle,
@@ -1387,7 +1379,16 @@ pub unsafe extern "C" fn tixel_client_read_firmware_version(
             async move { client.controller().read_firmware_version().await },
             |versions| {
                 into_handle(FirmwareVersionArray(
-                    versions.into_iter().map(|v| vec![to_version(v)]).collect(),
+                    versions
+                        .into_iter()
+                        .map(|v| {
+                            vec![TixelFirmwareVersion {
+                                major: v.major,
+                                minor: v.minor,
+                                patch: v.patch,
+                            }]
+                        })
+                        .collect(),
                 ))
                 .cast()
             },

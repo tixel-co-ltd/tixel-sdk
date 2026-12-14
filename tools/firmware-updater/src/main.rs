@@ -39,10 +39,6 @@ const ARRAY_REVERT_WAIT: Duration = Duration::from_secs(10);
 const RESTART_WEIGHT: u64 = 10;
 const ARRAY_FIXED_STEPS: u64 = 3 + RESTART_WEIGHT;
 
-fn retry_delay(attempt: usize) -> Duration {
-    (RETRY_DELAY_BASE * 2u32.saturating_pow(attempt as u32)).min(RETRY_DELAY_MAX)
-}
-
 async fn send_with_retry<L, I>(
     driver: &Controller<L>,
     make_instruction: impl Fn() -> I,
@@ -78,7 +74,11 @@ where
                 );
                 last_err = Some(e);
                 if attempt < RETRY_COUNT {
-                    tokio::time::sleep(retry_delay(attempt)).await;
+                    tokio::time::sleep(
+                        (RETRY_DELAY_BASE * 2u32.saturating_pow(attempt as u32))
+                            .min(RETRY_DELAY_MAX),
+                    )
+                    .await;
                 }
             }
         }
@@ -260,13 +260,6 @@ fn chunks(section: &FirmwareSection) -> u64 {
     section.binary.len().div_ceil(FIRMWARE_BUF_SIZE) as u64
 }
 
-fn all_match<'a>(
-    mut versions: impl Iterator<Item = &'a FirmwareVersion>,
-    target: VersionTriple,
-) -> bool {
-    versions.all(|v| triple_eq(*v, target))
-}
-
 fn folded<'a>(versions: impl IntoIterator<Item = &'a FirmwareVersion>) -> String {
     let mut versions = versions.into_iter();
     match versions.next() {
@@ -359,7 +352,10 @@ async fn update_array<L: Transport>(
     }
     report::advance(1);
 
-    let already_up_to_date = all_match(current.iter().flatten(), section.version);
+    let already_up_to_date = current
+        .iter()
+        .flatten()
+        .all(|v| triple_eq(*v, section.version));
     if !already_up_to_date {
         revert_arrays(driver).await?;
     }
@@ -414,7 +410,11 @@ async fn update_array<L: Transport>(
     for (idx, versions) in new_versions.iter().enumerate() {
         log!("  device {idx}: after the update = {}", folded(versions));
     }
-    if !all_match(new_versions.iter().flatten(), section.version) {
+    if !new_versions
+        .iter()
+        .flatten()
+        .all(|v| triple_eq(*v, section.version))
+    {
         bail!(
             "Firmware version mismatch after the update; not confirming it. The next restart \
              rolls the devices back to the previous firmware, and a re-run restarts them before \
@@ -744,7 +744,7 @@ where
     }
     report::advance(1);
 
-    let driver = if all_match(current.iter(), section.version) {
+    let driver = if current.iter().all(|v| triple_eq(*v, section.version)) {
         log!(
             "Every device already runs the bundle version; confirming it in case a previous run \
              stopped before finishing"

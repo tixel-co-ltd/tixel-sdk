@@ -90,7 +90,7 @@ pub fn run_py(cmd: PyCmd) -> Result<(), DynError> {
                 .into_owned();
             for wheel in WHEELS {
                 drop_stale_extension_modules(&dir, wheel);
-                let manifest = manifest(wheel);
+                let manifest = format!("{wheel}/Cargo.toml");
                 let mut args = vec!["build", "-m", &manifest, "-o", &out];
                 if !debug {
                     args.push("--release");
@@ -186,16 +186,8 @@ fn generate_licenses(root: &Path, dir: &Path, generate: bool) -> Result<(), DynE
     Ok(())
 }
 
-fn manifest(wheel: &str) -> String {
-    format!("{wheel}/Cargo.toml")
-}
-
-fn module_name(wheel: &str) -> String {
-    wheel.replace('-', "_")
-}
-
 fn drop_stale_extension_modules(dir: &Path, wheel: &str) {
-    let module = module_name(wheel);
+    let module = wheel.replace('-', "_");
     let prefix = format!("_{module}.");
     let Ok(entries) = std::fs::read_dir(dir.join(wheel).join("python").join(&module)) else {
         return;
@@ -232,7 +224,7 @@ pub fn develop(dir: &Path, venv: &Path, release: bool) -> Result<(), DynError> {
             if out.exists() {
                 std::fs::remove_dir_all(&out)?;
             }
-            let manifest = manifest(wheel);
+            let manifest = format!("{wheel}/Cargo.toml");
             let python = venv_python(venv).to_string_lossy().into_owned();
             let out_arg = out.to_string_lossy().into_owned();
             let mut args = vec!["build", "-m", &manifest, "-i", &python, "-o", &out_arg];
@@ -261,7 +253,7 @@ pub fn develop(dir: &Path, venv: &Path, release: bool) -> Result<(), DynError> {
             )?;
             continue;
         }
-        let manifest = manifest(wheel);
+        let manifest = format!("{wheel}/Cargo.toml");
         let mut args = vec!["develop", "-m", &manifest];
         if release {
             args.push("--release");

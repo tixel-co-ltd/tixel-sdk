@@ -61,10 +61,6 @@ enum State {
 
 static STATE: Mutex<State> = Mutex::new(State::Uninit);
 
-fn shutdown_error() -> PyErr {
-    PyRuntimeError::new_err("tixel runtime has been shut down")
-}
-
 fn with_runtime<R>(py: Python<'_>, f: impl FnOnce(&Runtime) -> Option<R>) -> PyResult<R> {
     let mut state = STATE
         .lock_py_attached(py)
@@ -73,8 +69,10 @@ fn with_runtime<R>(py: Python<'_>, f: impl FnOnce(&Runtime) -> Option<R>) -> PyR
         *state = State::Running(Runtime::new());
     }
     match &*state {
-        State::Running(runtime) => f(runtime).ok_or_else(shutdown_error),
-        State::Shutdown => Err(shutdown_error()),
+        State::Running(runtime) => {
+            f(runtime).ok_or_else(|| PyRuntimeError::new_err("tixel runtime has been shut down"))
+        }
+        State::Shutdown => Err(PyRuntimeError::new_err("tixel runtime has been shut down")),
         State::Uninit => unreachable!(),
     }
 }

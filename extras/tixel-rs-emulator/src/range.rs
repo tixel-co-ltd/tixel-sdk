@@ -92,10 +92,6 @@ pub struct Grid {
 }
 
 impl Grid {
-    fn axis_len(axis: &RangeInclusive<f32>, resolution: f32) -> Option<usize> {
-        (((*axis.end() - *axis.start()) / resolution).floor() as usize).checked_add(1)
-    }
-
     pub fn validate(&self) -> Result<(), InvalidGrid> {
         if !(self.resolution.is_finite() && self.resolution > 0.0) {
             return Err(InvalidGrid::Resolution);
@@ -112,7 +108,8 @@ impl Grid {
             if r.start() > r.end() {
                 return Err(InvalidGrid::Reversed(axis));
             }
-            len = Self::axis_len(r, self.resolution)
+            len = (((*r.end() - *r.start()) / self.resolution).floor() as usize)
+                .checked_add(1)
                 .and_then(|n| len.checked_mul(n))
                 .ok_or(InvalidGrid::TooManyPoints)?;
         }
@@ -131,7 +128,9 @@ impl Sealed for Grid {
             (
                 *r.start(),
                 *r.end(),
-                Self::axis_len(r, res).unwrap_or_default(),
+                (((*r.end() - *r.start()) / res).floor() as usize)
+                    .checked_add(1)
+                    .unwrap_or_default(),
             )
         });
         let [inner, middle, outer] = self.order.axes();

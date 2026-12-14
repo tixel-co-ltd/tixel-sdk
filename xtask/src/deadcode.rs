@@ -221,7 +221,9 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
             .extension()
             .and_then(|extension| extension.to_str())
             .unwrap_or_default();
-        let rust = is_rust(path);
+        let rust = Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"));
         let doc_file = ["md", "mdx", "txt"].contains(&extension) || path.starts_with("doc/");
         for (line, content) in text.lines().enumerate() {
             let comment = content.trim_start().starts_with("//");
@@ -279,7 +281,15 @@ pub fn run_deadcode(root: &Path, reuse: bool, verbose: bool) -> Result<()> {
     }
     for hit in &mut hits {
         for locations in [&mut hit.code, &mut hit.docs] {
-            locations.sort_by_key(|(path, line)| (!is_rust(path), path.clone(), *line));
+            locations.sort_by_key(|(path, line)| {
+                (
+                    !Path::new(path)
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs")),
+                    path.clone(),
+                    *line,
+                )
+            });
         }
     }
     {
@@ -514,12 +524,6 @@ impl Qualifier<'_> {
             Qualifier::Type(name) => *name == owner || *name == "Self",
         }
     }
-}
-
-fn is_rust(path: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("rs"))
 }
 
 fn print_candidate(candidate: &Definition) {

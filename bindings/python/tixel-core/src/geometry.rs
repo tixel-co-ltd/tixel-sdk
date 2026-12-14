@@ -15,10 +15,6 @@ fn np_vec3(py: Python<'_>, x: f32, y: f32, z: f32) -> PyResult<Bound<'_, PyAny>>
     tixel_python_capsule::numpy::f32_vector(py, [x, y, z])
 }
 
-fn np_quat<'py>(py: Python<'py>, q: &UnitQuaternion<f32>) -> PyResult<Bound<'py, PyAny>> {
-    tixel_python_capsule::numpy::f32_vector(py, [q.w, q.i, q.j, q.k])
-}
-
 #[pyclass(name = "EulerAngles", module = "tixel_core", from_py_object)]
 #[derive(Clone)]
 pub struct EulerAngles(UnitQuaternion<f32>);
@@ -171,7 +167,8 @@ impl Tixel {
 
     #[getter]
     fn rotation<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        np_quat(py, &self.rotation)
+        let q = &self.rotation;
+        tixel_python_capsule::numpy::f32_vector(py, [q.w, q.i, q.j, q.k])
     }
 
     fn __repr__(&self) -> String {
@@ -217,10 +214,6 @@ fn pattern_module<'py>(py: Python<'py>, method: &str) -> PyResult<Bound<'py, PyM
             e
         }
     })
-}
-
-fn same_device(lhs: &CoreDevice, rhs: &CoreDevice) -> bool {
-    lhs.idx() == rhs.idx() && lhs.rotation() == rhs.rotation() && lhs.positions() == rhs.positions()
 }
 
 #[pyclass(name = "Geometry", module = "tixel_core")]
@@ -291,11 +284,11 @@ impl Geometry {
         other.cast::<Self>().is_ok_and(|other| {
             let other = other.borrow();
             self.0.num_devices() == other.0.num_devices()
-                && self
-                    .0
-                    .iter()
-                    .zip(other.0.iter())
-                    .all(|(lhs, rhs)| same_device(lhs, rhs))
+                && self.0.iter().zip(other.0.iter()).all(|(lhs, rhs)| {
+                    lhs.idx() == rhs.idx()
+                        && lhs.rotation() == rhs.rotation()
+                        && lhs.positions() == rhs.positions()
+                })
         })
     }
 
@@ -333,9 +326,12 @@ impl Device {
     }
 
     fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
-        other
-            .cast::<Self>()
-            .is_ok_and(|other| same_device(&self.0, &other.borrow().0))
+        other.cast::<Self>().is_ok_and(|other| {
+            let other = &other.borrow().0;
+            self.0.idx() == other.idx()
+                && self.0.rotation() == other.rotation()
+                && self.0.positions() == other.positions()
+        })
     }
 
     fn __repr__(&self) -> String {
@@ -377,7 +373,8 @@ impl Device {
     }
 
     fn rotation<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        np_quat(py, &self.0.rotation())
+        let q = self.0.rotation();
+        tixel_python_capsule::numpy::f32_vector(py, [q.w, q.i, q.j, q.k])
     }
 
     fn x_direction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {

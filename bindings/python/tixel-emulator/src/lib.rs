@@ -129,10 +129,6 @@ impl RmsRecordOption {
     }
 }
 
-fn time_step_nanos(time_step: Duration) -> PyResult<u64> {
-    u64::try_from(time_step.as_nanos()).map_err(|_| invalid_argument("time_step is out of range"))
-}
-
 #[pyclass(name = "InstantRecordOption", module = "tixel_emulator")]
 pub struct InstantRecordOption {
     sound_speed: Velocity,
@@ -156,7 +152,8 @@ impl InstantRecordOption {
     ) -> PyResult<Self> {
         Ok(Self {
             sound_speed,
-            time_step_ns: time_step_nanos(time_step)?,
+            time_step_ns: u64::try_from(time_step.as_nanos())
+                .map_err(|_| invalid_argument("time_step is out of range"))?,
             memory_limits_hint_mb,
         })
     }
@@ -179,7 +176,8 @@ impl InstantRecordOption {
 
     #[setter]
     fn set_time_step(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.time_step_ns = time_step_nanos(extract_duration(value)?)?;
+        self.time_step_ns = u64::try_from(extract_duration(value)?.as_nanos())
+            .map_err(|_| invalid_argument("time_step is out of range"))?;
         Ok(())
     }
 }

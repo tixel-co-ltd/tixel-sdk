@@ -37,25 +37,18 @@ impl LaguerreGaussianMode {
         }
     }
 
-    fn alpha(&self) -> f32 {
-        self.l.unsigned_abs() as f32
-    }
-
-    fn radial_argument(x: f32, y: f32, width_mm: f32) -> f32 {
-        2.0 * x.mul_add(x, y * y) / (width_mm * width_mm)
-    }
-
     fn phase(&self, position: Point3<f32>) -> Phase {
         let s = self.beam.sample(position);
-        let gouy_order = (2 * self.p) as f32 + self.alpha() + 1.0;
+        let alpha = self.l.unsigned_abs() as f32;
+        let gouy_order = (2 * self.p) as f32 + alpha + 1.0;
         let azimuth = s.y.atan2(s.x);
         let phase = Phase::from(
             self.beam.focus_phase(&s) + (self.l as f32 * azimuth - gouy_order * s.gouy()) * rad,
         );
         let radial = laguerre(
             self.p,
-            self.alpha(),
-            Self::radial_argument(s.x, s.y, s.width_mm),
+            alpha,
+            2.0 * s.x.mul_add(s.x, s.y * s.y) / (s.width_mm * s.width_mm),
         );
         if radial < 0.0 {
             phase + Phase::PI
@@ -66,8 +59,8 @@ impl LaguerreGaussianMode {
 
     fn log_amplitude(&self, position: Point3<f32>) -> f32 {
         let s = self.beam.sample(position);
-        let arg = Self::radial_argument(s.x, s.y, s.width_mm);
-        let alpha = self.alpha();
+        let arg = 2.0 * s.x.mul_add(s.x, s.y * s.y) / (s.width_mm * s.width_mm);
+        let alpha = self.l.unsigned_abs() as f32;
         let vortex_core = if self.l == 0 {
             0.0
         } else {

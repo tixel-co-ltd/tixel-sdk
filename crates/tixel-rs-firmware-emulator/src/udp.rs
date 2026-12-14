@@ -21,13 +21,6 @@ pub struct UdpEmulator {
     units: Vec<UdpSocket>,
 }
 
-fn is_peer_gone(e: &io::Error) -> bool {
-    matches!(
-        e.kind(),
-        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
-    )
-}
-
 impl UdpEmulator {
     pub async fn bind(units: usize, port: u16) -> io::Result<Self> {
         let localhost = |port| SocketAddrV6::new(Ipv6Addr::LOCALHOST, port, 0, 0);
@@ -95,7 +88,11 @@ impl UdpEmulator {
                     }
                 }
                 Some(Ok((dst, len, src))) => self.respond(dst, &buf[..len], src).await?,
-                Some(Err(e)) if is_peer_gone(&e) => {}
+                Some(Err(e))
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
+                    ) => {}
                 Some(Err(e)) => return Err(e),
             }
         }
@@ -109,7 +106,14 @@ impl UdpEmulator {
             .handle(dst, datagram);
         for (unit, reply) in replies {
             match self.units[unit].send_to(&reply, src).await {
-                Err(e) if !is_peer_gone(&e) => return Err(e),
+                Err(e)
+                    if !matches!(
+                        e.kind(),
+                        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionRefused
+                    ) =>
+                {
+                    return Err(e);
+                }
                 _ => {}
             }
         }

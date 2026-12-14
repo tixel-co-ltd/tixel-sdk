@@ -27,10 +27,6 @@ pub struct Record {
     end_ns: u64,
 }
 
-fn sample_time_ns(col: usize) -> u64 {
-    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
-}
-
 fn transposed<T>(
     rows: usize,
     cols: usize,
@@ -95,7 +91,12 @@ impl Record {
         transposed(
             self.num_transducers(),
             self.num_samples(),
-            |col| format!("phase@{}[ns]", sample_time_ns(col)),
+            |col| {
+                format!(
+                    "phase@{}[ns]",
+                    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
+                )
+            },
             RawColumn::U8,
             |row, col| self.records[row].phase[col],
         )
@@ -106,7 +107,12 @@ impl Record {
         transposed(
             self.num_transducers(),
             self.num_samples(),
-            |col| format!("pulse_width@{}[ns]", sample_time_ns(col)),
+            |col| {
+                format!(
+                    "pulse_width@{}[ns]",
+                    col as u64 * ULTRASOUND_PERIOD.as_nanos() as u64
+                )
+            },
             RawColumn::U8,
             |row, col| self.records[row].pulse_width[col],
         )

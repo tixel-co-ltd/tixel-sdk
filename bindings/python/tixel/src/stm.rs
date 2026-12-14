@@ -222,10 +222,6 @@ impl PushCommand for FociStmData {
     }
 }
 
-fn core_points(points: &[PyRef<'_, ControlPoints>]) -> Vec<CoreControlPoints> {
-    points.iter().map(|p| p.0.clone()).collect()
-}
-
 #[pyclass(name = "FociStm", module = "tixel.commands", frozen)]
 pub struct FociStm(pub(crate) Arc<FociStmData>);
 
@@ -240,7 +236,7 @@ impl FociStm {
     ) -> Self {
         Self(Arc::new(FociStmData {
             config,
-            points: core_points(&points),
+            points: points.iter().map(|p| p.0.clone()).collect(),
             option: option.0,
         }))
     }
@@ -277,7 +273,7 @@ impl WriteFociBuffer {
         Self(Arc::new(WriteFociBufferData {
             bank: bank.0,
             start_index,
-            points: core_points(&points),
+            points: points.iter().map(|p| p.0.clone()).collect(),
         }))
     }
 }

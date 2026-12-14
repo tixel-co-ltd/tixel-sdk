@@ -1,4 +1,4 @@
-use core::time::Duration;
+use core::{num::NonZeroU32, time::Duration};
 
 use bytes::BytesMut;
 use tixel_protocol::GatewayConfigPayload;
@@ -26,14 +26,6 @@ fn saturating_u32(value: u128) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
-fn timeout_to_ms(timeout: Option<Duration>) -> u32 {
-    timeout.map_or(0, |d| saturating_u32(d.as_millis()).max(1))
-}
-
-fn timeout_from_ms(ms: u32) -> Option<Duration> {
-    (ms != 0).then(|| Duration::from_millis(u64::from(ms)))
-}
-
 impl FirmwareConfig {
     fn to_payload(self) -> GatewayConfigPayload {
         GatewayConfigPayload {
@@ -42,9 +34,18 @@ impl FirmwareConfig {
             ptp_max_rate_ppb: self.ptp_max_rate_ppb.into(),
             ptp_kp_milli: self.ptp_kp_milli.into(),
             ptp_ki_milli: self.ptp_ki_milli.into(),
-            failsafe_host_timeout_ms: timeout_to_ms(self.failsafe_host_timeout).into(),
-            failsafe_ptp_unlock_timeout_ms: timeout_to_ms(self.failsafe_ptp_unlock_timeout).into(),
-            watchdog_timeout_ms: timeout_to_ms(self.watchdog_timeout).into(),
+            failsafe_host_timeout_ms: self
+                .failsafe_host_timeout
+                .map_or(0, |d| saturating_u32(d.as_millis()).max(1))
+                .into(),
+            failsafe_ptp_unlock_timeout_ms: self
+                .failsafe_ptp_unlock_timeout
+                .map_or(0, |d| saturating_u32(d.as_millis()).max(1))
+                .into(),
+            watchdog_timeout_ms: self
+                .watchdog_timeout
+                .map_or(0, |d| saturating_u32(d.as_millis()).max(1))
+                .into(),
             ..GatewayConfigPayload::DEFAULT
         }
     }
@@ -58,11 +59,14 @@ impl FirmwareConfig {
             ptp_max_rate_ppb: payload.ptp_max_rate_ppb.get(),
             ptp_kp_milli: payload.ptp_kp_milli.get(),
             ptp_ki_milli: payload.ptp_ki_milli.get(),
-            failsafe_host_timeout: timeout_from_ms(payload.failsafe_host_timeout_ms.get()),
-            failsafe_ptp_unlock_timeout: timeout_from_ms(
+            failsafe_host_timeout: NonZeroU32::new(payload.failsafe_host_timeout_ms.get())
+                .map(|ms| Duration::from_millis(u64::from(ms.get()))),
+            failsafe_ptp_unlock_timeout: NonZeroU32::new(
                 payload.failsafe_ptp_unlock_timeout_ms.get(),
-            ),
-            watchdog_timeout: timeout_from_ms(payload.watchdog_timeout_ms.get()),
+            )
+            .map(|ms| Duration::from_millis(u64::from(ms.get()))),
+            watchdog_timeout: NonZeroU32::new(payload.watchdog_timeout_ms.get())
+                .map(|ms| Duration::from_millis(u64::from(ms.get()))),
         }
     }
 }

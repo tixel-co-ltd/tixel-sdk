@@ -117,7 +117,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         self.extra_discover_responses = 0;
 
         self.reset_id().await?;
-        self.sleep(self.config.reset_settle).await;
+        self.transport.sleep(self.config.reset_settle).await;
 
         let assigned = self.enumerate().await?;
         let observed = self.read_unit_info().await?;
@@ -146,12 +146,9 @@ impl<'a, T: Transport> Initializer<'a, T> {
         }
     }
 
-    async fn sleep(&self, duration: Duration) {
-        self.transport.sleep(duration).await;
-    }
-
     async fn reset_id(&mut self) -> Result<(), InitError> {
-        self.send_multicast(ResetId).await?;
+        self.send(self.transport.all_devices_dst(), &ResetId)
+            .await?;
         let _ = self
             .collect_multicast_responses(self.config.reset_collect)
             .await?;
@@ -170,7 +167,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                              If a device is connected, check the host firewall: the reply comes \
                              from the device's own link-local address, which stateful firewalls \
                              drop as an unsolicited inbound flow",
-                            self.scope_id()
+                            self.transport.all_devices_dst().scope_id()
                         ),
                     });
                 }
@@ -189,7 +186,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
     }
 
     async fn discover(&mut self) -> Result<Option<Ipv6Addr>, InitError> {
-        self.send_multicast(Discover).await?;
+        self.send(self.transport.all_devices_dst(), &Discover)
+            .await?;
         let current_msg_id = self.msg_id;
         self.discover_msg_ids.push(current_msg_id);
         self.msg_id = self.msg_id.wrapping_add(1);
@@ -216,7 +214,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
     ) -> Result<RxFrame, InitError> {
         loop {
             let current = self.msg_id;
-            self.send_to(addr, &instruction).await?;
+            self.send(self.transport.unicast_dst(addr), &instruction)
+                .await?;
             self.msg_id = self.msg_id.wrapping_add(1);
             if let Some(frame) = self
                 .wait_for_response(current, self.config.unicast_timeout)
@@ -227,7 +226,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
             tracing::debug!(tag = ?I::tag(), "no reply");
             tracing::warn!(
                 device = unit_id,
-                addr = %self.describe(addr),
+                addr = %format!("{addr}%{}", self.transport.all_devices_dst().scope_id()),
                 "no reply; retrying"
             );
         }
@@ -240,7 +239,11 @@ impl<'a, T: Transport> Initializer<'a, T> {
     ) -> Result<Ipv6Addr, InitError> {
         loop {
             let current = self.msg_id;
-            self.send_to(unassigned, &AssignId { unit_id }).await?;
+            self.send(
+                self.transport.unicast_dst(unassigned),
+                &AssignId { unit_id },
+            )
+            .await?;
             self.msg_id = self.msg_id.wrapping_add(1);
             if let Some(frame) = self
                 .wait_for_response(current, self.config.unicast_timeout)
@@ -258,7 +261,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
             }
             tracing::warn!(
                 device = unit_id,
-                addr = %self.describe(unassigned),
+                addr = %format!("{unassigned}%{}", self.transport.all_devices_dst().scope_id()),
                 "no reply; retrying"
             );
         }
@@ -281,7 +284,8 @@ impl<'a, T: Transport> Initializer<'a, T> {
     }
 
     async fn read_unit_info(&mut self) -> Result<Vec<UnitEntry>, InitError> {
-        self.send_multicast(ReadUnitInfo).await?;
+        self.send(self.transport.all_devices_dst(), &ReadUnitInfo)
+            .await?;
         let frames = self
             .collect_multicast_responses(self.config.read_unit_info_collect)
             .await?;
@@ -305,14 +309,6 @@ impl<'a, T: Transport> Initializer<'a, T> {
             .collect()
     }
 
-    fn scope_id(&self) -> u32 {
-        self.transport.all_devices_dst().scope_id()
-    }
-
-    fn describe(&self, addr: Ipv6Addr) -> String {
-        format!("{addr}%{}", self.scope_id())
-    }
-
     fn cross_check(assigned: &[UnitEntry], observed: &[UnitEntry]) -> CrossCheckResult {
         let subset = |a: &[UnitEntry], b: &[UnitEntry]| a.iter().all(|entry| b.contains(entry));
         let a_in_o = subset(assigned, observed);
@@ -327,20 +323,6 @@ impl<'a, T: Transport> Initializer<'a, T> {
             return CrossCheckResult::Insufficient;
         }
         CrossCheckResult::Mismatch
-    }
-
-    async fn send_multicast<I: Instruction>(&mut self, instruction: I) -> Result<(), InitError> {
-        self.send(self.transport.all_devices_dst(), &instruction)
-            .await
-    }
-
-    async fn send_to<I: Instruction>(
-        &mut self,
-        addr: Ipv6Addr,
-        instruction: &I,
-    ) -> Result<(), InitError> {
-        self.send(self.transport.unicast_dst(addr), instruction)
-            .await
     }
 
     async fn send<I: Instruction>(

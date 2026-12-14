@@ -47,10 +47,6 @@ macro_rules! buffer_class {
         pub struct $buffer(BufferCell<$ty>);
 
         impl $buffer {
-            fn from_vec(inner: Vec<Vec<$ty>>) -> Self {
-                Self(BufferCell::new(inner))
-            }
-
             fn read(&self) -> PyResult<SharedGuard<'_, $ty>> {
                 Ok(self.0.try_read()?)
             }
@@ -64,7 +60,10 @@ macro_rules! buffer_class {
         impl $buffer {
             #[staticmethod]
             fn _with_num_devices(num_devices: usize) -> Self {
-                Self::from_vec(vec![vec![$init; Tixel::NUM_TRANSDUCERS]; num_devices])
+                Self(BufferCell::new(vec![
+                    vec![$init; Tixel::NUM_TRANSDUCERS];
+                    num_devices
+                ]))
             }
 
             #[staticmethod]
@@ -76,7 +75,7 @@ macro_rules! buffer_class {
                         .chunks_exact(Tixel::NUM_TRANSDUCERS)
                         .map(<[$ty]>::to_vec)
                         .collect::<Vec<Vec<$ty>>>();
-                    return Ok($buffer::from_vec(inner));
+                    return Ok($buffer(BufferCell::new(inner)));
                 }
                 let values: Vec<Vec<Bound<'_, PyAny>>> = values.extract().map_err(|e| {
                     PyTypeError::new_err(format!(
@@ -94,7 +93,7 @@ macro_rules! buffer_class {
                     }
                     inner.push(device.iter().map($extract).collect::<PyResult<Vec<_>>>()?);
                 }
-                Ok($buffer::from_vec(inner))
+                Ok($buffer(BufferCell::new(inner)))
             }
 
             fn copy_from(&self, values: &Bound<'_, PyAny>) -> PyResult<()> {

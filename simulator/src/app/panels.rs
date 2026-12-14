@@ -40,10 +40,6 @@ fn vec3_fields(
     });
 }
 
-fn renderer_missing(ui: &mut egui::Ui) {
-    ui.label("The renderer is unavailable.");
-}
-
 pub(super) fn geometry(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     let count = app.drafts.len();
     let mut commit_poses = false;
@@ -155,7 +151,7 @@ pub(super) fn slice(app: &mut SimulatorApp, ui: &mut egui::Ui) {
         }
     });
     let Some(r) = &mut app.renderer else {
-        renderer_missing(ui);
+        ui.label("The renderer is unavailable.");
         return;
     };
     ui.horizontal_top(|ui| {
@@ -229,7 +225,7 @@ pub(super) fn slice(app: &mut SimulatorApp, ui: &mut egui::Ui) {
 pub(super) fn camera(app: &mut SimulatorApp, ui: &mut egui::Ui) {
     let settings = &mut app.settings;
     let Some(r) = &mut app.renderer else {
-        renderer_missing(ui);
+        ui.label("The renderer is unavailable.");
         return;
     };
     ui.horizontal(|ui| {
