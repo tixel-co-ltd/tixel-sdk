@@ -1,8 +1,6 @@
 use alloc::boxed::Box;
-use core::future::{Future, poll_fn};
+use core::future::Future;
 use core::net::SocketAddrV6;
-use core::pin::pin;
-use core::task::Poll;
 use core::time::Duration;
 
 pub type TransportError = Box<dyn core::error::Error + Send + Sync>;
@@ -34,25 +32,4 @@ pub trait Transport {
     ) -> Result<Option<(usize, SocketAddrV6, Self::Instant)>, Self::Error>;
 
     fn readable(&self) -> impl Future<Output = Result<(), Self::Error>>;
-
-    fn readable_until(
-        &self,
-        deadline: Self::Instant,
-    ) -> impl Future<Output = Result<bool, Self::Error>> {
-        async move {
-            let mut readable = pin!(self.readable());
-            let mut expired = pin!(self.sleep_until(deadline));
-            poll_fn(|cx| {
-                if let Poll::Ready(ready) = readable.as_mut().poll(cx) {
-                    return Poll::Ready(ready.map(|()| true));
-                }
-                expired.as_mut().poll(cx).map(|()| Ok(false))
-            })
-            .await
-        }
-    }
-
-    fn sleep(&self, duration: Duration) -> impl Future<Output = ()> {
-        async move { self.sleep_until(Self::after(self.now(), duration)).await }
-    }
 }

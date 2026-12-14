@@ -127,7 +127,7 @@ fn device_health(device: usize, lanes: &[LaneHeartbeat]) -> Result<(), Error> {
 #[cfg(feature = "std")]
 pub struct Controller<T: Transport = TokioUdpTransport> {
     geometry: Geometry,
-    channel: Channel<T>,
+    transport: T,
     units: Vec<UnitEntry>,
     msg_id: AtomicU16,
     rounds: Lock<Rounds<T>>,
@@ -136,7 +136,7 @@ pub struct Controller<T: Transport = TokioUdpTransport> {
 #[cfg(not(feature = "std"))]
 pub struct Controller<T: Transport> {
     geometry: Geometry,
-    channel: Channel<T>,
+    transport: T,
     units: Vec<UnitEntry>,
     msg_id: AtomicU16,
     rounds: Lock<Rounds<T>>,
@@ -156,7 +156,7 @@ struct Release<'a, T: Transport> {
 
 impl<T: Transport> Drop for Release<'_, T> {
     fn drop(&mut self) {
-        let expires_at = T::after(self.controller.channel.transport().now(), ROUND_TTL);
+        let expires_at = T::after(self.controller.transport.now(), ROUND_TTL);
         self.controller
             .rounds
             .lock()
@@ -200,12 +200,11 @@ impl<T: Transport> Controller<T> {
         transport: T,
         option: &TransportOption,
     ) -> Result<Self, Error> {
-        let channel = Channel::new(transport);
-        let (units, msg_id) = open::open(&channel, geometry.num_devices()).await?;
+        let (units, msg_id) = open::open(&transport, geometry.num_devices()).await?;
         let controller = Self {
             geometry: geometry.clone(),
             rounds: Lock::new(Rounds::new(units.len())),
-            channel,
+            transport,
             units,
             msg_id: AtomicU16::new(msg_id),
         };
@@ -373,7 +372,7 @@ impl<T: Transport> Controller<T> {
                     kind: crate::ErrorKind::Busy,
                     ..
                 }) if attempt < ENABLE_AT_ATTEMPTS => {
-                    self.channel.transport().sleep(ENABLE_AT_BUSY_BACKOFF).await;
+                    self.transport.sleep(ENABLE_AT_BUSY_BACKOFF).await;
                 }
                 other => return other.map(|_| ()),
             }
@@ -429,7 +428,7 @@ impl<T: Transport> Controller<T> {
                 );
                 logged = true;
             }
-            self.channel.transport().sleep(LOCK_POLL_INTERVAL).await;
+            self.transport.sleep(LOCK_POLL_INTERVAL).await;
         }
         Ok(())
     }
@@ -477,7 +476,7 @@ impl<T: Transport> Controller<T> {
         &self,
         before: &[SyncStatus],
     ) -> Result<(Vec<Option<i128>>, Vec<SyncStatus>), Error> {
-        let transport = self.channel.transport();
+        let transport = &self.transport;
         let started = transport.now();
         let deadline = T::after(started, ENABLE_LAND_TIMEOUT);
         let mut landed = vec![None; before.len()];
@@ -548,7 +547,7 @@ impl<T: Transport> Controller<T> {
     }
 
     fn is_due(&self, deadline: T::Instant) -> bool {
-        T::signed_nanos_between(deadline, self.channel.transport().now()) >= 0
+        T::signed_nanos_between(deadline, self.transport.now()) >= 0
     }
 
     async fn start_round(
@@ -589,10 +588,7 @@ impl<T: Transport> Controller<T> {
                 }
             };
             if windowed || keep {
-                let expires_at = Some(T::after(
-                    self.channel.transport().now(),
-                    timeout.max(ROUND_TTL),
-                ));
+                let expires_at = Some(T::after(self.transport.now(), timeout.max(ROUND_TTL)));
                 rounds.open(msg_id, units.clone(), windowed, keep, expires_at);
             }
             Some(msg_id)
@@ -622,14 +618,14 @@ impl<T: Transport> Controller<T> {
         let frame = |payload: &[u8]| build_frame(msg_id, tag, |buf| buf.put_slice(payload));
         match payloads {
             Payloads::Broadcast(payload) => {
-                self.channel
-                    .send(self.channel.all_nodes(), &frame(payload))
+                self.transport
+                    .send(self.transport.all_devices_dst(), &frame(payload))
                     .await?;
             }
             Payloads::Unit(unit, payload) => {
-                self.channel
+                self.transport
                     .send(
-                        self.channel.unicast_dst(self.units[unit].addr),
+                        self.transport.unicast_dst(self.units[unit].addr),
                         &frame(payload),
                     )
                     .await?;
@@ -639,8 +635,8 @@ impl<T: Transport> Controller<T> {
                     let frame = build_frame(msg_id, datagram.tag, |buf| {
                         buf.put_slice(datagram.payload());
                     });
-                    self.channel
-                        .send(self.channel.unicast_dst(entry.addr), &frame)
+                    self.transport
+                        .send(self.transport.unicast_dst(entry.addr), &frame)
                         .await?;
                     *transmitted = true;
                 }
@@ -661,8 +657,7 @@ impl<T: Transport> Controller<T> {
         if timeout.is_zero() {
             self.rounds.lock().hold(msg_id);
         }
-        let deadline =
-            (!timeout.is_zero()).then(|| T::after(self.channel.transport().now(), timeout));
+        let deadline = (!timeout.is_zero()).then(|| T::after(self.transport.now(), timeout));
         let collected = self
             .wait_until(deadline, |rounds| match rounds.take(msg_id) {
                 Collected::Pending => None,
@@ -676,7 +671,7 @@ impl<T: Transport> Controller<T> {
     fn drain(&self) -> Result<(), Error> {
         let mut buf = [0; RECV_BUFFER_BYTES];
         let mut rounds = self.rounds.lock();
-        while let Some((len, src)) = self.channel.try_recv(&mut buf)? {
+        while let Some((len, src)) = self.transport.try_recv(&mut buf)? {
             let Some(unit) = self.units.iter().position(|entry| entry.addr == src) else {
                 continue;
             };
@@ -689,7 +684,7 @@ impl<T: Transport> Controller<T> {
                 payload: Bytes::copy_from_slice(payload),
             });
         }
-        rounds.expire(self.channel.transport().now());
+        rounds.expire(self.transport.now());
         Ok(())
     }
 
@@ -713,7 +708,7 @@ impl<T: Transport> Controller<T> {
                     (a, b) => a.or(b),
                 }
             };
-            let mut readable = pin!(self.channel.readable_until(wake_at));
+            let mut readable = pin!(self.transport.readable_until(wake_at));
             if let Poll::Ready(result) =
                 core::future::poll_fn(|cx| Poll::Ready(readable.as_mut().poll(cx))).await
             {

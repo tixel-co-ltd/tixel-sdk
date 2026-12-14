@@ -84,14 +84,13 @@ async fn autodetect(
         let Ok(transport) = TokioUdpTransport::open(iface.scope_id, send_buffer_bytes) else {
             continue;
         };
-        let channel = Channel::new(transport);
-        if probe(&channel).await.unwrap_or(false) {
-            responded.push((iface.name, channel));
+        if probe(&transport).await.unwrap_or(false) {
+            responded.push((iface.name, transport));
         }
     }
     match responded.len() {
         0 => Err(UdpError::NoDeviceFound),
-        1 => Ok(responded.pop().expect("checked len").1.into_transport()),
+        1 => Ok(responded.pop().expect("checked len").1),
         _ => Err(UdpError::AmbiguousInterface(
             responded
                 .iter()
@@ -102,13 +101,13 @@ async fn autodetect(
     }
 }
 
-async fn probe(channel: &Channel<TokioUdpTransport>) -> Result<bool, UdpError> {
+async fn probe(transport: &TokioUdpTransport) -> Result<bool, UdpError> {
     let frame = build_frame(PROBE_MSG_ID, Tag::ReadFirmwareVersion, |_| {});
-    channel.send(channel.all_nodes(), &frame).await?;
-    let deadline = TokioUdpTransport::after(channel.transport().now(), PROBE_TIMEOUT);
+    transport.send(transport.all_devices_dst(), &frame).await?;
+    let deadline = TokioUdpTransport::after(transport.now(), PROBE_TIMEOUT);
     let mut buf = [0; RECV_BUFFER_BYTES];
     loop {
-        while let Some((len, _)) = channel.try_recv(&mut buf)? {
+        while let Some((len, _)) = transport.try_recv(&mut buf)? {
             let Ok((header, _)) = TixelHeader::read_from_prefix(&buf[..len]) else {
                 continue;
             };
@@ -116,7 +115,7 @@ async fn probe(channel: &Channel<TokioUdpTransport>) -> Result<bool, UdpError> {
                 return Ok(true);
             }
         }
-        if !channel.readable_until(Some(deadline)).await? {
+        if !transport.readable_until(Some(deadline)).await? {
             return Ok(false);
         }
     }

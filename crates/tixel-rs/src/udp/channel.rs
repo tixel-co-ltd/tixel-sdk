@@ -1,5 +1,9 @@
 use alloc::string::ToString;
+use core::future::poll_fn;
 use core::net::{Ipv6Addr, SocketAddrV6};
+use core::pin::pin;
+use core::task::Poll;
+use core::time::Duration;
 
 use bytes::{BufMut, BytesMut};
 use tixel_rs_core::protocol::{TIXEL_UDP_PORT, Tag, TixelHeader};
@@ -25,45 +29,21 @@ fn transport_error(e: impl core::error::Error) -> UdpError {
     UdpError::Io(e.to_string())
 }
 
-pub(crate) struct Channel<T> {
-    transport: T,
-}
-
-impl<T: Transport> Channel<T> {
-    pub(crate) fn new(transport: T) -> Self {
-        Self { transport }
+pub(crate) trait Channel: Transport {
+    fn unicast_dst(&self, addr: Ipv6Addr) -> SocketAddrV6 {
+        SocketAddrV6::new(addr, TIXEL_UDP_PORT, 0, self.all_devices_dst().scope_id())
     }
 
-    pub(crate) fn transport(&self) -> &T {
-        &self.transport
+    async fn send(&self, dst: SocketAddrV6, frame: &[u8]) -> Result<(), UdpError> {
+        self.send_to(dst, frame).await.map_err(transport_error)
     }
 
-    #[cfg(feature = "std")]
-    pub(crate) fn into_transport(self) -> T {
-        self.transport
-    }
-
-    pub(crate) fn all_nodes(&self) -> SocketAddrV6 {
-        self.transport.all_devices_dst()
-    }
-
-    pub(crate) fn unicast_dst(&self, addr: Ipv6Addr) -> SocketAddrV6 {
-        SocketAddrV6::new(addr, TIXEL_UDP_PORT, 0, self.all_nodes().scope_id())
-    }
-
-    pub(crate) async fn send(&self, dst: SocketAddrV6, frame: &[u8]) -> Result<(), UdpError> {
-        self.transport
-            .send_to(dst, frame)
-            .await
-            .map_err(transport_error)
-    }
-
-    pub(crate) fn try_recv(
+    fn try_recv(
         &self,
         buf: &mut [u8; RECV_BUFFER_BYTES],
     ) -> Result<Option<(usize, Ipv6Addr)>, UdpError> {
         loop {
-            match self.transport.try_recv_from(buf).map_err(transport_error)? {
+            match self.try_recv_from(buf).map_err(transport_error)? {
                 Some((len, _, _)) if len >= RECV_BUFFER_BYTES => {
                     tracing::debug!("dropped a datagram that does not fit the receive buffer");
                 }
@@ -72,14 +52,29 @@ impl<T: Transport> Channel<T> {
         }
     }
 
-    pub(crate) async fn readable_until(
-        &self,
-        deadline: Option<T::Instant>,
-    ) -> Result<bool, UdpError> {
-        match deadline {
-            Some(deadline) => self.transport.readable_until(deadline).await,
-            None => self.transport.readable().await.map(|()| true),
-        }
+    async fn readable_until(&self, deadline: Option<Self::Instant>) -> Result<bool, UdpError> {
+        let Some(deadline) = deadline else {
+            return self
+                .readable()
+                .await
+                .map(|()| true)
+                .map_err(transport_error);
+        };
+        let mut readable = pin!(self.readable());
+        let mut expired = pin!(self.sleep_until(deadline));
+        poll_fn(|cx| {
+            if let Poll::Ready(ready) = readable.as_mut().poll(cx) {
+                return Poll::Ready(ready.map(|()| true));
+            }
+            expired.as_mut().poll(cx).map(|()| Ok(false))
+        })
+        .await
         .map_err(transport_error)
     }
+
+    async fn sleep(&self, duration: Duration) {
+        self.sleep_until(Self::after(self.now(), duration)).await
+    }
 }
+
+impl<T: Transport> Channel for T {}
