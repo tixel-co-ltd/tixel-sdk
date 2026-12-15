@@ -40,7 +40,7 @@ async fn main() -> Result<()> {
 
     // ANCHOR: synchronize
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.send(SetSilencer::default()).await?.await?;
+    controller.send(SetSilencer::default()).await?;
     // ANCHOR_END: synchronize
 
     Ok(())

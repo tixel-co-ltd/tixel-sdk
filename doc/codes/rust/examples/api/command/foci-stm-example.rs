@@ -31,7 +31,6 @@ async fn main() -> anyhow::Result<()> {
             &points,
             FociStmOption::default(),
         ))
-        .await?
         .await?;
 
     // HIDE

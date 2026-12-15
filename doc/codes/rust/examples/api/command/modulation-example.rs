@@ -18,7 +18,7 @@ async fn main() -> anyhow::Result<()> {
     let mut data = modulation_buffer();
     sine(150 * Hz, &SineOption::default(), config, &mut data)?;
 
-    client.send(Modulation::new(config, &data)).await?.await?;
+    client.send(Modulation::new(config, &data)).await?;
 
     // HIDE
     Ok(())

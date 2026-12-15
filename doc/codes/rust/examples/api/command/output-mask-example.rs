@@ -18,7 +18,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    client.send(SetOutputMask { masks }).await?.await?;
+    client.send(SetOutputMask { masks }).await?;
 
     // HIDE
     Ok(())

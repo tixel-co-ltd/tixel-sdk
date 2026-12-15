@@ -22,14 +22,10 @@ async fn main() -> anyhow::Result<()> {
         &mut phases,
     );
 
-    client
-        .send(Pattern::new(&phases, Intensity::MAX))
-        .await?
-        .await?;
+    client.send(Pattern::new(&phases, Intensity::MAX)).await?;
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
-        .await?
         .await?;
 
     // HIDE

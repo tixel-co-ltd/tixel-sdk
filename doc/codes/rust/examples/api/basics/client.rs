@@ -21,25 +21,21 @@ async fn main() -> Result<()> {
     let num_devices = client.num_devices();
     let geometry = client.geometry();
 
-    client
-        .send(Pattern::new(&phases, Intensity::MAX))
-        .await?
-        .await?;
+    client.send(Pattern::new(&phases, Intensity::MAX)).await?;
 
-    let firmware = client.send(ReadFirmwareVersion).await?.await?;
+    let reply = client.submit(Pattern::new(&phases, Intensity::MAX)).await?;
+    reply.await?;
+
+    let firmware = client.send(ReadFirmwareVersion).await?;
 
     let controller = client.controller();
-    let firmware_0 = controller
-        .device(0)
-        .send(ReadFirmwareVersion)
-        .await?
-        .await?;
+    let firmware_0 = controller.device(0).send(ReadFirmwareVersion).await?;
     // ANCHOR_END: api
 
     // ANCHOR: controller
     controller.store_phase_correction().await?;
-    controller.send(RestorePhaseCorrection).await?.await?;
-    controller.send(ConfigureFociGeometry).await?.await?;
+    controller.send(RestorePhaseCorrection).await?;
+    controller.send(ConfigureFociGeometry).await?;
     // ANCHOR_END: controller
 
     let _ = (num_devices, firmware, firmware_0);

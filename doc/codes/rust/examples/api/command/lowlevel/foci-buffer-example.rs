@@ -33,7 +33,6 @@ async fn main() -> anyhow::Result<()> {
             coord_shift: 0,
             sound_speed: 340.0 * m / s,
         })
-        .await?
         .await?;
     client
         .send(WriteFociBuffer {
@@ -41,7 +40,6 @@ async fn main() -> anyhow::Result<()> {
             start_index: 0,
             points: &points,
         })
-        .await?
         .await?;
     client
         .send(ConfigPattern {
@@ -50,14 +48,12 @@ async fn main() -> anyhow::Result<()> {
             size: points.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
-        .await?
         .await?;
     client
         .send(ActivatePatternBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
-        .await?
         .await?;
 
     // HIDE

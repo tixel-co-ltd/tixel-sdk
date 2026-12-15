@@ -16,9 +16,9 @@ async fn main() -> Result<()> {
         failsafe_host_timeout: Some(Duration::from_secs(1)),
         ..FirmwareConfig::default()
     };
-    controller.send(SetConfig(config)).await?.await?;
+    controller.send(SetConfig(config)).await?;
 
-    let configs: Vec<FirmwareConfig> = controller.send(ReadConfig).await?.await?;
+    let configs: Vec<FirmwareConfig> = controller.send(ReadConfig).await?;
     // ANCHOR_END: api
 
     let _ = configs;

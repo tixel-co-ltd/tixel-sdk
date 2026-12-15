@@ -13,13 +13,13 @@ async fn main() -> anyhow::Result<()> {
 
     let phases = geometry.phase_buffer();
 
-    client.send(SetPhaseCorrection { phases }).await?.await?;
+    client.send(SetPhaseCorrection { phases }).await?;
     // ANCHOR: store
     client.controller().store_phase_correction().await?;
     // ANCHOR_END: store
 
     // ANCHOR: restore
-    client.send(RestorePhaseCorrection).await?.await?;
+    client.send(RestorePhaseCorrection).await?;
     // ANCHOR_END: restore
 
     // HIDE

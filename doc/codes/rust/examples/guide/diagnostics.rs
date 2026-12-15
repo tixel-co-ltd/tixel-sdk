@@ -10,14 +10,14 @@ async fn main() -> Result<()> {
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: version
-    let versions = controller.send(ReadFirmwareVersion).await?.await?;
+    let versions = controller.send(ReadFirmwareVersion).await?;
     for (device, fw) in versions.iter().enumerate() {
         println!("device {device}: firmware = {fw}");
     }
     // ANCHOR_END: version
 
     // ANCHOR: heartbeat
-    let health = controller.send(Heartbeat).await?.await?;
+    let health = controller.send(Heartbeat).await?;
     for (device, health) in health.iter().enumerate() {
         match health {
             Ok(()) => println!("device {device}: ok"),

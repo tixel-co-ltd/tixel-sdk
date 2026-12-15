@@ -48,7 +48,6 @@ async fn main() -> anyhow::Result<()> {
                     intensities: Intensity::MAX.into(),
                 },
             ))
-            .await?
             .await?;
     }
     client
@@ -58,14 +57,12 @@ async fn main() -> anyhow::Result<()> {
             size: phases.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
-        .await?
         .await?;
     client
         .send(ActivatePatternBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
-        .await?
         .await?;
 
     // HIDE

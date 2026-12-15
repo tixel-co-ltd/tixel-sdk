@@ -44,7 +44,6 @@ async fn main() -> anyhow::Result<()> {
                 })
                 .collect::<Vec<_>>(),
         )
-        .await?
         .await?;
     client
         .send(ConfigPattern {
@@ -53,14 +52,12 @@ async fn main() -> anyhow::Result<()> {
             size: phases.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
-        .await?
         .await?;
     client
         .send(ActivatePatternBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
-        .await?
         .await?;
 
     // HIDE

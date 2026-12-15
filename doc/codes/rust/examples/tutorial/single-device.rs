@@ -9,7 +9,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let geometry = Geometry::new(vec![Tixel::default()]);
 
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.send(SetSilencer::default()).await?.await?;
+    controller.send(SetSilencer::default()).await?;
 
     let target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let wavelength = tixel_rs_pattern::wavelength(340.0 * m / s);
@@ -30,14 +30,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Pattern::new(&phases, Intensity::MAX),
             Modulation::new(config, &modulation),
         ))
-        .await?
         .await?;
 
     tokio::signal::ctrl_c().await?;
 
     controller
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
-        .await?
         .await?;
 
     Ok(())

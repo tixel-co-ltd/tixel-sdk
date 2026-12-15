@@ -34,7 +34,6 @@ async fn main() -> anyhow::Result<()> {
             Intensity::MAX,
             PatternStmOption::default(),
         ))
-        .await?
         .await?;
 
     // HIDE
