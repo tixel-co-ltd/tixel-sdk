@@ -8,6 +8,7 @@ use crate::{
     instruction::{Ack, Instruction, Response, Tag, check_response_error},
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnableSync {
     pub enabled: bool,
 }

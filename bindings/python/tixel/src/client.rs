@@ -1,17 +1,20 @@
 use std::time::Duration;
 
-use pyo3::exceptions::PyRuntimeError;
+use std::sync::Arc;
+
+use pyo3::exceptions::{PyIndexError, PyRuntimeError, PyTypeError};
 use pyo3::prelude::*;
+use tixel_binding_rt::{Payload, Target};
 use tixel_python_capsule::convert::{
     duration_to_py, extract_duration, geometry_to_py, none_or_duration,
 };
 use tixel_python_capsule::error::client as client_error;
 use tixel_python_capsule::{capsule_of, geometry_from_capsule};
-use tixel_rs::commands::{ReadConfig, ReadFirmwareVersion, RestorePhaseCorrection, SetConfig};
 use tixel_rs::{FirmwareConfig as CoreFirmwareConfig, Frames, Geometry};
 
 use crate::future::{Completed, Completer, abort_on_cancel, future_into_py, running_loop};
 use crate::push_command::{Expand, command_of};
+use crate::requests::{Replied, request_of};
 use crate::runtime;
 
 #[pyclass(name = "FirmwareVersion", module = "tixel", eq, ord, hash, frozen)]
@@ -50,14 +53,14 @@ impl FirmwareVersion {
         tixel_rs::FirmwareVersion::new(self.0, self.1, self.2).to_string()
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!("FirmwareVersion({})", self.__str__())
     }
 }
 
 #[pyclass(name = "FirmwareConfig", module = "tixel", eq, frozen, from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct FirmwareConfig(CoreFirmwareConfig);
+pub struct FirmwareConfig(pub(crate) CoreFirmwareConfig);
 
 #[pymethods]
 impl FirmwareConfig {
@@ -166,24 +169,71 @@ impl Client {
             .ok_or_else(|| PyRuntimeError::new_err("the client has been released"))
     }
 
-    fn unit_call<'py, F>(
-        &self,
-        py: Python<'py>,
-        call: impl FnOnce(tixel_binding_rt::Client) -> F + Send + 'static,
-    ) -> PyResult<Bound<'py, PyAny>>
-    where
-        F: Future<Output = Result<(), tixel_rs::Error>> + Send + 'static,
-    {
+    fn payload(&self, request: &Bound<'_, PyAny>) -> PyResult<(tixel_binding_rt::Client, Payload)> {
         let client = self.shared()?;
-        future_into_py(py, async move { call(client).await.map(|()| Completed) })
-    }
-
-    fn encode(&self, command: &Bound<'_, PyAny>) -> PyResult<(tixel_binding_rt::Client, Frames)> {
-        let client = self.shared()?;
-        let command = command_of(command, &self.geometry)?;
+        if let Some(request) = request_of(request) {
+            return Ok((client, Payload::Request(request)));
+        }
+        let command = command_of(request, &self.geometry)?;
         let frames =
             Frames::encode(client.geometry(), Expand(command.as_ref())).map_err(client_error)?;
-        Ok((client, frames))
+        Ok((client, Payload::Frames(Arc::new(frames))))
+    }
+
+    fn target(
+        &self,
+        device: Option<usize>,
+        request: &Bound<'_, PyAny>,
+    ) -> PyResult<(tixel_binding_rt::Client, Target)> {
+        let (client, payload) = self.payload(request)?;
+        let target = Target::new(device, payload).ok_or_else(|| {
+            PyTypeError::new_err(format!(
+                "{} cannot be sent to a single device",
+                request
+                    .get_type()
+                    .name()
+                    .map_or_else(|_| "the request".into(), |name| name.to_string())
+            ))
+        })?;
+        Ok((client, target))
+    }
+
+    fn send_to<'py>(
+        &self,
+        py: Python<'py>,
+        device: Option<usize>,
+        request: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let (client, target) = self.target(device, request)?;
+        future_into_py(py, async move {
+            let reply = client.send(&target).await?;
+            Ok(Replied { reply, device })
+        })
+    }
+
+    fn submit_to<'py>(
+        &self,
+        py: Python<'py>,
+        device: Option<usize>,
+        request: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let (client, target) = self.target(device, request)?;
+        let event_loop = running_loop(py)?;
+        let (submitted, on_submitted) = Completer::new(py, &event_loop)?;
+        let (reply, on_replied) = Completer::new(py, &event_loop)?;
+        let reply_handle = reply.clone().unbind();
+        let task = runtime::spawn(py, async move {
+            match client.submit(&target).await {
+                Ok(pending) => {
+                    on_submitted.complete(Ok(reply_handle));
+                    on_replied.complete(pending.await.map(|reply| Replied { reply, device }));
+                }
+                Err(e) => on_submitted.complete::<Completed>(Err(e)),
+            }
+        })?;
+        abort_on_cancel(&submitted, task.clone())?;
+        abort_on_cancel(&reply, task)?;
+        Ok(submitted)
     }
 }
 
@@ -206,28 +256,6 @@ impl Client {
         })
     }
 
-    fn store_phase_correction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().store_phase_correction().await
-        })
-    }
-
-    fn restore_phase_correction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().send(RestorePhaseCorrection).await
-        })
-    }
-
-    fn set_config<'py>(
-        &self,
-        py: Python<'py>,
-        config: FirmwareConfig,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.unit_call(py, move |client| async move {
-            client.controller().send(SetConfig(config.0)).await
-        })
-    }
-
     fn num_devices(&self) -> PyResult<usize> {
         self.shared()?;
         Ok(self.geometry.num_devices())
@@ -237,59 +265,33 @@ impl Client {
         geometry_to_py(py, &self.geometry)
     }
 
-    fn read_firmware_version<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.shared()?;
-        future_into_py(py, async move {
-            let versions = client.controller().send(ReadFirmwareVersion).await?;
-            Ok(versions
-                .into_iter()
-                .map(FirmwareVersion::from)
-                .collect::<Vec<_>>())
-        })
-    }
-
-    fn read_config<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        let client = self.shared()?;
-        future_into_py(py, async move {
-            let configs = client.controller().send(ReadConfig).await?;
-            Ok(configs.into_iter().map(FirmwareConfig).collect::<Vec<_>>())
+    fn device(slf: Bound<'_, Self>, device: usize) -> PyResult<DeviceClient> {
+        let num_devices = slf.borrow().num_devices()?;
+        if device >= num_devices {
+            return Err(PyIndexError::new_err(format!(
+                "device index {device} is out of range for {num_devices} devices"
+            )));
+        }
+        Ok(DeviceClient {
+            client: slf.unbind(),
+            device,
         })
     }
 
     fn send<'py>(
         &self,
         py: Python<'py>,
-        command: &Bound<'py, PyAny>,
+        request: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let (client, frames) = self.encode(command)?;
-        future_into_py(
-            py,
-            async move { client.send(&frames).await.map(|()| Completed) },
-        )
+        self.send_to(py, None, request)
     }
 
     fn submit<'py>(
         &self,
         py: Python<'py>,
-        command: &Bound<'py, PyAny>,
+        request: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let (client, frames) = self.encode(command)?;
-        let event_loop = running_loop(py)?;
-        let (submitted, on_submitted) = Completer::new(py, &event_loop)?;
-        let (reply, on_replied) = Completer::new(py, &event_loop)?;
-        let reply_handle = reply.clone().unbind();
-        let task = runtime::spawn(py, async move {
-            match client.submit(&frames).await {
-                Ok(pending) => {
-                    on_submitted.complete(Ok(reply_handle));
-                    on_replied.complete(pending.await.map(|()| Completed));
-                }
-                Err(e) => on_submitted.complete::<Completed>(Err(e)),
-            }
-        })?;
-        abort_on_cancel(&submitted, task.clone())?;
-        abort_on_cancel(&reply, task)?;
-        Ok(submitted)
+        self.submit_to(py, None, request)
     }
 
     fn __enter__(slf: Bound<'_, Self>) -> Bound<'_, Self> {
@@ -307,8 +309,38 @@ impl Client {
     }
 }
 
+#[pyclass(name = "DeviceClient", module = "tixel", frozen)]
+pub struct DeviceClient {
+    client: Py<Client>,
+    device: usize,
+}
+
+#[pymethods]
+impl DeviceClient {
+    fn send<'py>(
+        &self,
+        py: Python<'py>,
+        request: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.client
+            .borrow(py)
+            .send_to(py, Some(self.device), request)
+    }
+
+    fn submit<'py>(
+        &self,
+        py: Python<'py>,
+        request: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.client
+            .borrow(py)
+            .submit_to(py, Some(self.device), request)
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Client>()?;
+    m.add_class::<DeviceClient>()?;
     m.add_class::<FirmwareVersion>()?;
     m.add_class::<FirmwareConfig>()?;
     Ok(())

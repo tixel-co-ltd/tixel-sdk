@@ -10,12 +10,16 @@ from tixel_core import (
 from . import commands, geometry, params, units, value
 from ._tixel import (
     Client,
+    DeviceClient,
+    DeviceInfo,
     FirmwareVersion,
     Frame,
     Frames,
     FirmwareConfig,
     Interface,
     LogWriter,
+    SyncState,
+    SyncStatus,
     TracingGuard,
     TransportOption,
     init_tracing,
@@ -23,7 +27,9 @@ from ._tixel import (
 
 __all__ = [
     "Client",
+    "DeviceClient",
     "DeviceError",
+    "DeviceInfo",
     "Duration",
     "FirmwareVersion",
     "Frame",
@@ -33,6 +39,8 @@ __all__ = [
     "InvalidArgumentError",
     "LogWriter",
     "NetworkError",
+    "SyncState",
+    "SyncStatus",
     "TimeoutError",
     "TixelError",
     "TracingGuard",

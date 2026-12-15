@@ -367,11 +367,6 @@ pub(crate) extern "C" fn tixel_op_release_failsafe() -> *mut OwnedCommand {
 }
 
 #[unsafe(no_mangle)]
-pub(crate) extern "C" fn tixel_op_synchronize() -> *mut OwnedCommand {
-    into_handle(OwnedCommand::Synchronize)
-}
-
-#[unsafe(no_mangle)]
 pub(crate) extern "C" fn tixel_op_configure_foci_geometry() -> *mut OwnedCommand {
     into_handle(OwnedCommand::ConfigureFociGeometry)
 }

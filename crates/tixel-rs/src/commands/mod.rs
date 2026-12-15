@@ -20,7 +20,7 @@ pub use operation::{
 pub use pattern::{Pattern, PatternEncoding};
 pub use read::{
     EnableSync, Heartbeat, ReadConfig, ReadDeviceInfo, ReadFirmwareVersion, ReadSyncStatus,
-    RestorePhaseCorrection, SetConfig,
+    RestorePhaseCorrection, SetConfig, StorePhaseCorrection,
 };
 #[doc(hidden)]
 pub use request::{CheckAll, Decode, Replies, Single, expand_instruction};

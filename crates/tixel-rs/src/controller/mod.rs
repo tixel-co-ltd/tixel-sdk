@@ -100,14 +100,6 @@ impl<T: Transport> Controller<T> {
         &self.units
     }
 
-    pub async fn store_phase_correction(&self) -> Result<(), Error> {
-        let stored = self
-            .request(instruction::ArrayStorePhaseCorrection)
-            .await
-            .map(|_| ());
-        stored.and(self.synchronize().await)
-    }
-
     pub async fn reboot(self) -> Result<(), Error> {
         for unit in (0..self.units.len()).rev() {
             self.request_to(unit, instruction::GatewayReboot).await?;
@@ -159,7 +151,7 @@ mod tests {
             ErrorKind::PhaseCorrectionStoreFailed,
         ));
 
-        let result = controller.store_phase_correction().await;
+        let result = controller.send(crate::commands::StorePhaseCorrection).await;
 
         assert!(matches!(
             result,

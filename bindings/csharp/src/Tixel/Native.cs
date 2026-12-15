@@ -24,6 +24,32 @@ namespace Tixel
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct DeviceInfoNative
+    {
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 12)]
+        public byte[] SerialNumber;
+        public byte HasBootloaderVersion;
+        public FirmwareVersionNative BootloaderVersion;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RequestNative
+    {
+        public byte Kind;
+        public byte Enabled;
+        public FirmwareConfigNative Config;
+
+        internal static RequestNative Of(byte kind) => new RequestNative { Kind = kind };
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct SyncStatusNative
+    {
+        public byte State;
+        public byte StoppedBySyncLoss;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct FirmwareConfigNative
     {
         public ulong PtpSyncIntervalNs;
@@ -72,9 +98,6 @@ namespace Tixel
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr tixel_op_release_failsafe();
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern IntPtr tixel_op_synchronize();
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr tixel_op_configure_foci_geometry();
@@ -152,46 +175,37 @@ namespace Tixel
         internal static extern UIntPtr tixel_client_num_devices(ClientHandle client);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_send(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern void tixel_client_send(ClientHandle client, int device, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_submit(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData, CompletionCallback replyCb, IntPtr replyUserData);
+        internal static extern void tixel_client_submit(ClientHandle client, int device, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData, CompletionCallback replyCb, IntPtr replyUserData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_store_phase_correction(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern void tixel_client_send_request(ClientHandle client, int device, RequestNative request, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_restore_phase_correction(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern void tixel_client_submit_request(ClientHandle client, int device, RequestNative request, IntPtr cancel, CompletionCallback cb, IntPtr userData, CompletionCallback replyCb, IntPtr replyUserData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_set_config(ClientHandle client, FirmwareConfigNative config, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern UIntPtr tixel_reply_len(IntPtr reply);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_read_config(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern int tixel_reply_firmware_version(IntPtr reply, UIntPtr index, out FirmwareVersionNative @out);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern UIntPtr tixel_firmware_config_array_len(IntPtr array);
+        internal static extern int tixel_reply_device_info(IntPtr reply, UIntPtr index, out DeviceInfoNative @out);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int tixel_firmware_config_array_get(IntPtr array, UIntPtr index, out FirmwareConfigNative @out);
+        internal static extern int tixel_reply_heartbeat(IntPtr reply, UIntPtr index, out int code, [Out] byte[] outErr, UIntPtr outErrLen);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_firmware_config_array_free(IntPtr array);
+        internal static extern int tixel_reply_sync_status(IntPtr reply, UIntPtr index, out SyncStatusNative @out);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_read_firmware_version(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern int tixel_reply_config(IntPtr reply, UIntPtr index, out FirmwareConfigNative @out);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern UIntPtr tixel_firmware_version_array_num_units(IntPtr array);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern UIntPtr tixel_firmware_version_array_len(IntPtr array, UIntPtr unit);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern int tixel_firmware_version_array_get(IntPtr array, UIntPtr unit, UIntPtr index, out FirmwareVersionNative @out);
-
-        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_firmware_version_array_free(IntPtr array);
+        internal static extern void tixel_reply_free(IntPtr reply);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_free(IntPtr client);

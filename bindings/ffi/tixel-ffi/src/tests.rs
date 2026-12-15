@@ -15,21 +15,16 @@ use tixel_rs::{Error, FirmwareConfig, Frames, Geometry, Interface, TransportOpti
 use tixel_rs_firmware_emulator::UdpEmulator;
 
 use crate::client::{
-    ClientHandle, CompletionCallback, CompletionCtx, spawn_completion, tixel_cancel_token_cancel,
-    tixel_cancel_token_free, tixel_cancel_token_new, tixel_client_free, tixel_client_num_devices,
-    tixel_client_open, tixel_client_read_config, tixel_client_read_firmware_version,
-    tixel_client_send, tixel_client_store_phase_correction, tixel_client_submit,
+    ClientHandle, CompletionCallback, CompletionCtx, TixelRequest, spawn_completion,
+    tixel_cancel_token_cancel, tixel_cancel_token_free, tixel_cancel_token_new, tixel_client_free,
+    tixel_client_num_devices, tixel_client_open, tixel_client_send, tixel_client_send_request,
+    tixel_client_submit,
 };
 use crate::command::{
     OwnedCommand, tixel_command_each, tixel_command_sequence, tixel_frames_encode_into,
     tixel_frames_free, tixel_frames_new, tixel_frames_num_frames, tixel_op_free,
 };
-use crate::firmware::{
-    FirmwareConfigArray, FirmwareVersionArray, TixelFirmwareConfig,
-    tixel_firmware_config_array_free, tixel_firmware_config_array_len,
-    tixel_firmware_config_default, tixel_firmware_version_array_free,
-    tixel_firmware_version_array_len, tixel_firmware_version_array_num_units,
-};
+use crate::firmware::{TixelFirmwareConfig, TixelFirmwareVersion, tixel_firmware_config_default};
 use crate::op::{
     TixelStmControlPoint, tixel_foci_stm_option_default_sound_speed,
     tixel_op_activate_modulation_bank, tixel_op_activate_pattern_bank, tixel_op_foci_stm,
@@ -39,7 +34,11 @@ use crate::op::{
     tixel_op_write_pattern_phase, tixel_pulse_width_from_duty, tixel_pulse_width_new,
     tixel_silencer_default_completion_time,
 };
+use crate::reply::{
+    tixel_reply_firmware_version, tixel_reply_free, tixel_reply_heartbeat, tixel_reply_len,
+};
 use crate::udp;
+use tixel_binding_rt::Reply;
 
 extern "C" fn report_code(
     code: i32,
@@ -82,6 +81,7 @@ fn submit(client: *const ClientHandle, frames: *const Arc<Frames>) -> [Completio
     unsafe {
         tixel_client_submit(
             client,
+            -1,
             frames,
             std::ptr::null(),
             Some(report),
@@ -91,6 +91,69 @@ fn submit(client: *const ClientHandle, frames: *const Arc<Frames>) -> [Completio
         );
     }
     [submitted_done.recv().unwrap(), replied_done.recv().unwrap()]
+}
+
+fn request(kind: u8) -> TixelRequest {
+    TixelRequest {
+        kind,
+        enabled: false,
+        config: tixel_rs::FirmwareConfig::default().into(),
+    }
+}
+
+fn read(client: *const ClientHandle, device: i32, kind: u8) -> (i32, *mut Reply, String) {
+    let (code, reply, message) = wait(|cb, user_data| unsafe {
+        tixel_client_send_request(
+            client,
+            device,
+            request(kind),
+            std::ptr::null(),
+            cb,
+            user_data,
+        );
+    });
+    (code, reply as *mut Reply, message)
+}
+
+fn check_reads(client: *const ClientHandle) {
+    for (device, kind, len) in [(-1, 0, 2), (1, 0, 1), (-1, 2, 2), (-1, 3, 2), (-1, 4, 2)] {
+        let (code, reply, message) = read(client, device, kind);
+        assert_eq!(TIXEL_OK, code, "{message}");
+        assert_eq!(len, unsafe { tixel_reply_len(reply) });
+        unsafe { tixel_reply_free(reply) };
+    }
+
+    let (_, reply, _) = read(client, 1, 0);
+    let mut version = TixelFirmwareVersion {
+        major: 0,
+        minor: 0,
+        patch: 0,
+    };
+    assert_eq!(TIXEL_OK, unsafe {
+        tixel_reply_firmware_version(reply, 0, &raw mut version)
+    });
+    assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, unsafe {
+        tixel_reply_firmware_version(reply, 1, &raw mut version)
+    });
+    unsafe { tixel_reply_free(reply) };
+
+    let (_, reply, _) = read(client, -1, 2);
+    let mut health = TIXEL_ERR;
+    assert_eq!(TIXEL_OK, unsafe {
+        tixel_reply_heartbeat(reply, 0, &raw mut health, std::ptr::null_mut(), 0)
+    });
+    assert_eq!(TIXEL_OK, health);
+    unsafe { tixel_reply_free(reply) };
+
+    for (device, kind) in [(-1, 5), (-1, 8), (0, 6), (-1, 7), (-1, 9)] {
+        let (code, reply, message) = read(client, device, kind);
+        assert_eq!((TIXEL_OK, true), (code, reply.is_null()), "{message}");
+    }
+
+    for (device, kind) in [(2, 0), (-1, 10), (0, 7), (0, 8), (0, 9)] {
+        let (code, _, _) = read(client, device, kind);
+        assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
+    }
 }
 
 #[test]
@@ -479,8 +542,10 @@ fn every_firmware_config_field_survives_the_round_trip() {
 #[test]
 fn a_null_completion_callback_is_ignored() {
     unsafe {
-        tixel_client_read_firmware_version(
+        tixel_client_send_request(
             std::ptr::null(),
+            -1,
+            request(0),
             std::ptr::null(),
             None,
             std::ptr::null_mut(),
@@ -491,10 +556,17 @@ fn a_null_completion_callback_is_ignored() {
 #[test]
 fn a_null_client_completes_with_an_error() {
     let (code, value, message) = wait(|cb, user_data| unsafe {
-        tixel_client_store_phase_correction(std::ptr::null(), std::ptr::null(), cb, user_data);
+        tixel_client_send_request(
+            std::ptr::null(),
+            -1,
+            request(0),
+            std::ptr::null(),
+            cb,
+            user_data,
+        );
     });
     assert_eq!(
-        (TIXEL_ERR, 0, "null client"),
+        (TIXEL_ERR_INVALID_ARGUMENT, 0, "null client"),
         (code, value, message.as_str())
     );
 }
@@ -611,7 +683,7 @@ fn a_client_drives_the_udp_emulator() {
     let command = unsafe { tixel_command_sequence(ops.as_ptr(), ops.len()) };
     let frames = encode(geometry, command).unwrap();
     let (code, _, message) = wait(|cb, user_data| unsafe {
-        tixel_client_send(client, frames, std::ptr::null(), cb, user_data);
+        tixel_client_send(client, -1, frames, std::ptr::null(), cb, user_data);
     });
     assert_eq!(TIXEL_OK, code, "{message}");
 
@@ -619,24 +691,7 @@ fn a_client_drives_the_udp_emulator() {
         assert_eq!(TIXEL_OK, code, "{message}");
     }
 
-    let (code, versions, message) = wait(|cb, user_data| unsafe {
-        tixel_client_read_firmware_version(client, std::ptr::null(), cb, user_data);
-    });
-    assert_eq!(TIXEL_OK, code, "{message}");
-    let versions = versions as *mut FirmwareVersionArray;
-    assert_eq!(2, unsafe {
-        tixel_firmware_version_array_num_units(versions)
-    });
-    assert_eq!(1, unsafe { tixel_firmware_version_array_len(versions, 1) });
-    unsafe { tixel_firmware_version_array_free(versions) };
-
-    let (code, configs, message) = wait(|cb, user_data| unsafe {
-        tixel_client_read_config(client, std::ptr::null(), cb, user_data);
-    });
-    assert_eq!(TIXEL_OK, code, "{message}");
-    let configs = configs as *mut FirmwareConfigArray;
-    assert_eq!(2, unsafe { tixel_firmware_config_array_len(configs) });
-    unsafe { tixel_firmware_config_array_free(configs) };
+    check_reads(client);
 
     unsafe { tixel_frames_free(frames) };
     unsafe { tixel_client_free(client) };

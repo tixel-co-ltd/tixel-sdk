@@ -71,10 +71,23 @@ namespace Tixel.Tests
             await reply;
             await client.SendAsync(new Clear());
 
-            var versions = await client.ReadFirmwareVersionAsync();
+            var versions = await client.SendAsync(new ReadFirmwareVersion());
             Assert.Equal(units, versions.Count);
-            var configs = await client.ReadConfigAsync();
+            Assert.Equal(versions[units - 1], await client.Device(units - 1).SendAsync(new ReadFirmwareVersion()));
+            var configs = await client.SendAsync(new ReadConfig());
             Assert.Equal(units, configs.Count);
+            await client.SendAsync(new SetConfig(configs[0]));
+            await client.Device(0).SendAsync(new SetConfig(configs[0]));
+            await client.SendAsync(new StorePhaseCorrection());
+            await client.Device(units - 1).SendAsync(new RestorePhaseCorrection());
+            await client.SendAsync(new Synchronize());
+            await await client.SubmitAsync(new EnableSync(true));
+            Assert.All(await client.SendAsync(new Heartbeat()), Assert.Null);
+            Assert.Equal(units, (await client.SendAsync(new ReadSyncStatus())).Count);
+            Assert.Equal(units, (await client.SendAsync(new ReadDeviceInfo())).Count);
+            var pending = await client.Device(0).SubmitAsync(new ReadFirmwareVersion());
+            Assert.Equal(versions[0], await pending);
+            Assert.Throws<ArgumentOutOfRangeException>(() => client.Device(units));
         }
 
         private sealed class UdpEmulator : IDisposable

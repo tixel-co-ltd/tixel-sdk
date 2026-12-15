@@ -34,17 +34,6 @@ macro_rules! simple_command {
 
 simple_command!("Clear", Clear, CoreClear);
 simple_command!("ReleaseFailsafe", ReleaseFailsafe, CoreReleaseFailsafe);
-#[derive(Clone, Copy)]
-pub(crate) struct SynchronizeFrame;
-
-impl PushCommand for SynchronizeFrame {
-    fn push_into(&self, expansion: &mut Expansion<'_>) -> Result<(), tixel_rs::Error> {
-        expansion.push_synchronize();
-        Ok(())
-    }
-}
-
-simple_command!("Synchronize", Synchronize, SynchronizeFrame);
 simple_command!(
     "ConfigureFociGeometry",
     ConfigureFociGeometry,
@@ -248,7 +237,6 @@ impl SetPulseWidthTablePy {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Clear>()?;
     m.add_class::<ReleaseFailsafe>()?;
-    m.add_class::<Synchronize>()?;
     m.add_class::<ConfigureFociGeometry>()?;
     m.add_class::<FixedCompletionTimePy>()?;
     m.add_class::<FixedUpdateRatePy>()?;

@@ -7,6 +7,7 @@ mod future;
 mod logging;
 mod ops;
 mod push_command;
+mod requests;
 mod runtime;
 mod stm;
 mod udp;
@@ -42,5 +43,6 @@ fn _tixel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     stm::register(m)?;
     logging::register(m)?;
     commands::register(m)?;
+    requests::register(m)?;
     Ok(())
 }

@@ -52,7 +52,7 @@ namespace Tixel
             }
         }
 
-        internal static async Task<Task> InvokeWithReplyAsync(Action<IntPtr, CompletionCallback, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken)
+        internal static async Task<Task<IntPtr>> InvokeWithReplyAsync(Action<IntPtr, CompletionCallback, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken)
         {
             var reply = new TaskCompletionSource<IntPtr>(TaskCreationOptions.RunContinuationsAsynchronously);
             var handle = GCHandle.Alloc(reply);
