@@ -127,7 +127,6 @@ fn nested_command_of(
         stm::PatternStm,
         commands::Clear,
         commands::ReleaseFailsafe,
-        commands::Synchronize,
         commands::ConfigureFociGeometry,
         commands::SetSilencerPy,
         commands::SetOutputMaskPy,

@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use tixel_rs_core::protocol::{ErrorKind, FirmwareVersion};
 
-use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
+use crate::commands::{CheckAll, Decode, Distribution, Request, ToAll, ToOne};
 use crate::datagram::Expansion;
 use crate::device_info::{DeviceInfo, device_info};
 use crate::error::{Error, convert_hal};
@@ -61,6 +61,30 @@ renamed!(
     (),
     |_| instruction::ArrayRestorePhaseCorrection
 );
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StorePhaseCorrection;
+
+impl Request for StorePhaseCorrection {
+    type Output = ();
+    type Reply = ();
+
+    fn expand(
+        self,
+        expansion: &mut Expansion<'_>,
+    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
+        expansion.push_instruction(
+            &instruction::ArrayStorePhaseCorrection,
+            Distribution::Broadcast,
+        )?;
+        expansion.push_synchronize();
+        Ok(CheckAll)
+    }
+
+    fn gather(_: Vec<()>) {}
+}
+
+impl ToAll for StorePhaseCorrection {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadFirmwareVersion;

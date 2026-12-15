@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Callable, Iterator, Sequence
 from types import TracebackType
-from typing import Any, ClassVar, TypeAlias, final
+from typing import Any, ClassVar, Generic, TypeAlias, TypeVar, final, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -12,6 +12,7 @@ from tixel_core import (
     Intensity,
     Phase,
     SamplingConfig,
+    TixelError,
     Velocity,
 )
 from tixel_modulation import ModulationBuffer
@@ -35,7 +36,6 @@ _SingleCommand: TypeAlias = (
     | SetPhaseCorrection
     | SetPulseWidthTable
     | SetSilencer
-    | Synchronize
     | WriteFociBuffer
     | WriteModulationBuffer
     | WritePatternFused
@@ -44,6 +44,11 @@ _SingleCommand: TypeAlias = (
     | WritePatternPhase
 )
 _Command: TypeAlias = _SingleCommand | Each | list[_Command]
+_DeviceRequest: TypeAlias = SetConfig | RestorePhaseCorrection
+_AllRequest: TypeAlias = _DeviceRequest | Synchronize | StorePhaseCorrection | EnableSync
+_T = TypeVar("_T")
+
+class _Request(Generic[_T]): ...
 
 ULTRASOUND_PERIOD: Duration
 ULTRASOUND_FREQ_HZ: int
@@ -169,13 +174,15 @@ class Client:
     def open(geometry: Geometry, option: TransportOption) -> asyncio.Future[Client]: ...
     def num_devices(self) -> int: ...
     def geometry(self) -> Geometry: ...
-    def store_phase_correction(self) -> asyncio.Future[None]: ...
-    def restore_phase_correction(self) -> asyncio.Future[None]: ...
-    def set_config(self, config: FirmwareConfig) -> asyncio.Future[None]: ...
-    def read_config(self) -> asyncio.Future[list[FirmwareConfig]]: ...
-    def read_firmware_version(self) -> asyncio.Future[list[FirmwareVersion]]: ...
-    def send(self, command: _Command) -> asyncio.Future[None]: ...
-    def submit(self, command: _Command) -> asyncio.Future[asyncio.Future[None]]: ...
+    def device(self, device: int) -> DeviceClient: ...
+    @overload
+    def send(self, request: _Request[_T]) -> asyncio.Future[list[_T]]: ...
+    @overload
+    def send(self, request: _Command | _AllRequest) -> asyncio.Future[None]: ...
+    @overload
+    def submit(self, request: _Request[_T]) -> asyncio.Future[asyncio.Future[list[_T]]]: ...
+    @overload
+    def submit(self, request: _Command | _AllRequest) -> asyncio.Future[asyncio.Future[None]]: ...
     def __enter__(self) -> Client: ...
     def __exit__(
         self,
@@ -183,6 +190,61 @@ class Client:
         _exc_value: BaseException | None = None,
         _traceback: TracebackType | None = None,
     ) -> None: ...
+
+@final
+class DeviceClient:
+    @overload
+    def send(self, request: _Request[_T]) -> asyncio.Future[_T]: ...
+    @overload
+    def send(self, request: _Command | _DeviceRequest) -> asyncio.Future[None]: ...
+    @overload
+    def submit(self, request: _Request[_T]) -> asyncio.Future[asyncio.Future[_T]]: ...
+    @overload
+    def submit(self, request: _Command | _DeviceRequest) -> asyncio.Future[asyncio.Future[None]]: ...
+
+@final
+class SyncState:
+    FreeRun: ClassVar[SyncState]
+    Locked: ClassVar[SyncState]
+    Holdover: ClassVar[SyncState]
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+@final
+class SyncStatus:
+    @property
+    def state(self) -> SyncState: ...
+    @property
+    def stopped_by_sync_loss(self) -> bool: ...
+    def __eq__(self, other: object) -> bool: ...
+
+@final
+class DeviceInfo:
+    @property
+    def serial_number(self) -> str: ...
+    @property
+    def bootloader_version(self) -> FirmwareVersion | None: ...
+    def __eq__(self, other: object) -> bool: ...
+
+@final
+class ReadFirmwareVersion(_Request[FirmwareVersion]):
+    def __new__(cls) -> ReadFirmwareVersion: ...
+
+@final
+class ReadDeviceInfo(_Request[DeviceInfo]):
+    def __new__(cls) -> ReadDeviceInfo: ...
+
+@final
+class Heartbeat(_Request[TixelError | None]):
+    def __new__(cls) -> Heartbeat: ...
+
+@final
+class ReadSyncStatus(_Request[SyncStatus]):
+    def __new__(cls) -> ReadSyncStatus: ...
+
+@final
+class ReadConfig(_Request[FirmwareConfig]):
+    def __new__(cls) -> ReadConfig: ...
 
 @final
 class PatternBank:
@@ -420,6 +482,22 @@ class Synchronize:
 @final
 class ConfigureFociGeometry:
     def __new__(cls) -> ConfigureFociGeometry: ...
+
+@final
+class RestorePhaseCorrection:
+    def __new__(cls) -> RestorePhaseCorrection: ...
+
+@final
+class StorePhaseCorrection:
+    def __new__(cls) -> StorePhaseCorrection: ...
+
+@final
+class SetConfig:
+    def __new__(cls, config: FirmwareConfig) -> SetConfig: ...
+
+@final
+class EnableSync:
+    def __new__(cls, enabled: bool) -> EnableSync: ...
 
 @final
 class FixedCompletionTime:

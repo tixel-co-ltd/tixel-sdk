@@ -13,11 +13,21 @@ from tixel.commands import (
     FixedUpdateRate,
     FociStm,
     FociStmOption,
+    EnableSync,
+    Heartbeat,
     Modulation,
     Pattern,
     PatternStm,
     PatternStmOption,
+    ReadConfig,
+    ReadDeviceInfo,
+    ReadFirmwareVersion,
+    ReadSyncStatus,
+    RestorePhaseCorrection,
+    SetConfig,
     SetSilencer,
+    StorePhaseCorrection,
+    Synchronize,
 )
 from tixel.geometry import Geometry, Tixel, offset
 from tixel.units import Hz, m, mm, s
@@ -71,9 +81,22 @@ def test_the_interface_selects_where_to_connect() -> None:
 
 
 def test_the_client_hides_the_low_level_socket() -> None:
-    for name in ("send", "submit", "read_firmware_version", "set_config"):
+    for name in ("send", "submit", "device"):
         assert callable(getattr(tixel.Client, name, None))
-    for removed in ("send_frame", "recv", "close", "read_state", "init_arrays", "reset_arrays", "read_array_firmware_version"):
+    for removed in (
+        "send_frame",
+        "recv",
+        "close",
+        "read_state",
+        "init_arrays",
+        "reset_arrays",
+        "read_array_firmware_version",
+        "read_firmware_version",
+        "read_config",
+        "set_config",
+        "store_phase_correction",
+        "restore_phase_correction",
+    ):
         assert not hasattr(tixel.Client, removed)
 
 
@@ -112,7 +135,26 @@ def test_a_client_sends_every_command_kind_to_the_emulator(emulator: tixel_emula
         geo = geometry(1)
         with await tixel.Client.open(geo, option(emulator)) as client:
             assert client.num_devices() == 1
-            assert len(await client.read_firmware_version()) == 1
+            versions = await client.send(ReadFirmwareVersion())
+            assert len(versions) == 1
+            assert await client.device(0).send(ReadFirmwareVersion()) == versions[0]
+            assert await (await client.device(0).submit(ReadFirmwareVersion())) == versions[0]
+            configs = await client.send(ReadConfig())
+            await client.send(SetConfig(configs[0]))
+            assert await client.send(Heartbeat()) == [None]
+            assert len(await client.send(ReadSyncStatus())) == 1
+            assert len((await client.device(0).send(ReadDeviceInfo())).serial_number) == 24
+            with pytest.raises(IndexError):
+                client.device(1)
+            await client.send(StorePhaseCorrection())
+            await client.device(0).send(RestorePhaseCorrection())
+            await client.send(Synchronize())
+            await (await client.submit(EnableSync(True)))
+            for all_only in (Synchronize(), StorePhaseCorrection(), EnableSync(True)):
+                with pytest.raises(TypeError, match="cannot be sent to a single device"):
+                    client.device(0).send(cast(Any, all_only))
+            with pytest.raises(TypeError):
+                client.send(cast(Any, [Synchronize()]))
             await client.send(SetSilencer(FixedUpdateRate(intensity=256, phase=256)))
             await client.send(focus_pattern(geo, 150.0))
             await client.send(sine())

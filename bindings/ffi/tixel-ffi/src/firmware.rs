@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use tixel_ffi_abi::{TIXEL_ERR_INVALID_ARGUMENT, drop_handle, handle_ref, to_ns, write_out};
-use tixel_rs::FirmwareConfig;
+use tixel_ffi_abi::{to_ns, write_out};
+use tixel_rs::{FirmwareConfig, FirmwareVersion};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,32 +66,6 @@ pub(crate) unsafe extern "C" fn tixel_firmware_config_default(
     unsafe { write_out(out, FirmwareConfig::default().into()) }
 }
 
-pub(crate) struct FirmwareConfigArray(pub(crate) Vec<TixelFirmwareConfig>);
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_config_array_len(
-    array: *const FirmwareConfigArray,
-) -> usize {
-    unsafe { handle_ref(array) }.map_or(0, |a| a.0.len())
-}
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_config_array_get(
-    array: *const FirmwareConfigArray,
-    index: usize,
-    out: *mut TixelFirmwareConfig,
-) -> i32 {
-    let Some(config) = (unsafe { handle_ref(array) }).and_then(|a| a.0.get(index)) else {
-        return TIXEL_ERR_INVALID_ARGUMENT;
-    };
-    unsafe { write_out(out, *config) }
-}
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_config_array_free(array: *mut FirmwareConfigArray) {
-    unsafe { drop_handle(array) }
-}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct TixelFirmwareVersion {
@@ -100,44 +74,12 @@ pub(crate) struct TixelFirmwareVersion {
     pub patch: u16,
 }
 
-pub(crate) struct FirmwareVersionArray(pub(crate) Vec<Vec<TixelFirmwareVersion>>);
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_version_array_num_units(
-    array: *const FirmwareVersionArray,
-) -> usize {
-    unsafe { handle_ref(array) }.map_or(0, |a| a.0.len())
-}
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_version_array_len(
-    array: *const FirmwareVersionArray,
-    unit: usize,
-) -> usize {
-    unsafe { handle_ref(array) }
-        .and_then(|a| a.0.get(unit))
-        .map_or(0, Vec::len)
-}
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_version_array_get(
-    array: *const FirmwareVersionArray,
-    unit: usize,
-    index: usize,
-    out: *mut TixelFirmwareVersion,
-) -> i32 {
-    let Some(version) = (unsafe { handle_ref(array) })
-        .and_then(|a| a.0.get(unit))
-        .and_then(|unit| unit.get(index))
-    else {
-        return TIXEL_ERR_INVALID_ARGUMENT;
-    };
-    unsafe { write_out(out, *version) }
-}
-
-#[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_firmware_version_array_free(
-    array: *mut FirmwareVersionArray,
-) {
-    unsafe { drop_handle(array) }
+impl From<FirmwareVersion> for TixelFirmwareVersion {
+    fn from(version: FirmwareVersion) -> Self {
+        Self {
+            major: version.major,
+            minor: version.minor,
+            patch: version.patch,
+        }
+    }
 }

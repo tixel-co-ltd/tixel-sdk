@@ -82,6 +82,48 @@ namespace Tixel
         };
     }
 
+    public readonly struct DeviceClient
+    {
+        private readonly Client _client;
+        private readonly int _device;
+
+        internal DeviceClient(Client client, int device)
+        {
+            _client = client;
+            _device = device;
+        }
+
+        public Task SendAsync(ICommand command, CancellationToken cancellationToken = default) =>
+            _client.SendToAsync(_device, command, cancellationToken);
+
+        public Task SendAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
+            _client.SendToAsync(_device, SequenceCommand.Of(commands), cancellationToken);
+
+        public Task SendAsync(IDeviceRequest request, CancellationToken cancellationToken = default) =>
+            _client.SendToAsync(_device, request, cancellationToken);
+
+        public async Task<TReply> SendAsync<TReply>(IRequest<TReply> request, CancellationToken cancellationToken = default) =>
+            (await _client.SendToAsync(_device, request, cancellationToken).ConfigureAwait(false))[0];
+
+        public Task<Task> SubmitAsync(ICommand command, CancellationToken cancellationToken = default) =>
+            _client.SubmitToAsync(_device, command, cancellationToken);
+
+        public Task<Task> SubmitAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
+            _client.SubmitToAsync(_device, SequenceCommand.Of(commands), cancellationToken);
+
+        public Task<Task> SubmitAsync(IDeviceRequest request, CancellationToken cancellationToken = default) =>
+            _client.SubmitToAsync(_device, request, cancellationToken);
+
+        public async Task<Task<TReply>> SubmitAsync<TReply>(IRequest<TReply> request, CancellationToken cancellationToken = default)
+        {
+            var pending = await _client.SubmitToAsync(_device, request, cancellationToken).ConfigureAwait(false);
+            return FirstAsync(pending);
+        }
+
+        private static async Task<TReply> FirstAsync<TReply>(Task<IReadOnlyList<TReply>> pending) =>
+            (await pending.ConfigureAwait(false))[0];
+    }
+
     public sealed class Client : IDisposable
     {
         private readonly ClientHandle _handle;
@@ -116,87 +158,87 @@ namespace Tixel
 
         public Geometry Geometry => _geometry;
 
-        public async Task SendAsync(ICommand command, CancellationToken cancellationToken = default)
+        public DeviceClient Device(int device)
+        {
+            if (device < 0 || device >= NumDevices)
+            {
+                throw new ArgumentOutOfRangeException(nameof(device), device, $"device index {device} is out of range for {NumDevices} devices");
+            }
+            return new DeviceClient(this, device);
+        }
+
+        public Task SendAsync(ICommand command, CancellationToken cancellationToken = default) =>
+            SendToAsync(AllDevices, command, cancellationToken);
+
+        public Task SendAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
+            SendToAsync(AllDevices, SequenceCommand.Of(commands), cancellationToken);
+
+        public Task SendAsync(IRequest request, CancellationToken cancellationToken = default) =>
+            SendToAsync(AllDevices, request, cancellationToken);
+
+        public Task<IReadOnlyList<TReply>> SendAsync<TReply>(IRequest<TReply> request, CancellationToken cancellationToken = default) =>
+            SendToAsync(AllDevices, request, cancellationToken);
+
+        public Task<Task> SubmitAsync(ICommand command, CancellationToken cancellationToken = default) =>
+            SubmitToAsync(AllDevices, command, cancellationToken);
+
+        public Task<Task> SubmitAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
+            SubmitToAsync(AllDevices, SequenceCommand.Of(commands), cancellationToken);
+
+        public Task<Task> SubmitAsync(IRequest request, CancellationToken cancellationToken = default) =>
+            SubmitToAsync(AllDevices, request, cancellationToken);
+
+        public Task<Task<IReadOnlyList<TReply>>> SubmitAsync<TReply>(IRequest<TReply> request, CancellationToken cancellationToken = default) =>
+            SubmitToAsync(AllDevices, request, cancellationToken);
+
+        private const int AllDevices = -1;
+
+        internal async Task SendToAsync(int device, ICommand command, CancellationToken cancellationToken)
         {
             using var frames = Frames.Encode(_geometry, command);
             await AsyncOps.InvokeAsync((cancel, cb, ud) =>
-                NativeClient.tixel_client_send(Handle, frames.Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
+                NativeClient.tixel_client_send(Handle, device, frames.Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
         }
 
-        public Task SendAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
-            SendAsync(SequenceCommand.Of(commands), cancellationToken);
+        internal async Task SendToAsync(int device, IRequest request, CancellationToken cancellationToken)
+        {
+            var native = request.Native;
+            await AsyncOps.InvokeAsync((cancel, cb, ud) =>
+                NativeClient.tixel_client_send_request(Handle, device, native, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
+        }
 
-        public Task<Task> SubmitAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
-            SubmitAsync(SequenceCommand.Of(commands), cancellationToken);
+        internal async Task<IReadOnlyList<TReply>> SendToAsync<TReply>(int device, IRequest<TReply> request, CancellationToken cancellationToken)
+        {
+            var native = request.Native;
+            var reply = await AsyncOps.InvokeAsync((cancel, cb, ud) =>
+                NativeClient.tixel_client_send_request(Handle, device, native, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
+            return Replies.Decode(request, reply);
+        }
 
-        public async Task<Task> SubmitAsync(ICommand command, CancellationToken cancellationToken = default)
+        internal async Task<Task> SubmitToAsync(int device, ICommand command, CancellationToken cancellationToken)
         {
             using var frames = Frames.Encode(_geometry, command);
             return await AsyncOps.InvokeWithReplyAsync((cancel, cb, ud, replyCb, replyUd) =>
-                NativeClient.tixel_client_submit(Handle, frames.Handle, cancel, cb, ud, replyCb, replyUd), cancellationToken).ConfigureAwait(false);
+                NativeClient.tixel_client_submit(Handle, device, frames.Handle, cancel, cb, ud, replyCb, replyUd), cancellationToken).ConfigureAwait(false);
         }
 
-        private Task UnitCallAsync(Action<ClientHandle, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken) =>
-            AsyncOps.InvokeAsync((cancel, cb, ud) => call(Handle, cancel, cb, ud), cancellationToken);
-
-        public Task StorePhaseCorrectionAsync(CancellationToken cancellationToken = default) =>
-            UnitCallAsync(NativeClient.tixel_client_store_phase_correction, cancellationToken);
-
-        public Task RestorePhaseCorrectionAsync(CancellationToken cancellationToken = default) =>
-            UnitCallAsync(NativeClient.tixel_client_restore_phase_correction, cancellationToken);
-
-        public Task SetConfigAsync(FirmwareConfig config, CancellationToken cancellationToken = default)
+        internal async Task<Task> SubmitToAsync(int device, IRequest request, CancellationToken cancellationToken)
         {
-            var native = config.ToNative();
-            return AsyncOps.InvokeAsync((cancel, cb, ud) =>
-                NativeClient.tixel_client_set_config(Handle, native, cancel, cb, ud), cancellationToken);
+            var native = request.Native;
+            return await AsyncOps.InvokeWithReplyAsync((cancel, cb, ud, replyCb, replyUd) =>
+                NativeClient.tixel_client_submit_request(Handle, device, native, cancel, cb, ud, replyCb, replyUd), cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<IReadOnlyList<FirmwareConfig>> ReadConfigAsync(CancellationToken cancellationToken = default)
+        internal async Task<Task<IReadOnlyList<TReply>>> SubmitToAsync<TReply>(int device, IRequest<TReply> request, CancellationToken cancellationToken)
         {
-            var array = await AsyncOps.InvokeAsync((cancel, cb, ud) =>
-                NativeClient.tixel_client_read_config(Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var configs = new FirmwareConfig[(int)NativeClient.tixel_firmware_config_array_len(array)];
-                for (var i = 0; i < configs.Length; i++)
-                {
-                    if (NativeClient.tixel_firmware_config_array_get(array, (UIntPtr)i, out var native) != 0)
-                    {
-                        throw new TixelException("failed to read the firmware config");
-                    }
-                    configs[i] = FirmwareConfig.FromNative(native);
-                }
-                return configs;
-            }
-            finally
-            {
-                NativeClient.tixel_firmware_config_array_free(array);
-            }
+            var native = request.Native;
+            var pending = await AsyncOps.InvokeWithReplyAsync((cancel, cb, ud, replyCb, replyUd) =>
+                NativeClient.tixel_client_submit_request(Handle, device, native, cancel, cb, ud, replyCb, replyUd), cancellationToken).ConfigureAwait(false);
+            return DecodeAsync(request, pending);
         }
 
-        public async Task<IReadOnlyList<FirmwareVersion>> ReadFirmwareVersionAsync(CancellationToken cancellationToken = default)
-        {
-            var array = await AsyncOps.InvokeAsync((cancel, cb, ud) =>
-                NativeClient.tixel_client_read_firmware_version(Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var devices = new FirmwareVersion[(int)NativeClient.tixel_firmware_version_array_num_units(array)];
-                for (var device = 0; device < devices.Length; device++)
-                {
-                    if (NativeClient.tixel_firmware_version_array_get(array, (UIntPtr)device, UIntPtr.Zero, out var native) != 0)
-                    {
-                        throw new TixelException("failed to read the firmware version");
-                    }
-                    devices[device] = new FirmwareVersion(native.Major, native.Minor, native.Patch);
-                }
-                return devices;
-            }
-            finally
-            {
-                NativeClient.tixel_firmware_version_array_free(array);
-            }
-        }
+        private static async Task<IReadOnlyList<TReply>> DecodeAsync<TReply>(IRequest<TReply> request, Task<IntPtr> pending) =>
+            Replies.Decode(request, await pending.ConfigureAwait(false));
 
         public void Dispose()
         {

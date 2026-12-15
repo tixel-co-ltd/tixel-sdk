@@ -5,7 +5,7 @@ use tixel_rs_core::geometry::{Device, Geometry};
 use tixel_rs_core::protocol::Tag;
 
 use crate::commands::operation::Timing;
-use crate::commands::{CheckAll, Decode, Request, ToAll};
+use crate::commands::{CheckAll, Decode, Request, ToAll, ToOne};
 use crate::commands::{Command, Distribution, Operation};
 use crate::error::{Error, PayloadError, SilencerAxis};
 use crate::instruction::{Instruction, PATTERN_DIVIDER_HOLD};
@@ -157,6 +157,9 @@ impl<'a> Request for &'a Frames {
 
 #[doc(hidden)]
 impl ToAll for &Frames {}
+
+#[doc(hidden)]
+impl ToOne for &Frames {}
 
 #[doc(hidden)]
 impl<'a> Request for Frame<'a> {
@@ -354,8 +357,7 @@ impl<'g> Expansion<'g> {
         self.fence = true;
     }
 
-    #[doc(hidden)]
-    pub fn push_frame(&mut self, frame: Frame<'_>) {
+    pub(crate) fn push_frame(&mut self, frame: Frame<'_>) {
         self.push_entry(FrameEntry {
             dist: frame.dist,
             datagrams: frame.datagrams.to_vec(),
@@ -363,8 +365,7 @@ impl<'g> Expansion<'g> {
         });
     }
 
-    #[doc(hidden)]
-    pub fn push_synchronize(&mut self) {
+    pub(crate) fn push_synchronize(&mut self) {
         self.push_entry(FrameEntry {
             dist: Distribution::Broadcast,
             datagrams: alloc::vec![Datagram {

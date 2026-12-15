@@ -3,6 +3,7 @@ mod command;
 mod firmware;
 mod logging;
 mod op;
+mod reply;
 mod udp;
 
 use tixel_ffi_abi::{

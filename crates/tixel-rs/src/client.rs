@@ -6,11 +6,11 @@ use tokio::task::JoinHandle;
 use tixel_rs_core::geometry::Geometry;
 
 use crate::commands::{Request, ToAll};
-use crate::controller::Controller;
+use crate::controller::{Controller, DeviceController};
 use crate::error::Error;
 use crate::instruction::ReadFirmwareVersion;
 use crate::transport::Transport;
-use crate::udp::TransportOption;
+use crate::udp::{TokioUdpTransport, TransportOption};
 
 const HEARTBEAT_MIN_DEADLINE: Duration = Duration::from_millis(100);
 
@@ -51,6 +51,11 @@ impl Client {
     #[must_use]
     pub fn geometry(&self) -> &Geometry {
         self.controller.geometry()
+    }
+
+    #[must_use]
+    pub fn device(&self, device: usize) -> DeviceController<'_, TokioUdpTransport> {
+        self.controller.device(device)
     }
 
     pub async fn send<R: Request + ToAll>(&self, request: R) -> Result<R::Output, Error> {
