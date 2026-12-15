@@ -4,13 +4,13 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use tixel_firmware_bundle::FirmwareSection;
-use tixel_rs::instruction::Instruction;
+use tixel_rs::commands::{Request, ToOne};
 use tixel_rs::{Controller, Transport, instruction};
 use tixel_rs_core::protocol::FirmwareVersion;
 
 use crate::flash::{FlashTarget, flash_image, recovery_hint};
 use crate::report::{self, log};
-use crate::retry::{retry, send_with_retry};
+use crate::retry::{request_to, retry, send_with_retry};
 use crate::{RESTART_WEIGHT, SEND_TIMEOUT, UPDATE_FIRMWARE_TIMEOUT, triple_eq};
 
 const GATEWAY_FLASH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -115,7 +115,7 @@ where
 {
     let driver = reboot_unit(driver, open, idx, instruction::GatewayUpdateFirmware).await?;
     let new_version = retry(&format!("read the version of device {idx}"), || {
-        driver.request_to(idx, instruction::ReadFirmwareVersion, SEND_TIMEOUT)
+        request_to(&driver, idx, instruction::ReadFirmwareVersion, SEND_TIMEOUT)
     })
     .await?;
     log!("  [device {idx}] after the update = {new_version}");
@@ -129,7 +129,8 @@ where
 
     log!("  [device {idx}] confirming the new firmware");
     retry(&format!("confirm the new firmware on device {idx}"), || {
-        driver.request_to(
+        request_to(
+            &driver,
             idx,
             instruction::GatewayCommitFirmwareUpdate,
             GATEWAY_FLASH_TIMEOUT,
@@ -149,11 +150,10 @@ where
     L: Transport,
     O: Fn() -> F,
     F: Future<Output = Result<Controller<L>>>,
-    I: Instruction,
+    I: Request + ToOne,
 {
     report::status(format_args!("Step 2/2: restarting device {idx}"));
-    driver
-        .request_to(idx, reboot, UPDATE_FIRMWARE_TIMEOUT)
+    request_to(&driver, idx, reboot, UPDATE_FIRMWARE_TIMEOUT)
         .await
         .with_context(|| format!("restarting device {idx} failed"))?;
     drop(driver);

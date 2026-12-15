@@ -20,7 +20,7 @@ use embassy_stm32::{Config, bind_interrupts};
 use embassy_time::{Duration, Instant, TICK_HZ, Timer};
 use embedded_alloc::LlffHeap;
 use static_cell::StaticCell;
-use tixel_rs::commands::Pattern;
+use tixel_rs::commands::{Heartbeat, Pattern, ReadFirmwareVersion};
 use tixel_rs::geometry::{Geometry, Point3, Tixel};
 use tixel_rs::params::ULTRASOUND_FREQ_HZ;
 use tixel_rs::protocol::{ALL_NODES, TIXEL_UDP_PORT};
@@ -121,7 +121,7 @@ impl Transport for EmbassyNetTransport {
 async fn heartbeat_task(controller: &'static Controller<EmbassyNetTransport>) -> ! {
     loop {
         Timer::after_secs(1).await;
-        match controller.heartbeat().await {
+        match async { controller.send(Heartbeat).await?.await }.await {
             Ok(devices) => {
                 for e in devices.iter().filter_map(|h| h.as_ref().err()) {
                     warn!("device unhealthy: {}", Display2Format(e));
@@ -248,7 +248,7 @@ async fn main(spawner: Spawner) {
     };
     info!("opened {} device(s)", controller.num_devices());
 
-    match controller.read_firmware_version().await {
+    match async { controller.send(ReadFirmwareVersion).await?.await }.await {
         Ok(versions) => {
             for (unit, version) in versions.iter().enumerate() {
                 info!("unit {}: {}", unit, Display2Format(version));
@@ -277,7 +277,8 @@ async fn main(spawner: Spawner) {
                 *phase = Phase::from_rad(-distance_mm / wavelength_mm * 2. * PI);
             }
         }
-        if let Err(e) = controller.send(Pattern::new(&phases, &intensities)).await {
+        let pattern = Pattern::new(&phases, &intensities);
+        if let Err(e) = async { controller.send(pattern).await?.await }.await {
             warn!("sending the pattern failed: {}", Display2Format(&e));
         }
         step = step.wrapping_add(1);

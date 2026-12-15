@@ -1,15 +1,12 @@
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 use core::time::Duration;
 
 use tokio::task::JoinHandle;
 
 use tixel_rs_core::geometry::Geometry;
-use tixel_rs_core::protocol::FirmwareVersion;
 
-use crate::commands::Command;
+use crate::commands::{Request, ToAll};
 use crate::controller::Controller;
-use crate::datagram::Frames;
 use crate::error::Error;
 use crate::instruction::ReadFirmwareVersion;
 use crate::transport::Transport;
@@ -56,27 +53,11 @@ impl Client {
         self.controller.geometry()
     }
 
-    pub fn send<C: Command>(
-        &mut self,
-        cmd: C,
-    ) -> impl Future<Output = Result<(), Error>> + use<'_, C> {
-        self.controller.send(cmd)
-    }
-
-    pub fn send_streaming<C: Command>(
-        &mut self,
-        cmd: C,
-    ) -> impl Future<Output = Result<(), Error>> + use<'_, C> {
-        let frames = Frames::encode(self.controller.geometry(), cmd);
-        async move { self.controller.send_frames_streaming(&frames?).await }
-    }
-
-    pub async fn read_firmware_version(&mut self) -> Result<Vec<FirmwareVersion>, Error> {
-        self.controller.read_firmware_version().await
-    }
-
-    pub async fn read_device_info(&mut self) -> Result<Vec<crate::DeviceInfo>, Error> {
-        self.controller.read_device_info().await
+    pub async fn send<R: Request + ToAll>(
+        &self,
+        request: R,
+    ) -> Result<impl Future<Output = Result<R::Output, Error>>, Error> {
+        self.controller.send(request).await
     }
 }
 
@@ -100,11 +81,11 @@ async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
         } else {
             tokio::task::yield_now().await;
         }
-        if let Err(e) = controller
-            .request(ReadFirmwareVersion, period.max(HEARTBEAT_MIN_DEADLINE))
-            .await
-        {
-            tracing::warn!("sending a heartbeat failed: {e}");
+        let deadline = period.max(HEARTBEAT_MIN_DEADLINE);
+        match tokio::time::timeout(deadline, controller.request(ReadFirmwareVersion)).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => tracing::warn!("sending a heartbeat failed: {e}"),
+            Err(_) => tracing::warn!("sending a heartbeat failed: {}", Error::Timeout),
         }
     }
 }
@@ -113,9 +94,22 @@ async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
 mod tests {
     use tixel_rs_core::protocol::Tag;
 
+    use crate::commands::{Clear, ReadFirmwareVersion as ReadVersion, Synchronize};
     use crate::test_support::open_chain;
 
     use super::*;
+
+    #[test]
+    fn send_futures_can_be_spawned() {
+        fn spawnable<F: Future + Send>(_: F) {}
+        let _ = |client: Arc<Client>| {
+            spawnable(async move {
+                client.send(Clear).await?.await?;
+                client.send(Synchronize).await?.await?;
+                client.send(ReadVersion).await?.await
+            })
+        };
+    }
 
     #[tokio::test(start_paused = true)]
     async fn a_lost_heartbeat_reply_does_not_stop_the_next_beat() {

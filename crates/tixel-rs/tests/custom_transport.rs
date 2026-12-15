@@ -144,10 +144,14 @@ fn a_controller_runs_on_a_user_transport_without_a_runtime() {
         &TransportOption::default(),
     ))
     .unwrap();
-    run_to_completion(controller.send(Pattern::new(
-        &geometry.phase_buffer(),
-        &geometry.intensity_buffer(),
-    )))
+    let phases = geometry.phase_buffer();
+    let intensities = geometry.intensity_buffer();
+    run_to_completion(async {
+        controller
+            .send(Pattern::new(&phases, &intensities))
+            .await?
+            .await
+    })
     .unwrap();
 
     assert_eq!(controller.units().len(), 1);

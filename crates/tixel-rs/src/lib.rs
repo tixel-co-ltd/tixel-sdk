@@ -27,7 +27,7 @@ pub use tixel_rs_core::{common, geometry, nalgebra, params, units, value};
 pub use client::Client;
 #[doc(hidden)]
 pub use controller::UnitEntry;
-pub use controller::{Controller, DeviceStats, InflightFrames, InitError, Response};
+pub use controller::{Controller, DeviceController, DeviceStats, InitError};
 pub use datagram::{Datagram, Frame, FrameIter, Frames};
 pub use device_info::{DeviceInfo, SerialNumber};
 pub use error::{Error, ErrorKind, PayloadError, SilencerAxis};

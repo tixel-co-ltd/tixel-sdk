@@ -23,46 +23,38 @@ pub struct DeviceInfo {
     pub bootloader_version: Option<FirmwareVersion>,
 }
 
-pub(crate) fn merge_device_info(
-    gateway: Vec<DeviceInfoResponse>,
-    arrays: &[Vec<LaneDeviceInfo>],
-) -> Result<Vec<DeviceInfo>, Error> {
-    gateway
-        .into_iter()
-        .zip(arrays)
-        .enumerate()
-        .map(|(device, (gateway, lanes))| {
-            if let Some(kind) = lanes
-                .iter()
-                .map(|lane| lane.status())
-                .find(|status| status.is_uart_error())
-            {
-                return Err(Error::device(device, kind));
-            }
-            let blocks =
-                lanes
-                    .iter()
-                    .flat_map(|lane| &lane.blocks)
-                    .map(|block| match block.status() {
-                        Some(ErrorKind::NoError) => block.body.bootloader_version(),
-                        _ => FirmwareVersion::UNKNOWN,
-                    });
-            let bootloader_version = core::iter::once(gateway.bootloader_version)
-                .chain(blocks)
-                .map(|v| (v != FirmwareVersion::UNKNOWN).then_some(v))
-                .collect::<Option<Vec<_>>>()
-                .and_then(|versions| versions.into_iter().min());
-            Ok(DeviceInfo {
-                serial_number: SerialNumber(gateway.uid),
-                bootloader_version,
-            })
-        })
-        .collect()
+pub(crate) fn device_info(
+    device: usize,
+    gateway: DeviceInfoResponse,
+    lanes: &[LaneDeviceInfo],
+) -> Result<DeviceInfo, Error> {
+    if let Some(kind) = lanes
+        .iter()
+        .map(|lane| lane.status())
+        .find(|status| status.is_uart_error())
+    {
+        return Err(Error::device(device, kind));
+    }
+    let blocks = lanes
+        .iter()
+        .flat_map(|lane| &lane.blocks)
+        .map(|block| match block.status() {
+            Some(ErrorKind::NoError) => block.body.bootloader_version(),
+            _ => FirmwareVersion::UNKNOWN,
+        });
+    let bootloader_version = core::iter::once(gateway.bootloader_version)
+        .chain(blocks)
+        .map(|v| (v != FirmwareVersion::UNKNOWN).then_some(v))
+        .collect::<Option<Vec<_>>>()
+        .and_then(|versions| versions.into_iter().min());
+    Ok(DeviceInfo {
+        serial_number: SerialNumber(gateway.uid),
+        bootloader_version,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use alloc::vec;
     use tixel_protocol::{LANES_PER_UNIT, NUM_BLOCKS_PER_LANE};
     use zerocopy::FromZeros;
 
@@ -94,19 +86,15 @@ mod tests {
     fn a_device_reports_its_oldest_bootloader_and_the_gateway_uid_as_serial() {
         let old = FirmwareVersion::new(0, 1, 0);
         let new = FirmwareVersion::new(0, 2, 0);
-        let merged = merge_device_info(
-            vec![gateway(new)],
-            &[lanes(|i| {
-                (ErrorKind::NoError, if i == 13 { old } else { new })
-            })],
+        let merged = device_info(
+            0,
+            gateway(new),
+            &lanes(|i| (ErrorKind::NoError, if i == 13 { old } else { new })),
         )
         .unwrap();
-        assert_eq!(merged[0].bootloader_version, Some(old));
-        assert_eq!(merged[0].serial_number, SerialNumber([0xAB; 12]));
-        assert_eq!(
-            merged[0].serial_number.to_string(),
-            "abababababababababababab"
-        );
+        assert_eq!(merged.bootloader_version, Some(old));
+        assert_eq!(merged.serial_number, SerialNumber([0xAB; 12]));
+        assert_eq!(merged.serial_number.to_string(), "abababababababababababab");
     }
 
     #[test]
@@ -117,8 +105,8 @@ mod tests {
             (v, (ErrorKind::NoError, FirmwareVersion::UNKNOWN)),
             (v, (ErrorKind::UnknownCommand, v)),
         ] {
-            let merged = merge_device_info(vec![gateway(gw)], &[lanes(|_| array)]).unwrap();
-            assert_eq!(merged[0].bootloader_version, None);
+            let merged = device_info(0, gateway(gw), &lanes(|_| array)).unwrap();
+            assert_eq!(merged.bootloader_version, None);
         }
     }
 
@@ -128,10 +116,7 @@ mod tests {
         let mut array = lanes(|_| (ErrorKind::NoError, v));
         array[2].set_status(ErrorKind::UartTimeout);
         assert!(matches!(
-            merge_device_info(
-                vec![gateway(v), gateway(v)],
-                &[lanes(|_| (ErrorKind::NoError, v)), array]
-            ),
+            device_info(1, gateway(v), &array),
             Err(Error::DeviceError { device: 1, .. })
         ));
     }

@@ -3,7 +3,7 @@ use tixel_rs_core::geometry::{Device, Tixel};
 use tixel_rs_core::protocol::Tag;
 
 use super::{ConfigFociTransducers, Operation, sealed};
-use crate::commands::Command;
+use crate::commands::{CheckAll, Command, Decode, Request, ToAll};
 use crate::datagram::Expansion;
 use crate::error::Error;
 
@@ -53,17 +53,22 @@ impl Operation for ReleaseFailsafe {
     }
 }
 
-impl sealed::Sealed for Synchronize {}
+impl Request for Synchronize {
+    type Output = ();
+    type Reply = ();
 
-impl Operation for Synchronize {
-    fn tag(&self) -> Tag {
-        Tag::ArrayRealign
+    fn expand(
+        self,
+        expansion: &mut Expansion<'_>,
+    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
+        expansion.push_synchronize();
+        Ok(CheckAll)
     }
 
-    fn encode(&self, _device: &Device, _out: &mut BytesMut) -> Result<(), Error> {
-        Ok(())
-    }
+    fn gather(_: alloc::vec::Vec<()>) {}
 }
+
+impl ToAll for Synchronize {}
 
 impl Command for ConfigureFociGeometry {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
