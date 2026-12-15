@@ -1,7 +1,13 @@
 import asyncio
 
 from tixel import Client, TransportOption
-from tixel.commands import ConfigureFociGeometry, Pattern
+from tixel.commands import (
+    ConfigureFociGeometry,
+    Pattern,
+    ReadFirmwareVersion,
+    RestorePhaseCorrection,
+    StorePhaseCorrection,
+)
 from tixel.geometry import Geometry, Tixel
 
 
@@ -18,20 +24,21 @@ async def main() -> None:
     num_devices = client.num_devices()
     geometry = client.geometry()
 
-    firmware = await client.read_firmware_version()
-
     await client.send(Pattern(phases, intensities))
     reply = await client.submit(Pattern(phases, intensities))
     await reply
+
+    firmware = await client.send(ReadFirmwareVersion())
+    firmware_0 = await client.device(0).send(ReadFirmwareVersion())
     # ANCHOR_END: api
 
     # ANCHOR: controller
-    await client.store_phase_correction()
-    await client.restore_phase_correction()
+    await client.send(StorePhaseCorrection())
+    await client.send(RestorePhaseCorrection())
     await client.send(ConfigureFociGeometry())
     # ANCHOR_END: controller
 
-    print(num_devices, firmware)
+    print(num_devices, firmware, firmware_0)
 
 
 asyncio.run(main())

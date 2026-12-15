@@ -64,4 +64,4 @@ Send [`ReleaseFailsafe`](/tixel-sdk/en/api/command/release-failsafe/) to resume 
 
 `ReleaseFailsafe` has no effect on a device that is still out of time synchronization and results in an error (`ErrorKind::FailsafeConditionActive`).
 Send it again after synchronization recovers.
-The synchronization state can be checked by sending `ReadSyncStatus` (Rust only).
+The synchronization state can be checked by sending `ReadSyncStatus`.

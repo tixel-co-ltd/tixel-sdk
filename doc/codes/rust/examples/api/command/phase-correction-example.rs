@@ -1,5 +1,5 @@
 use tixel_rs::Client;
-use tixel_rs::commands::{RestorePhaseCorrection, SetPhaseCorrection};
+use tixel_rs::commands::{RestorePhaseCorrection, SetPhaseCorrection, StorePhaseCorrection};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::udp::TransportOption;
 
@@ -15,7 +15,7 @@ async fn main() -> anyhow::Result<()> {
 
     client.send(SetPhaseCorrection { phases }).await?;
     // ANCHOR: store
-    client.controller().store_phase_correction().await?;
+    client.send(StorePhaseCorrection).await?;
     // ANCHOR_END: store
 
     // ANCHOR: restore

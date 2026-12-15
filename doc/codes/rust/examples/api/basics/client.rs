@@ -3,6 +3,7 @@ use anyhow::Result;
 use tixel_rs::Client;
 use tixel_rs::commands::{
     ConfigureFociGeometry, Pattern, ReadFirmwareVersion, RestorePhaseCorrection,
+    StorePhaseCorrection,
 };
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::udp::TransportOption;
@@ -27,15 +28,13 @@ async fn main() -> Result<()> {
     reply.await?;
 
     let firmware = client.send(ReadFirmwareVersion).await?;
-
-    let controller = client.controller();
-    let firmware_0 = controller.device(0).send(ReadFirmwareVersion).await?;
+    let firmware_0 = client.device(0).send(ReadFirmwareVersion).await?;
     // ANCHOR_END: api
 
     // ANCHOR: controller
-    controller.store_phase_correction().await?;
-    controller.send(RestorePhaseCorrection).await?;
-    controller.send(ConfigureFociGeometry).await?;
+    client.send(StorePhaseCorrection).await?;
+    client.send(RestorePhaseCorrection).await?;
+    client.send(ConfigureFociGeometry).await?;
     // ANCHOR_END: controller
 
     let _ = (num_devices, firmware, firmware_0);

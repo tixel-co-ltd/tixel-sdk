@@ -38,7 +38,7 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `geometry()`              | —     | `&Geometry`                                               | 接続時のデバイスの物理配置                                   |
 | `send(req)`               | ✓     | `Result<_, Error>`                                        | コマンド・読み出し要求を送信し, 応答を待つ ([送信と応答](#送信と応答) 参照) |
 | `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>`   | コマンド・読み出し要求を送信し, 応答を待つ future を返す ([streaming](#streaming) 参照) |
-| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                     | 各デバイスのファームウェアバージョン (Python / C# のみ. Rust では `send(ReadFirmwareVersion)`) |
+| `device(i)`               | —     | `DeviceController<'_>`                                    | `i` 番目のデバイスにだけ送る ([送信と応答](#送信と応答) 参照)        |
 | `controller()`            | —     | `&Arc<Controller>`                                        | 内部の `Controller`                                        |
 
 ファームウェアの更新が途中で失敗していると, ファームウェアバージョンの読み出しは `FirmwareVersionMismatch` エラーになります.
@@ -46,35 +46,44 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 ## 送信と応答
 
-<CodeTabs>
-<Fragment slot="rust">
-<Code code={excerpt(sample, "api")} lang="rust" />
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
-`send` は全デバイスの応答がそろってから応答を返します.
+`send` は全デバイスの応答がそろってから返ります.
 応答を待たずに続けて送る方法は [streaming](#streaming) を参照してください.
 
-コマンドの応答は `()` です.
 状態を読み出すときは, 以下の要求を `send` で送ります.
-応答はデバイスの順に並んだ `Vec` です.
+応答はデバイスの順に並んだリストです.
 
-| 要求                  | 応答                     | 説明                                                         |
-| --------------------- | ------------------------ | ------------------------------------------------------------ |
-| `ReadFirmwareVersion` | `Vec<FirmwareVersion>`   | 各デバイスのファームウェアバージョン                           |
-| `ReadDeviceInfo`      | `Vec<DeviceInfo>`        | 各デバイスのシリアル番号とブートローダのバージョン             |
-| `Heartbeat`           | `Vec<Result<(), Error>>` | 各デバイスの動作状態. 異常のあるデバイスは `Err`               |
-| `ReadSyncStatus`      | `Vec<SyncStatus>`        | 各デバイスの[時刻同期](/tixel-sdk/guide/time-sync/)の状態      |
-| `ReadConfig`          | `Vec<FirmwareConfig>`    | 各デバイスの `FirmwareConfig` ([フェイルセーフ](/tixel-sdk/guide/failsafe/) 参照) |
+| 要求                  | 各デバイスの応答  | 説明                                                         |
+| --------------------- | ----------------- | ------------------------------------------------------------ |
+| `ReadFirmwareVersion` | `FirmwareVersion` | ファームウェアバージョン                                       |
+| `ReadDeviceInfo`      | `DeviceInfo`      | シリアル番号とブートローダのバージョン                         |
+| `Heartbeat`           | 異常の有無        | 動作状態                                                     |
+| `ReadSyncStatus`      | `SyncStatus`      | [時刻同期](/tixel-sdk/guide/time-sync/)の状態                  |
+| `ReadConfig`          | `FirmwareConfig`  | `FirmwareConfig` ([フェイルセーフ](/tixel-sdk/guide/failsafe/) 参照) |
 
-`controller().device(i).send(..)` は `i` 番目のデバイスにだけ送ります.
-応答はそのデバイスの分だけで, `Vec` にはなりません (例: `ReadFirmwareVersion` の応答は `FirmwareVersion`).
+`device(i).send(..)` は `i` 番目のデバイスにだけ送ります.
+応答はそのデバイスの分だけで, リストにはなりません (例: `ReadFirmwareVersion` の応答は `FirmwareVersion`).
+[`Synchronize`](/tixel-sdk/api/command/synchronize/) と [`StorePhaseCorrection`](/tixel-sdk/api/command/phase-correction/) は 1 台にだけ送ることはできません.
+
+<CodeTabs>
+<Fragment slot="rust">
+コマンドの応答は `()` で, 読み出しの応答は `Vec` です.
+`Heartbeat` の応答は, 異常のないデバイスが `Ok(())`, 異常のあるデバイスが `Err` です.
 `i` が接続中のデバイスの台数以上だと panic します.
-[`Synchronize`](/tixel-sdk/api/command/synchronize/) は 1 台にだけ送ることはできません.
+1 台にだけ送れない要求を `device(i).send(..)` に渡すとコンパイルエラーになります.
 </Fragment>
 <Fragment slot="python">
-<Code code={excerpt(pySample, "api")} lang="python" />
+コマンドの応答は `None` で, 読み出しの応答は `list` です.
+`Heartbeat` の応答は, 異常のないデバイスが `None`, 異常のあるデバイスがその例外です.
+`i` が接続中のデバイスの台数以上だと `IndexError` を送出します.
+1 台にだけ送れない要求を `device(i).send(..)` に渡すと `TypeError` を送出します.
 </Fragment>
 <Fragment slot="csharp">
-<Code code={excerpt(csSample, "api")} lang="csharp" />
+コマンドの `SendAsync` は `Task` を返し, 読み出しの応答は `IReadOnlyList<T>` です.
+`Heartbeat` の応答は, 異常のないデバイスが `null`, 異常のあるデバイスが `TixelException` です.
+`i` が接続中のデバイスの台数以上だと `ArgumentOutOfRangeException` を送出します.
+1 台にだけ送れない要求を `Device(i).SendAsync(..)` に渡すとコンパイルエラーになります.
 </Fragment>
 </CodeTabs>
 

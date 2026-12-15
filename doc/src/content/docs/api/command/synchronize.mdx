@@ -28,8 +28,8 @@ import { excerpt } from "@lib/excerpt";
 
 <CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
-Rust では, `Synchronize` は単独で `send` します.
-他のコマンドと組にする (タプル・`Vec`・`each`) ことや, 1 台にだけ送る (`controller().device(i).send(..)`) ことはできません.
+`Synchronize` は単独で `send` します.
+他のコマンドと組にする (タプル・リスト・`each`) ことや, 1 台にだけ送る (`device(i).send(..)`) ことはできません.
 
 ## Example
 

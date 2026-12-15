@@ -15,11 +15,11 @@ internal static class Sample
         using var client = await Client.OpenAsync(geometry, new TransportOption());
 
         // ANCHOR: config
-        await client.SetConfigAsync(new FirmwareConfig
+        await client.SendAsync(new SetConfig(new FirmwareConfig
         {
             FailsafeHostTimeout = TimeSpan.FromMilliseconds(500),
             FailsafePtpUnlockTimeout = TimeSpan.FromSeconds(3),
-        });
+        }));
         // ANCHOR_END: config
 
         // ANCHOR: keepalive
@@ -32,7 +32,7 @@ internal static class Sample
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
                 try
                 {
-                    await client.ReadFirmwareVersionAsync(timeout.Token);
+                    await client.SendAsync(new ReadFirmwareVersion(), timeout.Token);
                 }
                 catch (Exception e) when (e is TixelException or OperationCanceledException)
                 {
