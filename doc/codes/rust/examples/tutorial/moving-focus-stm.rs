@@ -10,7 +10,7 @@ use tixel_rs::{Controller, TransportOption, offset};
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.send(SetSilencer::default()).await?.await?;
+    controller.send(SetSilencer::default()).await?;
 
     let center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
 
@@ -22,7 +22,6 @@ async fn main() -> Result<()> {
     let config = SamplingConfig::from_freq(1.0 * Hz)?;
     controller
         .send(FociStm::new(config, &points, FociStmOption::default()))
-        .await?
         .await?;
     // ANCHOR_END: stm
 
@@ -30,7 +29,6 @@ async fn main() -> Result<()> {
 
     controller
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
-        .await?
         .await?;
     Ok(())
 }

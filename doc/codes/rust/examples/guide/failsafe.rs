@@ -24,12 +24,11 @@ async fn main() -> Result<()> {
             failsafe_ptp_unlock_timeout: Some(Duration::from_secs(3)),
             ..FirmwareConfig::default()
         }))
-        .await?
         .await?;
     // ANCHOR_END: config
 
     // ANCHOR: release
-    client.send(ReleaseFailsafe).await?.await?;
+    client.send(ReleaseFailsafe).await?;
     // ANCHOR_END: release
 
     Ok(())

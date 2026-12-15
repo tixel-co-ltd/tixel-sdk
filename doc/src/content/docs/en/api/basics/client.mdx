@@ -36,7 +36,8 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | ------------------------- | :---: | ------------------------------------------------------- | ---------------------------------------------------------- |
 | `num_devices()`           | —     | `usize`                                                 | Number of connected devices                                 |
 | `geometry()`              | —     | `&Geometry`                                             | Physical layout of the devices given at open time            |
-| `send(req)`               | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request (see [Sending and replies](#sending-and-replies)) |
+| `send(req)`               | ✓     | `Result<_, Error>`                                      | Send a command or a read request and wait for the reply (see [Sending and replies](#sending-and-replies)) |
+| `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request and return a future that waits for the reply (Rust only. See [streaming](#streaming)) |
 | `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                   | Firmware version of each device (Python / C# only. In Rust, `send(ReadFirmwareVersion)`) |
 | `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                                     | Send a command faster than `send` (Python / C# only. See [streaming](#streaming)) |
 | `controller()`            | —     | `&Arc<Controller>`                                      | The underlying `Controller`                                |
@@ -50,14 +51,8 @@ In that case, update the firmware again with [`tixel-firmware-updater`](/tixel-s
 <Fragment slot="rust">
 <Code code={excerpt(sample, "api")} lang="rust" />
 
-`send` is awaited in two stages.
-`send(..).await?` returns once the data has been sent, and gives a future that waits for the reply.
-Awaiting this future returns the reply once every device has replied.
-Writing `send(..).await?.await?` waits for the reply before moving on.
+`send` returns the reply once every device has replied.
 To keep sending without waiting for replies, see [streaming](#streaming).
-
-If the future is dropped without being awaited, the reply is discarded unread.
-In that case, you do not receive an `Err` even if a device returns an error.
 
 The reply to a command is `()`.
 To read state, send one of the following requests with `send`.
@@ -88,7 +83,8 @@ It panics if `i` is not less than the number of connected devices.
 
 <CodeTabs>
 <Fragment slot="rust">
-If you keep the future returned by `send` instead of awaiting it, you can send the next command without waiting for the reply.
+`submit` returns once the data has been sent, and gives a future that waits for the reply.
+You can send the next command while holding this future.
 Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 
 <Code code={excerpt(sample, "streaming")} lang="rust" />
@@ -97,7 +93,10 @@ The future keeps borrowing the buffers the command borrows (such as `phases` in 
 While you hold the future, you cannot modify those buffers.
 To keep sending while changing the data, use a separate buffer for each send whose reply you have not awaited yet.
 
-Large commands such as Modulation or STM are also sent fast with a single `send`.
+If the future is dropped without being awaited, the reply is discarded unread.
+In that case, you do not receive an `Err` even if a device returns an error.
+
+Large commands such as Modulation or STM are sent fast even with a single `send`.
 </Fragment>
 <Fragment slot="python">
 `send_streaming` sends commands faster than `send`.

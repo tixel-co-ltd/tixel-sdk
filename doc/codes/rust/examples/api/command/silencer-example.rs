@@ -11,7 +11,7 @@ async fn main() -> anyhow::Result<()> {
     let option = TransportOption::default();
     let client = Client::open(&geometry, &option).await?;
 
-    client.send(SetSilencer::default()).await?.await?;
+    client.send(SetSilencer::default()).await?;
 
     // HIDE
     Ok(())

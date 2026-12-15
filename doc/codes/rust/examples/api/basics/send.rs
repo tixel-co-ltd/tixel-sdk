@@ -34,12 +34,9 @@ async fn main() -> Result<()> {
     )?;
 
     // ANCHOR: api
-    client.send(SetSilencer::default()).await?.await?;
+    client.send(SetSilencer::default()).await?;
 
-    client
-        .send(Pattern::new(&left, Intensity::MAX))
-        .await?
-        .await?;
+    client.send(Pattern::new(&left, Intensity::MAX)).await?;
 
     client
         .send((
@@ -47,14 +44,13 @@ async fn main() -> Result<()> {
             Pattern::new(&left, Intensity::MAX),
             Modulation::new(SamplingConfig::FREQ_4K, &modulation),
         ))
-        .await?
         .await?;
     // ANCHOR_END: api
 
     // ANCHOR: streaming
-    let pattern_reply = client.send(Pattern::new(&left, Intensity::MAX)).await?;
+    let pattern_reply = client.submit(Pattern::new(&left, Intensity::MAX)).await?;
     let modulation_reply = client
-        .send(Modulation::new(SamplingConfig::FREQ_4K, &modulation))
+        .submit(Modulation::new(SamplingConfig::FREQ_4K, &modulation))
         .await?;
     pattern_reply.await?;
     modulation_reply.await?;
@@ -69,7 +65,6 @@ async fn main() -> Result<()> {
                 Pattern::new(&right, Intensity::MAX)
             })
         }))
-        .await?
         .await?;
     // ANCHOR_END: each
 
@@ -82,7 +77,6 @@ async fn main() -> Result<()> {
                 SetSilencer::default().boxed()
             })
         }))
-        .await?
         .await?;
     // ANCHOR_END: each_boxed
 

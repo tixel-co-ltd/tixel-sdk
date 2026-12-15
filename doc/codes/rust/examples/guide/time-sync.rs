@@ -10,7 +10,7 @@ async fn main() -> Result<()> {
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: status
-    let status = controller.send(ReadSyncStatus).await?.await?;
+    let status = controller.send(ReadSyncStatus).await?;
     for (device, s) in status.iter().enumerate() {
         println!(
             "device {device}: {:?} (stopped by sync loss: {})",
@@ -20,7 +20,7 @@ async fn main() -> Result<()> {
     // ANCHOR_END: status
 
     // ANCHOR: synchronize
-    controller.send(Synchronize).await?.await?;
+    controller.send(Synchronize).await?;
     // ANCHOR_END: synchronize
 
     Ok(())

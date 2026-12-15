@@ -17,7 +17,7 @@ async fn main() -> anyhow::Result<()> {
         *width = PulseWidth::from_duty(i as f32 / 255.0 / 2.0)?;
     }
 
-    client.send(SetPulseWidthTable { table }).await?.await?;
+    client.send(SetPulseWidthTable { table }).await?;
 
     // HIDE
     Ok(())
