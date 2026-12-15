@@ -21,13 +21,23 @@ use crate::transport::Transport;
 use crate::udp::TransportOption;
 
 pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+    open_chain_with(
+        units,
+        &TransportOption {
+            init_on_open: false,
+            ..TransportOption::default()
+        },
+    )
+    .await
+}
+
+pub(crate) async fn open_chain_with(
+    units: usize,
+    option: &TransportOption,
+) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
     let chain = Rc::new(RefCell::new(Chain::new(units)));
-    let option = TransportOption {
-        init_on_open: false,
-        ..TransportOption::default()
-    };
     let geometry = Geometry::new(vec![Tixel::default(); units]);
-    let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), &option)
+    let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), option)
         .await
         .unwrap();
     (controller, chain)

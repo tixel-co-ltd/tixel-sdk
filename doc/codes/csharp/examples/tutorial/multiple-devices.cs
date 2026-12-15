@@ -40,8 +40,6 @@ internal static class Sample
 
         // ANCHOR: synchronize
         using var client = await Client.OpenAsync(geometry, new TransportOption());
-        await client.SendAsync(new Clear());
-        await client.SendAsync(new Synchronize());
         await client.SendAsync(new SetSilencer());
         // ANCHOR_END: synchronize
         // HIDE
