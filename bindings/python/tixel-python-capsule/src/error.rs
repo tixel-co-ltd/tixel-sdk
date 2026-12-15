@@ -29,7 +29,8 @@ pub fn client(e: tixel_rs::Error) -> PyErr {
     let class = match &e {
         Error::DeviceError { .. }
         | Error::InvalidResponse
-        | Error::FirmwareVersionMismatch { .. } => "DeviceError",
+        | Error::FirmwareVersionMismatch { .. }
+        | Error::Misaligned { .. } => "DeviceError",
         Error::Network(_) | Error::InvalidDeviceIndex(_) => "NetworkError",
         Error::InvalidPayload(_) => "InvalidArgumentError",
         Error::Timeout => "TimeoutError",

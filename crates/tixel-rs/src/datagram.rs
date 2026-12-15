@@ -49,7 +49,6 @@ impl Frames {
             frames: self,
             device: None,
             next_frame: 0,
-            fence: false,
         })
         .and_then(|decoder| {
             check_silencer(&self.timings, geometry.num_devices()).map(|()| decoder)
@@ -85,7 +84,6 @@ impl Frames {
                     self.frames.push(FrameEntry {
                         dist: Distribution::PerDevice,
                         datagrams: alloc::vec![Datagram::NOP; geometry.num_devices()],
-                        kind: FrameKind::Normal,
                     });
                 }
                 self.frames[index].datagrams[device] = encode(&geometry[device])?;
@@ -99,11 +97,7 @@ impl Frames {
                         .map(encode)
                         .collect::<Result<Vec<_>, Error>>()?,
                 };
-                self.frames.push(FrameEntry {
-                    dist,
-                    datagrams,
-                    kind: FrameKind::Normal,
-                });
+                self.frames.push(FrameEntry { dist, datagrams });
             }
         }
         self.timings
@@ -126,7 +120,6 @@ impl Frames {
         self.frames.get(index).map(|entry| Frame {
             dist: entry.dist,
             datagrams: &entry.datagrams,
-            kind: entry.kind,
         })
     }
 
@@ -152,7 +145,9 @@ impl<'a> Request for &'a Frames {
         Ok(CheckAll)
     }
 
-    fn gather(_: Vec<()>) {}
+    fn gather(_: Vec<()>) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 #[doc(hidden)]
@@ -174,7 +169,9 @@ impl<'a> Request for Frame<'a> {
         Ok(CheckAll)
     }
 
-    fn gather(_: Vec<()>) {}
+    fn gather(_: Vec<()>) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 #[doc(hidden)]
@@ -184,21 +181,12 @@ impl ToAll for Frame<'_> {}
 struct FrameEntry {
     dist: Distribution,
     datagrams: Vec<Datagram>,
-    kind: FrameKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FrameKind {
-    Normal,
-    Fenced,
-    Synchronize,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
     dist: Distribution,
     datagrams: &'a [Datagram],
-    kind: FrameKind,
 }
 
 impl<'a> Frame<'a> {
@@ -218,10 +206,6 @@ impl<'a> Frame<'a> {
             Distribution::Broadcast => &self.datagrams[0],
             Distribution::PerDevice => &self.datagrams[device],
         }
-    }
-
-    pub(crate) fn kind(&self) -> FrameKind {
-        self.kind
     }
 }
 
@@ -272,7 +256,6 @@ pub struct Expansion<'g> {
     frames: &'g mut Frames,
     device: Option<usize>,
     next_frame: usize,
-    fence: bool,
 }
 
 impl<'g> Expansion<'g> {
@@ -313,7 +296,6 @@ impl<'g> Expansion<'g> {
                 frames: self.frames,
                 device: Some(device.idx()),
                 next_frame: start,
-                fence: false,
             };
             let pushed = per_device.push(cmd).map(|_| ());
             end = end.max(per_device.next_frame);
@@ -345,41 +327,18 @@ impl<'g> Expansion<'g> {
             Distribution::Broadcast => alloc::vec![datagram],
             Distribution::PerDevice => alloc::vec![datagram; self.geometry.num_devices()],
         };
-        self.push_entry(FrameEntry {
-            dist,
-            datagrams,
-            kind: FrameKind::Normal,
-        });
+        self.push_entry(FrameEntry { dist, datagrams });
         Ok(())
-    }
-
-    pub(crate) fn fence(&mut self) {
-        self.fence = true;
     }
 
     pub(crate) fn push_frame(&mut self, frame: Frame<'_>) {
         self.push_entry(FrameEntry {
             dist: frame.dist,
             datagrams: frame.datagrams.to_vec(),
-            kind: frame.kind,
         });
     }
 
-    pub(crate) fn push_synchronize(&mut self) {
-        self.push_entry(FrameEntry {
-            dist: Distribution::Broadcast,
-            datagrams: alloc::vec![Datagram {
-                tag: Tag::ArrayRealign,
-                payload: Bytes::new(),
-            }],
-            kind: FrameKind::Synchronize,
-        });
-    }
-
-    fn push_entry(&mut self, mut entry: FrameEntry) {
-        if core::mem::take(&mut self.fence) {
-            entry.kind = FrameKind::Fenced;
-        }
+    fn push_entry(&mut self, entry: FrameEntry) {
         self.frames.frames.push(entry);
         self.next_frame += 1;
     }

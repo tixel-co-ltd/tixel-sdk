@@ -57,7 +57,7 @@ request!("Synchronize", Synchronize, Request::Synchronize);
 request!(
     "StorePhaseCorrection",
     StorePhaseCorrection,
-    Request::StorePhaseCorrection
+    Request::Device(DeviceRequest::StorePhaseCorrection)
 );
 
 #[pyclass(name = "SetConfig", module = "tixel.commands", frozen)]

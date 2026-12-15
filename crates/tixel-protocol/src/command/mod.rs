@@ -72,6 +72,7 @@ pub use silencer::{
 pub use sync::{
     ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
     SYNC_ENABLE_OFFSET, SYNC_STATUS_FLAG_STOPPED, SYNC_U_PERIOD_TICKS, SyncState, SyncStatus,
+    SynchronizeResponse,
 };
 pub use sync_diag::ReadSyncDiagResponse;
 pub use unit_info::{

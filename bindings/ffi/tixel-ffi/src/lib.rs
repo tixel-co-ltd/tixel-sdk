@@ -15,7 +15,8 @@ pub(crate) fn error_code(e: &Error) -> i32 {
     match e {
         Error::DeviceError { .. }
         | Error::InvalidResponse
-        | Error::FirmwareVersionMismatch { .. } => TIXEL_ERR_DEVICE,
+        | Error::FirmwareVersionMismatch { .. }
+        | Error::Misaligned { .. } => TIXEL_ERR_DEVICE,
         Error::Network(_) => TIXEL_ERR_NETWORK,
         Error::Timeout => TIXEL_ERR_TIMEOUT,
         Error::InvalidPayload(_) | Error::InvalidDeviceIndex(_) => TIXEL_ERR_INVALID_ARGUMENT,

@@ -38,7 +38,7 @@ namespace Tixel
         RequestNative IRequest.Native => RequestNative.Of(7);
     }
 
-    public sealed class StorePhaseCorrection : IRequest
+    public sealed class StorePhaseCorrection : IDeviceRequest
     {
         RequestNative IRequest.Native => RequestNative.Of(8);
     }

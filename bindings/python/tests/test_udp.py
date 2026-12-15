@@ -150,7 +150,8 @@ def test_a_client_sends_every_command_kind_to_the_emulator(emulator: tixel_emula
             await client.device(0).send(RestorePhaseCorrection())
             await client.send(Synchronize())
             await (await client.submit(EnableSync(True)))
-            for all_only in (Synchronize(), StorePhaseCorrection(), EnableSync(True)):
+            await client.device(0).send(StorePhaseCorrection())
+            for all_only in (Synchronize(), EnableSync(True)):
                 with pytest.raises(TypeError, match="cannot be sent to a single device"):
                     client.device(0).send(cast(Any, all_only))
             with pytest.raises(TypeError):

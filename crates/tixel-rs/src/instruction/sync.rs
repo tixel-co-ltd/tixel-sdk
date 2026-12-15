@@ -1,6 +1,6 @@
 use bytes::BytesMut;
-use tixel_protocol::{EnableSyncAtWire, EnableSyncRequest, SyncStatus};
-use zerocopy::{IntoBytes, TryFromBytes};
+use tixel_protocol::{EnableSyncAtWire, EnableSyncRequest, SyncStatus, SynchronizeResponse};
+use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
 use crate::{
     instruction::HalError,
@@ -55,6 +55,35 @@ impl Response for ReadSyncStatusResponse {
         let (status, _) = SyncStatus::try_ref_from_prefix(&frame.payload)
             .map_err(|_| HalError::InvalidResponse)?;
         Ok(*status)
+    }
+}
+
+pub(crate) struct GatewaySynchronize;
+
+pub(crate) struct GatewaySynchronizeResponse;
+
+impl Instruction for GatewaySynchronize {
+    type Response = GatewaySynchronizeResponse;
+
+    fn tag() -> Tag {
+        Tag::Synchronize
+    }
+
+    fn serialize(&self, _buf: &mut BytesMut) {}
+
+    fn create_response(&self) -> Self::Response {
+        GatewaySynchronizeResponse
+    }
+}
+
+impl Response for GatewaySynchronizeResponse {
+    type Output = SynchronizeResponse;
+
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+        check_response_error(&frame)?;
+        SynchronizeResponse::read_from_prefix(&frame.payload)
+            .map(|(response, _)| response)
+            .map_err(|_| HalError::InvalidResponse)
     }
 }
 

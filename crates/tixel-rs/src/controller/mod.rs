@@ -14,7 +14,7 @@ use core::sync::atomic::AtomicU16;
 use tixel_rs_core::geometry::Geometry;
 use tixel_rs_core::protocol::Tag;
 
-use crate::commands::{Clear, Distribution, ReleaseFailsafe};
+use crate::commands::{Clear, Distribution, ReleaseFailsafe, Synchronize};
 use crate::datagram::Frame;
 use crate::error::Error;
 use crate::instruction;
@@ -71,7 +71,15 @@ impl<T: Transport> Controller<T> {
             controller.request(instruction::ArrayInit).await?;
             controller.send(Clear).await?;
             controller.send(ReleaseFailsafe).await?;
-            controller.synchronize().await?;
+            loop {
+                controller.wait_clocks_converged().await?;
+                match controller.send(Synchronize).await {
+                    Err(e @ Error::Misaligned { .. }) => {
+                        tracing::warn!("retrying synchronize: {e}")
+                    }
+                    result => break result?,
+                }
+            }
         }
         Ok(controller)
     }
@@ -122,10 +130,10 @@ fn frame_tag(frame: Frame<'_>) -> Tag {
 
 #[cfg(test)]
 mod tests {
-    use tixel_rs_core::protocol::ErrorKind;
 
     use crate::commands::{Clear, Synchronize};
-    use crate::test_support::{open_chain, open_chain_with};
+    use crate::test_support::{open_chain, open_chain_configured, open_chain_with};
+    use tixel_protocol::SynchronizeResponse;
 
     use super::inflight::ROUND_TTL;
     use super::*;
@@ -140,41 +148,66 @@ mod tests {
             .iter()
             .position(|&t| t == Tag::ReleaseFailsafe)
             .unwrap();
-        assert!(sent[released..].contains(&Tag::ArrayRealign));
+        assert!(sent[released..].contains(&Tag::Synchronize));
     }
 
     #[tokio::test]
-    async fn storing_the_phase_correction_resynchronizes_even_when_the_store_fails() {
-        let (controller, chain) = open_chain(2).await;
-        chain.borrow_mut().failing_tag = Some((
-            Tag::ArrayStorePhaseCorrection,
-            ErrorKind::PhaseCorrectionStoreFailed,
-        ));
+    async fn opening_with_init_retries_a_misaligned_synchronize() {
+        let (_controller, chain) =
+            open_chain_configured(2, &crate::udp::TransportOption::default(), |chain| {
+                chain.misaligned_synchronizes = 2;
+            })
+            .await;
 
-        let result = controller.send(crate::commands::StorePhaseCorrection).await;
+        let sent = &chain.borrow().sent;
+        assert_eq!(
+            sent.iter()
+                .filter(|&&(tag, _)| tag == Tag::Synchronize)
+                .count(),
+            3
+        );
+    }
+
+    #[tokio::test]
+    async fn synchronize_succeeds_when_every_device_starts_on_the_same_edge() {
+        let (controller, chain) = open_chain(3).await;
+        chain.borrow_mut().synchronized = vec![SynchronizeResponse::new(42, 0); 3];
+
+        controller.send(Synchronize).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn synchronize_reports_a_device_that_started_late() {
+        let (controller, chain) = open_chain(3).await;
+        chain.borrow_mut().synchronized[1] = SynchronizeResponse::new(0, 1);
 
         assert!(matches!(
-            result,
-            Err(Error::DeviceError {
-                kind: crate::ErrorKind::PhaseCorrectionStoreFailed,
-                ..
-            })
+            controller.send(Synchronize).await,
+            Err(Error::Misaligned { device: 1 })
         ));
-        let sent: Vec<Tag> = chain.borrow().sent.iter().map(|&(tag, _)| tag).collect();
-        let stored = sent
-            .iter()
-            .position(|&t| t == Tag::ArrayStorePhaseCorrection)
-            .unwrap();
-        assert!(sent[stored..].contains(&Tag::ArrayRealign));
-        assert!(!sent.contains(&Tag::ArrayInit));
     }
 
     #[tokio::test]
-    async fn a_reply_held_across_a_synchronize_outlives_the_round_ttl() {
+    async fn synchronize_reports_a_device_that_started_on_another_edge() {
+        let (controller, chain) = open_chain(3).await;
+        chain.borrow_mut().synchronized = vec![
+            SynchronizeResponse::new(42, 0),
+            SynchronizeResponse::new(42, 0),
+            SynchronizeResponse::new(43, 0),
+        ];
+
+        assert!(matches!(
+            controller.send(Synchronize).await,
+            Err(Error::Misaligned { device: 2 })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_reply_held_across_a_long_wait_outlives_the_round_ttl() {
         let (controller, chain) = open_chain(1).await;
-        chain.borrow_mut().free_run_polls = 60;
 
         let held = controller.submit(Clear).await.unwrap();
+        chain.borrow_mut().now_ns += 2 * ROUND_TTL.as_nanos() as u64;
         controller.send(Synchronize).await.unwrap();
 
         assert!(chain.borrow().now_ns > ROUND_TTL.as_nanos() as u64);

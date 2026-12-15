@@ -145,12 +145,12 @@ fn check_reads(client: *const ClientHandle) {
     assert_eq!(TIXEL_OK, health);
     unsafe { tixel_reply_free(reply) };
 
-    for (device, kind) in [(-1, 5), (-1, 8), (0, 6), (-1, 7), (-1, 9)] {
+    for (device, kind) in [(-1, 5), (-1, 8), (0, 8), (0, 6), (-1, 7), (-1, 9)] {
         let (code, reply, message) = read(client, device, kind);
         assert_eq!((TIXEL_OK, true), (code, reply.is_null()), "{message}");
     }
 
-    for (device, kind) in [(2, 0), (-1, 10), (0, 7), (0, 8), (0, 9)] {
+    for (device, kind) in [(2, 0), (-1, 10), (0, 7), (0, 9)] {
         let (code, _, _) = read(client, device, kind);
         assert_eq!(TIXEL_ERR_INVALID_ARGUMENT, code);
     }

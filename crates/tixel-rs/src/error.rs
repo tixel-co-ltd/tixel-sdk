@@ -30,6 +30,10 @@ pub enum Error {
         "device {device} runs an inconsistent firmware set; reinstall the firmware with tixel-firmware-updater"
     )]
     FirmwareVersionMismatch { device: usize },
+    #[error(
+        "device {device} started its output out of step with the others; send Synchronize again"
+    )]
+    Misaligned { device: usize },
 }
 
 impl Error {

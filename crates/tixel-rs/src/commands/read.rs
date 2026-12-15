@@ -1,8 +1,9 @@
 use alloc::vec::Vec;
 
+use tixel_protocol::SynchronizeResponse;
 use tixel_rs_core::protocol::{ErrorKind, FirmwareVersion};
 
-use crate::commands::{CheckAll, Decode, Distribution, Request, ToAll, ToOne};
+use crate::commands::{Decode, Distribution, Request, Synchronize, ToAll, ToOne};
 use crate::datagram::Expansion;
 use crate::device_info::{DeviceInfo, device_info};
 use crate::error::{Error, convert_hal};
@@ -33,7 +34,7 @@ macro_rules! renamed {
                 $make.expand(expansion)
             }
 
-            fn gather(replies: Vec<Self::Reply>) -> Self::Output {
+            fn gather(replies: Vec<Self::Reply>) -> Result<Self::Output, Error> {
                 <$inner as Request>::gather(replies)
             }
         }
@@ -65,26 +66,12 @@ renamed!(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StorePhaseCorrection;
 
-impl Request for StorePhaseCorrection {
-    type Output = ();
-    type Reply = ();
-
-    fn expand(
-        self,
-        expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(
-            &instruction::ArrayStorePhaseCorrection,
-            Distribution::Broadcast,
-        )?;
-        expansion.push_synchronize();
-        Ok(CheckAll)
-    }
-
-    fn gather(_: Vec<()>) {}
-}
-
-impl ToAll for StorePhaseCorrection {}
+renamed!(
+    StorePhaseCorrection => instruction::ArrayStorePhaseCorrection,
+    (),
+    (),
+    |_| instruction::ArrayStorePhaseCorrection
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadFirmwareVersion;
@@ -115,8 +102,8 @@ impl Request for ReadFirmwareVersion {
         }))
     }
 
-    fn gather(replies: Vec<FirmwareVersion>) -> Vec<FirmwareVersion> {
-        replies
+    fn gather(replies: Vec<FirmwareVersion>) -> Result<Vec<FirmwareVersion>, Error> {
+        Ok(replies)
     }
 }
 
@@ -128,8 +115,7 @@ impl Request for ReadDeviceInfo {
         self,
         expansion: &mut Expansion<'_>,
     ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(&instruction::ReadDeviceInfo, Distribution::PerDevice)?;
-        expansion.fence();
+        expansion.push_instruction(&instruction::ReadDeviceInfo, Distribution::Broadcast)?;
         expansion.push_instruction(&instruction::ArrayReadDeviceInfo, Distribution::Broadcast)?;
         Ok(Pair(|device, gateway, arrays| {
             let gateway = decode(device, instruction::ReadDeviceInfo, gateway)?;
@@ -138,8 +124,8 @@ impl Request for ReadDeviceInfo {
         }))
     }
 
-    fn gather(replies: Vec<DeviceInfo>) -> Vec<DeviceInfo> {
-        replies
+    fn gather(replies: Vec<DeviceInfo>) -> Result<Vec<DeviceInfo>, Error> {
+        Ok(replies)
     }
 }
 
@@ -158,8 +144,8 @@ impl Request for Heartbeat {
         }))
     }
 
-    fn gather(replies: Vec<Result<(), Error>>) -> Vec<Result<(), Error>> {
-        replies
+    fn gather(replies: Vec<Result<(), Error>>) -> Result<Vec<Result<(), Error>>, Error> {
+        Ok(replies)
     }
 }
 
@@ -169,6 +155,41 @@ impl ToAll for ReadDeviceInfo {}
 impl ToOne for ReadDeviceInfo {}
 impl ToAll for Heartbeat {}
 impl ToOne for Heartbeat {}
+
+impl Request for Synchronize {
+    type Output = ();
+    type Reply = SynchronizeResponse;
+
+    fn expand(
+        self,
+        expansion: &mut Expansion<'_>,
+    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
+        expansion.push_instruction(&instruction::GatewaySynchronize, Distribution::Broadcast)?;
+        Ok(One(|device, frame| {
+            decode(device, instruction::GatewaySynchronize, frame)
+        }))
+    }
+
+    fn gather(replies: Vec<SynchronizeResponse>) -> Result<(), Error> {
+        let first = replies.first().map(|r| r.edge_sec.get());
+        match replies
+            .iter()
+            .position(|r| r.late_periods != 0 || Some(r.edge_sec.get()) != first)
+        {
+            Some(device) => {
+                tracing::debug!(
+                    "device {device} started on PTP second {} ({} period(s) late), device 0 on {first:?}",
+                    replies[device].edge_sec.get(),
+                    replies[device].late_periods
+                );
+                Err(Error::Misaligned { device })
+            }
+            None => Ok(()),
+        }
+    }
+}
+
+impl ToAll for Synchronize {}
 
 struct Pair<F>(F);
 

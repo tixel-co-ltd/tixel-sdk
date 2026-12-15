@@ -8,7 +8,9 @@ use std::rc::Rc;
 use std::task::Poll;
 use std::time::Duration;
 
-use tixel_protocol::{DownstreamFlagsResponse, SyncState, SyncStatus, UnitInfoResponse};
+use tixel_protocol::{
+    DownstreamFlagsResponse, SyncState, SyncStatus, SynchronizeResponse, UnitInfoResponse,
+};
 use tixel_rs_core::geometry::{Geometry, Tixel};
 use tixel_rs_core::protocol::{ALL_NODES, ErrorKind, TIXEL_UDP_PORT, Tag, TixelHeader};
 use tixel_rs_core::value::{ControlPoints, SamplingConfig};
@@ -35,7 +37,17 @@ pub(crate) async fn open_chain_with(
     units: usize,
     option: &TransportOption,
 ) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
-    let chain = Rc::new(RefCell::new(Chain::new(units)));
+    open_chain_configured(units, option, |_| {}).await
+}
+
+pub(crate) async fn open_chain_configured(
+    units: usize,
+    option: &TransportOption,
+    configure: impl FnOnce(&mut Chain),
+) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+    let mut chain = Chain::new(units);
+    configure(&mut chain);
+    let chain = Rc::new(RefCell::new(chain));
     let geometry = Geometry::new(vec![Tixel::default(); units]);
     let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), option)
         .await
@@ -53,7 +65,8 @@ pub(crate) struct Chain {
     pub(crate) sends_before_stall: Option<usize>,
     pub(crate) failing_tag: Option<(Tag, ErrorKind)>,
     pub(crate) sent: Vec<(Tag, u64)>,
-    enable_seq: u8,
+    pub(crate) synchronized: Vec<SynchronizeResponse>,
+    pub(crate) misaligned_synchronizes: usize,
     queue: VecDeque<(Ipv6Addr, Vec<u8>)>,
 }
 
@@ -69,7 +82,8 @@ impl Chain {
             sends_before_stall: None,
             failing_tag: None,
             sent: Vec::new(),
-            enable_seq: 0,
+            synchronized: vec![SynchronizeResponse::new(0, 0); units],
+            misaligned_synchronizes: 0,
             queue: VecDeque::new(),
         }
     }
@@ -111,11 +125,12 @@ impl Chain {
                     return;
                 }
                 let status;
+                let mut synchronized = self.synchronized.clone();
+                if tag == Tag::Synchronize && self.misaligned_synchronizes > 0 {
+                    self.misaligned_synchronizes -= 1;
+                    synchronized[units - 1].late_periods = 1;
+                }
                 let body = match tag {
-                    Tag::EnableSync => {
-                        self.enable_seq = self.enable_seq.wrapping_add(1);
-                        body
-                    }
                     Tag::ReadSyncStatus => {
                         status = self.sync_status();
                         status.as_bytes()
@@ -136,6 +151,11 @@ impl Chain {
                         Some((failing, kind)) if failing == tag => kind,
                         _ => self.errors[unit],
                     });
+                    let body = if tag == Tag::Synchronize {
+                        synchronized[unit].as_bytes()
+                    } else {
+                        body
+                    };
                     self.reply(unit, reply, body);
                 }
             }
@@ -158,7 +178,7 @@ impl Chain {
             state,
             stopped_by_sync_loss: false,
             enable_late_periods: 0,
-            enable_seq: self.enable_seq,
+            enable_seq: 0,
             lock_streak: 0.into(),
             phase_err_ticks: 0.into(),
             pps_edge_count: 0.into(),

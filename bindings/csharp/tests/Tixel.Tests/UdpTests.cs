@@ -79,6 +79,7 @@ namespace Tixel.Tests
             await client.SendAsync(new SetConfig(configs[0]));
             await client.Device(0).SendAsync(new SetConfig(configs[0]));
             await client.SendAsync(new StorePhaseCorrection());
+            await client.Device(0).SendAsync(new StorePhaseCorrection());
             await client.Device(units - 1).SendAsync(new RestorePhaseCorrection());
             await client.SendAsync(new Synchronize());
             await await client.SubmitAsync(new EnableSync(true));
