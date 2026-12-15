@@ -68,7 +68,7 @@ impl<T: Transport> Controller<T> {
         };
         if option.init_on_open {
             controller.wait_clocks_converged().await?;
-            controller.request(instruction::ArrayInit).await?;
+            controller.send(instruction::ArrayInit).await?;
             controller.send(Clear).await?;
             controller.send(ReleaseFailsafe).await?;
             loop {
@@ -106,13 +106,6 @@ impl<T: Transport> Controller<T> {
     #[must_use]
     pub fn units(&self) -> &[UnitEntry] {
         &self.units
-    }
-
-    pub async fn reboot(self) -> Result<(), Error> {
-        for unit in (0..self.units.len()).rev() {
-            self.request_to(unit, instruction::GatewayReboot).await?;
-        }
-        Ok(())
     }
 }
 
