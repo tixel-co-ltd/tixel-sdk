@@ -18,7 +18,7 @@ use crate::client::{
     ClientHandle, CompletionCallback, CompletionCtx, spawn_completion, tixel_cancel_token_cancel,
     tixel_cancel_token_free, tixel_cancel_token_new, tixel_client_free, tixel_client_num_devices,
     tixel_client_open, tixel_client_read_config, tixel_client_read_firmware_version,
-    tixel_client_send, tixel_client_send_streaming, tixel_client_store_phase_correction,
+    tixel_client_send, tixel_client_store_phase_correction, tixel_client_submit,
 };
 use crate::command::{
     OwnedCommand, tixel_command_each, tixel_command_sequence, tixel_frames_encode_into,
@@ -74,6 +74,23 @@ fn wait(call: impl FnOnce(CompletionCallback, *mut c_void)) -> Completion {
     let (done, finished) = channel();
     call(Some(report), Box::into_raw(Box::new(done)).cast());
     finished.recv().unwrap()
+}
+
+fn submit(client: *const ClientHandle, frames: *const Arc<Frames>) -> [Completion; 2] {
+    let (submitted, submitted_done) = channel::<Completion>();
+    let (replied, replied_done) = channel::<Completion>();
+    unsafe {
+        tixel_client_submit(
+            client,
+            frames,
+            std::ptr::null(),
+            Some(report),
+            Box::into_raw(Box::new(submitted)).cast(),
+            Some(report),
+            Box::into_raw(Box::new(replied)).cast(),
+        );
+    }
+    [submitted_done.recv().unwrap(), replied_done.recv().unwrap()]
 }
 
 #[test]
@@ -593,10 +610,12 @@ fn a_client_drives_the_udp_emulator() {
     ];
     let command = unsafe { tixel_command_sequence(ops.as_ptr(), ops.len()) };
     let frames = encode(geometry, command).unwrap();
-    for send in [tixel_client_send, tixel_client_send_streaming] {
-        let (code, _, message) = wait(|cb, user_data| unsafe {
-            send(client, frames, std::ptr::null(), cb, user_data);
-        });
+    let (code, _, message) = wait(|cb, user_data| unsafe {
+        tixel_client_send(client, frames, std::ptr::null(), cb, user_data);
+    });
+    assert_eq!(TIXEL_OK, code, "{message}");
+
+    for (code, _, message) in submit(client, frames) {
         assert_eq!(TIXEL_OK, code, "{message}");
     }
 

@@ -155,7 +155,7 @@ namespace Tixel
         internal static extern void tixel_client_send(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-        internal static extern void tixel_client_send_streaming(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData);
+        internal static extern void tixel_client_submit(ClientHandle client, FramesHandle frames, IntPtr cancel, CompletionCallback cb, IntPtr userData, CompletionCallback replyCb, IntPtr replyUserData);
 
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void tixel_client_store_phase_correction(ClientHandle client, IntPtr cancel, CompletionCallback cb, IntPtr userData);

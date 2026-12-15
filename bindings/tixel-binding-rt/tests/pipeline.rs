@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use tixel_binding_rt::Client;
-use tixel_rs::commands::{Modulation, SetSilencer};
+use tixel_rs::commands::{Modulation, ReadFirmwareVersion, SetSilencer};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::value::SamplingConfig;
 use tixel_rs::{Error, Frames, Interface, TransportOption};
@@ -43,7 +43,7 @@ async fn concurrent_calls_each_get_the_result_of_their_own_frames() {
 
     let (first, second, third) = tokio::time::timeout(PATIENCE, async {
         tokio::join!(
-            client.send_streaming(&first),
+            async { client.submit(&first).await?.await },
             client.send(&second),
             client.send(&third),
         )
@@ -54,7 +54,7 @@ async fn concurrent_calls_each_get_the_result_of_their_own_frames() {
     first.unwrap();
     second.unwrap();
     third.unwrap();
-    let versions = tokio::time::timeout(PATIENCE, client.controller().read_firmware_version())
+    let versions = tokio::time::timeout(PATIENCE, client.controller().send(ReadFirmwareVersion))
         .await
         .unwrap()
         .unwrap();
@@ -68,7 +68,7 @@ async fn a_cancelled_call_does_not_hold_back_the_calls_after_it() {
     let frames = modulation(&client);
 
     for _ in 0..3 {
-        let _ = tokio::time::timeout(Duration::ZERO, client.send_streaming(&frames)).await;
+        let _ = tokio::time::timeout(Duration::ZERO, client.send(&frames)).await;
     }
 
     let sent: Result<(), Error> = tokio::time::timeout(PATIENCE, client.send(&frames))

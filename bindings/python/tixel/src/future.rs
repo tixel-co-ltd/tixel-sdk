@@ -51,44 +51,82 @@ impl AbortOnCancel {
     }
 }
 
-pub(crate) fn future_into_py<'py, F, T>(py: Python<'py>, fut: F) -> PyResult<Bound<'py, PyAny>>
-where
-    F: Future<Output = Result<T, tixel_rs::Error>> + Send + 'static,
-    T: for<'p> IntoPyObject<'p> + Send + 'static,
-{
-    fn set_result(
-        event_loop: &Bound<'_, PyAny>,
-        future: &Bound<'_, PyAny>,
-        result: PyResult<Py<PyAny>>,
-    ) -> PyResult<()> {
-        let py = event_loop.py();
-        let (complete, val) = match result {
-            Ok(val) => (future.getattr("set_result")?, val),
-            Err(err) => (future.getattr("set_exception")?, err.into_py_any(py)?),
+pub(crate) struct Completer {
+    event_loop: Py<PyAny>,
+    future: Py<PyAny>,
+    completions: runtime::Completions,
+}
+
+impl Completer {
+    pub(crate) fn new<'py>(
+        py: Python<'py>,
+        event_loop: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyAny>, Self)> {
+        let future = event_loop.call_method0("create_future")?;
+        let completer = Self {
+            event_loop: event_loop.clone().unbind(),
+            future: future.clone().unbind(),
+            completions: runtime::completions(py)?,
         };
-        event_loop.call_method1(
-            "call_soon_threadsafe",
-            (CheckedCompletor, future, complete, val),
-        )?;
-        Ok(())
+        Ok((future, completer))
     }
 
-    let event_loop = py.import("asyncio")?.call_method0("get_running_loop")?;
-    let py_fut = event_loop.call_method0("create_future")?;
-    let event_loop_tx = event_loop.unbind();
-    let future_tx = py_fut.clone().unbind();
-    let completions = runtime::completions(py)?;
-    let task = runtime::spawn(py, async move {
-        let result = fut.await;
+    pub(crate) fn complete<T>(self, result: Result<T, tixel_rs::Error>)
+    where
+        T: for<'p> IntoPyObject<'p> + Send + 'static,
+    {
+        let Self {
+            event_loop,
+            future,
+            completions,
+        } = self;
         completions.post(move || {
             Python::attach(|py| {
                 let result = result
                     .map_err(tixel_python_capsule::error::client)
                     .and_then(|val| val.into_py_any(py));
-                let _ = set_result(event_loop_tx.bind(py), future_tx.bind(py), result);
+                let _ = set_result(event_loop.bind(py), future.bind(py), result);
             });
         });
-    })?;
-    py_fut.call_method1("add_done_callback", (AbortOnCancel(task),))?;
+    }
+}
+
+fn set_result(
+    event_loop: &Bound<'_, PyAny>,
+    future: &Bound<'_, PyAny>,
+    result: PyResult<Py<PyAny>>,
+) -> PyResult<()> {
+    let py = event_loop.py();
+    let (complete, val) = match result {
+        Ok(val) => (future.getattr("set_result")?, val),
+        Err(err) => (future.getattr("set_exception")?, err.into_py_any(py)?),
+    };
+    event_loop.call_method1(
+        "call_soon_threadsafe",
+        (CheckedCompletor, future, complete, val),
+    )?;
+    Ok(())
+}
+
+pub(crate) fn running_loop(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+    py.import("asyncio")?.call_method0("get_running_loop")
+}
+
+pub(crate) fn abort_on_cancel(
+    future: &Bound<'_, PyAny>,
+    task: tokio::task::AbortHandle,
+) -> PyResult<()> {
+    future.call_method1("add_done_callback", (AbortOnCancel(task),))?;
+    Ok(())
+}
+
+pub(crate) fn future_into_py<'py, F, T>(py: Python<'py>, fut: F) -> PyResult<Bound<'py, PyAny>>
+where
+    F: Future<Output = Result<T, tixel_rs::Error>> + Send + 'static,
+    T: for<'p> IntoPyObject<'p> + Send + 'static,
+{
+    let (py_fut, completer) = Completer::new(py, &running_loop(py)?)?;
+    let task = runtime::spawn(py, async move { completer.complete(fut.await) })?;
+    abort_on_cancel(&py_fut, task)?;
     Ok(py_fut)
 }

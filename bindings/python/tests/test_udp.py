@@ -71,7 +71,7 @@ def test_the_interface_selects_where_to_connect() -> None:
 
 
 def test_the_client_hides_the_low_level_socket() -> None:
-    for name in ("send", "send_streaming", "read_firmware_version", "set_config"):
+    for name in ("send", "submit", "read_firmware_version", "set_config"):
         assert callable(getattr(tixel.Client, name, None))
     for removed in ("send_frame", "recv", "close", "read_state", "init_arrays", "reset_arrays", "read_array_firmware_version"):
         assert not hasattr(tixel.Client, removed)
@@ -122,7 +122,10 @@ def test_a_client_sends_every_command_kind_to_the_emulator(emulator: tixel_emula
             phases = [geo.phase_buffer() for _ in range(4)]
             intensities = [geo.intensity_buffer() for _ in range(4)]
             await client.send(PatternStm(SamplingConfig.FREQ_4K, phases, intensities, PatternStmOption()))
-            await client.send_streaming(focus_pattern(geo, 120.0))
+            first = await client.submit(focus_pattern(geo, 120.0))
+            second = await client.submit(focus_pattern(geo, 130.0))
+            await first
+            await second
 
     asyncio.run(scenario())
 

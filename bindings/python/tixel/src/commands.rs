@@ -10,7 +10,7 @@ use tixel_rs::commands::{
     Clear as CoreClear, ConfigureFociGeometry as CoreConfigureFociGeometry, Expansion,
     FixedCompletionTime, FixedUpdateRate, PWE_TABLE_SIZE, ReleaseFailsafe as CoreReleaseFailsafe,
     SetOutputMask, SetPhaseCorrection, SetPulseWidthTable as CoreSetPulseWidthTable, SetSilencer,
-    SilencerConfig, Synchronize as CoreSynchronize,
+    SilencerConfig,
 };
 use tixel_rs::value::PulseWidth as CorePulseWidth;
 
@@ -34,7 +34,17 @@ macro_rules! simple_command {
 
 simple_command!("Clear", Clear, CoreClear);
 simple_command!("ReleaseFailsafe", ReleaseFailsafe, CoreReleaseFailsafe);
-simple_command!("Synchronize", Synchronize, CoreSynchronize);
+#[derive(Clone, Copy)]
+pub(crate) struct SynchronizeFrame;
+
+impl PushCommand for SynchronizeFrame {
+    fn push_into(&self, expansion: &mut Expansion<'_>) -> Result<(), tixel_rs::Error> {
+        expansion.push_synchronize();
+        Ok(())
+    }
+}
+
+simple_command!("Synchronize", Synchronize, SynchronizeFrame);
 simple_command!(
     "ConfigureFociGeometry",
     ConfigureFociGeometry,
