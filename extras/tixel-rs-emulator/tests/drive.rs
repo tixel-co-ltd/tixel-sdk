@@ -71,7 +71,7 @@ async fn waves_that_pass_inside_the_controller_are_recorded() {
     let emulator = Emulator::new(Geometry::new(vec![Tixel::default()]));
     let record = emulator
         .record(async |r| {
-            r.controller().send(Synchronize).await?.await?;
+            r.controller().send(Synchronize).await?;
             Ok(())
         })
         .await

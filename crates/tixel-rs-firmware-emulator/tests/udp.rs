@@ -23,12 +23,7 @@ async fn a_controller_opens_an_emulator_over_loopback_udp() {
 
     assert_eq!(controller.units().len(), 2);
     assert_eq!(
-        controller
-            .send(ReadFirmwareVersion)
-            .await
-            .unwrap()
-            .await
-            .unwrap(),
+        controller.send(ReadFirmwareVersion).await.unwrap(),
         vec![EMULATOR_FIRMWARE_VERSION; 2]
     );
     assert!(

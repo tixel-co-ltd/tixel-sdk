@@ -37,12 +37,7 @@ async fn a_controller_opens_a_chain_of_emulated_units() {
         assert_eq!(entry.addr, unit_addr(index));
     }
     assert_eq!(
-        controller
-            .send(ReadFirmwareVersion)
-            .await
-            .unwrap()
-            .await
-            .unwrap(),
+        controller.send(ReadFirmwareVersion).await.unwrap(),
         vec![EMULATOR_FIRMWARE_VERSION; 3]
     );
 }
@@ -50,12 +45,7 @@ async fn a_controller_opens_a_chain_of_emulated_units() {
 #[tokio::test]
 async fn device_info_reports_a_distinct_serial_and_the_bootloader_version_per_device() {
     let (controller, _) = open(3).await;
-    let infos = controller
-        .send(ReadDeviceInfo)
-        .await
-        .unwrap()
-        .await
-        .unwrap();
+    let infos = controller.send(ReadDeviceInfo).await.unwrap();
     assert_eq!(infos.len(), 3);
     for (index, info) in infos.iter().enumerate() {
         assert_eq!(info.bootloader_version, Some(EMULATOR_BOOTLOADER_VERSION));
@@ -63,12 +53,7 @@ async fn device_info_reports_a_distinct_serial_and_the_bootloader_version_per_de
         assert_eq!(info.serial_number.0[8..], (index as u32).to_le_bytes());
     }
 
-    let blocks = controller
-        .send(ArrayReadDeviceInfo)
-        .await
-        .unwrap()
-        .await
-        .unwrap();
+    let blocks = controller.send(ArrayReadDeviceInfo).await.unwrap();
     let uid = blocks[2][1].blocks[3].body.uid;
     assert_eq!(uid[..4], 2u32.to_le_bytes());
     assert_eq!(uid[4..], 8u32.to_le_bytes());
@@ -100,8 +85,6 @@ async fn a_uniform_pattern_reaches_every_transducer() {
             Pattern::new(&phases, &intensities),
             Modulation::new(SamplingConfig::FREQ_4K, &modulation),
         ))
-        .await
-        .unwrap()
         .await
         .unwrap();
 
@@ -136,8 +119,6 @@ async fn each_drives_only_the_assigned_unit() {
             }),
         ))
         .await
-        .unwrap()
-        .await
         .unwrap();
 
     transport.advance(Duration::from_micros(250), |_| {});
@@ -159,7 +140,7 @@ async fn each_drives_only_the_assigned_unit() {
 async fn the_realign_sequence_completes() {
     let (controller, transport) = open(2).await;
     transport.advance(Duration::from_millis(1), |_| {});
-    controller.send(Synchronize).await.unwrap().await.unwrap();
+    controller.send(Synchronize).await.unwrap();
     transport.with_chain(|chain| {
         let waves = chain.units()[0].blocks()[0].wave_count();
         assert!(waves < 40_000, "{waves}");

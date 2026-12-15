@@ -24,13 +24,7 @@ async fn main() -> Result<()> {
     let client = Controller::open(&geometry, &link).await?;
 
     println!("devices: {}", client.num_devices());
-    for (i, fw) in client
-        .send(ReadFirmwareVersion)
-        .await?
-        .await?
-        .iter()
-        .enumerate()
-    {
+    for (i, fw) in client.send(ReadFirmwareVersion).await?.iter().enumerate() {
         println!("device {i}: firmware version = {fw}");
     }
 
@@ -54,7 +48,6 @@ async fn main() -> Result<()> {
             Pattern::new(&phases, Intensity::MAX),
             Modulation::new(config, &modulation),
         ))
-        .await?
         .await?;
 
     println!(
@@ -65,7 +58,6 @@ async fn main() -> Result<()> {
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
-        .await?
         .await?;
     Ok(())
 }

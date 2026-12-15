@@ -69,8 +69,8 @@ impl<T: Transport> Controller<T> {
         if option.init_on_open {
             controller.wait_clocks_converged().await?;
             controller.request(instruction::ArrayInit).await?;
-            controller.send(Clear).await?.await?;
-            controller.send(ReleaseFailsafe).await?.await?;
+            controller.send(Clear).await?;
+            controller.send(ReleaseFailsafe).await?;
             controller.synchronize().await?;
         }
         Ok(controller)
@@ -182,8 +182,8 @@ mod tests {
         let (controller, chain) = open_chain(1).await;
         chain.borrow_mut().free_run_polls = 60;
 
-        let held = controller.send(Clear).await.unwrap();
-        controller.send(Synchronize).await.unwrap().await.unwrap();
+        let held = controller.submit(Clear).await.unwrap();
+        controller.send(Synchronize).await.unwrap();
 
         assert!(chain.borrow().now_ns > ROUND_TTL.as_nanos() as u64);
         held.await.unwrap();

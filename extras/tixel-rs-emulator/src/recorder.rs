@@ -29,7 +29,7 @@ impl Recorder {
     }
 
     pub async fn send<C: Command>(&self, cmd: C) -> Result<(), EmulatorError> {
-        Ok(self.controller.send(cmd).await?.await?)
+        Ok(self.controller.send(cmd).await?)
     }
 
     pub fn tick(&mut self, tick: Duration) -> Result<(), EmulatorError> {
