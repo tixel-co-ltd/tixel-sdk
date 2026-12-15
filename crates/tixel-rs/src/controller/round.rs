@@ -1,5 +1,6 @@
 use alloc::{vec, vec::Vec};
 use core::future::Future;
+use core::mem::DropGuard;
 use core::pin::pin;
 use core::sync::atomic::Ordering;
 use core::task::Poll;
@@ -22,43 +23,6 @@ pub(super) enum Payloads<'a> {
     Broadcast(&'a [u8]),
     PerUnit(&'a [Datagram]),
     Unit(usize, &'a [u8]),
-}
-
-struct Release<'a, T: Transport> {
-    controller: &'a Controller<T>,
-    msg_id: u16,
-}
-
-impl<T: Transport> Drop for Release<'_, T> {
-    fn drop(&mut self) {
-        let expires_at = T::after(self.controller.transport.now(), ROUND_TTL);
-        self.controller
-            .rounds
-            .lock()
-            .release(self.msg_id, expires_at);
-    }
-}
-
-struct Abandon<'a, T: Transport> {
-    controller: &'a Controller<T>,
-    msg_id: Option<u16>,
-    transmitted: bool,
-}
-
-impl<T: Transport> Drop for Abandon<'_, T> {
-    fn drop(&mut self) {
-        let Some(msg_id) = self.msg_id else {
-            return;
-        };
-        if self.transmitted {
-            drop(Release {
-                controller: self.controller,
-                msg_id,
-            });
-        } else {
-            self.controller.rounds.lock().abandon(msg_id);
-        }
-    }
 }
 
 impl<T: Transport> Controller<T> {
@@ -160,14 +124,16 @@ impl<T: Transport> Controller<T> {
             Some(msg_id) => msg_id,
             None => unreachable!("waiting without a deadline only ends with a msg_id"),
         };
-        let mut abandon = Abandon {
-            controller: self,
-            msg_id: Some(msg_id),
-            transmitted: false,
-        };
-        self.transmit(msg_id, tag, payloads, &mut abandon.transmitted)
+        let mut transmitted = DropGuard::new(false, |transmitted| {
+            if transmitted {
+                self.release(msg_id);
+            } else {
+                self.rounds.lock().abandon(msg_id);
+            }
+        });
+        self.transmit(msg_id, tag, payloads, &mut transmitted)
             .await?;
-        abandon.msg_id = None;
+        DropGuard::dismiss(transmitted);
         Ok(msg_id)
     }
 
@@ -213,10 +179,7 @@ impl<T: Transport> Controller<T> {
         msg_id: u16,
         timeout: Duration,
     ) -> Result<Vec<(usize, RxFrame)>, Error> {
-        let _release = Release {
-            controller: self,
-            msg_id,
-        };
+        let _release = DropGuard::new((), |()| self.release(msg_id));
         if timeout.is_zero() {
             self.rounds.lock().hold(msg_id);
         }
@@ -229,6 +192,11 @@ impl<T: Transport> Controller<T> {
             })
             .await?;
         collected.unwrap_or(Err(Error::Timeout))
+    }
+
+    fn release(&self, msg_id: u16) {
+        let expires_at = T::after(self.transport.now(), ROUND_TTL);
+        self.rounds.lock().release(msg_id, expires_at);
     }
 
     pub(super) fn drain(&self) -> Result<(), Error> {
