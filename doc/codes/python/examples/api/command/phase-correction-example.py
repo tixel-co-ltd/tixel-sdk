@@ -1,7 +1,12 @@
 import asyncio
 
 from tixel import Client, TransportOption
-from tixel.commands import RestorePhaseCorrection, SetPhaseCorrection, StorePhaseCorrection
+from tixel.commands import (
+    RestorePhaseCorrection,
+    SetPhaseCorrection,
+    StorePhaseCorrection,
+    Synchronize,
+)
 from tixel.geometry import Geometry, Tixel
 
 
@@ -14,6 +19,7 @@ async def main() -> None:
         await client.send(SetPhaseCorrection(phases))
         # ANCHOR: store
         await client.send(StorePhaseCorrection())
+        await client.send(Synchronize())
         # ANCHOR_END: store
 
         # ANCHOR: restore

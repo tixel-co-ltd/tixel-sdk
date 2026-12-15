@@ -19,10 +19,11 @@ import { excerpt } from "@lib/excerpt";
 `Controller::open` も内部で `Synchronize` を送ります.
 一部のデバイスだけ電源を入れ直した場合などは, 送り直せば揃います.
 
-`Synchronize` の間は出力が途切れ, 完了までに 1 秒以上かかります.
+`Synchronize` の間は出力が途切れ, 完了までに最大で 1 秒ほどかかります.
 揃ったことを確認してから返ります.
-揃わなければ揃うまで再試行し, 時刻同期 (PTP) を失っているデバイスがあれば同期が戻るまで待ちます ([時刻同期](/tixel-sdk/guide/time-sync/) 参照).
-待ち時間に上限はないので, 上限が必要な場合は `tokio::time::timeout` などで包んでください.
+揃わなかったデバイスがあると `Misaligned` エラーを返すので, `Synchronize` を送り直してください.
+時刻同期 (PTP) を失っているデバイスがあると `SyncLost` エラーを返すので, 同期が戻ってから送り直してください ([時刻同期](/tixel-sdk/guide/time-sync/) 参照).
+どちらのエラーの後も, デバイス間の出力は揃っていません.
 
 ## API
 

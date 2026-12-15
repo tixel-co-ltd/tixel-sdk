@@ -13,6 +13,7 @@ pub enum Tag {
     ReadSyncStatus = 0x09,
     EnableSyncAt = 0x0A,
     ReadDeviceInfo = 0x0B,
+    Synchronize = 0x0C,
     GatewayWriteFirmwareBuf = 0x10,
     GatewayCheckFirmwareBuf = 0x11,
     GatewayFlashFirmware = 0x12,
@@ -85,6 +86,7 @@ impl Tag {
                 | Self::GatewayResetArray
                 | Self::ReleaseFailsafe
                 | Self::GatewaySetConfig
+                | Self::Synchronize
         )
     }
 }
@@ -113,6 +115,7 @@ mod tests {
         assert!(Tag::ArrayWritePatternFused.is_array_forward());
         assert!(Tag::ArrayReadDeviceInfo.is_array_forward());
         assert!(!Tag::ReadDeviceInfo.is_array_forward());
+        assert!(!Tag::Synchronize.is_array_forward());
         assert!(!Tag::Echo.is_array_forward());
         assert!(!Tag::ReadFirmwareVersion.is_array_forward());
         assert!(!Tag::InternalDiag.is_array_forward());
@@ -132,6 +135,7 @@ mod tests {
         assert!(Tag::GatewayResetArray.is_exclusive());
         assert!(Tag::ReleaseFailsafe.is_exclusive());
         assert!(Tag::GatewaySetConfig.is_exclusive());
+        assert!(Tag::Synchronize.is_exclusive());
         assert!(!Tag::ArrayWritePatternPhase.is_exclusive());
         assert!(!Tag::ArrayHeartbeat.is_exclusive());
         assert!(!Tag::GatewayReadConfig.is_exclusive());

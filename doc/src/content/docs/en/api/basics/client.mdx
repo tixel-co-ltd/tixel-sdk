@@ -64,7 +64,7 @@ The reply is a list ordered by device.
 
 `device(i).send(..)` sends only to the `i`-th device.
 The reply is that device's alone, not a list (e.g. the reply to `ReadFirmwareVersion` is a `FirmwareVersion`).
-[`Synchronize`](/tixel-sdk/en/api/command/synchronize/) and [`StorePhaseCorrection`](/tixel-sdk/en/api/command/phase-correction/) cannot be sent to a single device.
+[`Synchronize`](/tixel-sdk/en/api/command/synchronize/) cannot be sent to a single device.
 
 <CodeTabs>
 <Fragment slot="rust">

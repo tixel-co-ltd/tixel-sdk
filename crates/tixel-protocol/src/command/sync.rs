@@ -76,6 +76,28 @@ impl EnableSyncRequest {
     }
 }
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned,
+)]
+#[repr(C)]
+pub struct SynchronizeResponse {
+    pub edge_sec: U32,
+    pub late_periods: u8,
+    pub reserved: [u8; 3],
+}
+
+const _: () = assert!(size_of::<SynchronizeResponse>() == 8);
+
+impl SynchronizeResponse {
+    pub const fn new(edge_sec: u32, late_periods: u8) -> Self {
+        Self {
+            edge_sec: U32::new(edge_sec),
+            late_periods,
+            reserved: [0; 3],
+        }
+    }
+}
+
 pub const ENABLE_SYNC_AT_MIN_LEAD_SEC: u32 = 2;
 pub const ENABLE_SYNC_AT_MAX_LEAD_SEC: u32 = 60;
 

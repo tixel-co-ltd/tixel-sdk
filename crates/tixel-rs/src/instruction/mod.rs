@@ -50,6 +50,7 @@ pub use phase_correction::{
 };
 pub use pulse_width::ArrayWritePulseWidthBuf;
 pub use silencer::ArrayConfigSilencer;
+pub(crate) use sync::GatewaySynchronize;
 pub use sync::{ArrayRealign, EnableSync, EnableSyncAt, ReadSyncStatus};
 pub use tixel_rs_core::protocol::Tag;
 

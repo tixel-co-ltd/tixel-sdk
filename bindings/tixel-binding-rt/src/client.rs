@@ -22,7 +22,6 @@ pub enum Payload {
 pub enum Request {
     Device(DeviceRequest),
     Synchronize,
-    StorePhaseCorrection,
     EnableSync(bool),
 }
 
@@ -35,6 +34,7 @@ pub enum DeviceRequest {
     ReadConfig,
     SetConfig(FirmwareConfig),
     RestorePhaseCorrection,
+    StorePhaseCorrection,
 }
 
 #[derive(Clone)]
@@ -60,9 +60,7 @@ impl Target {
             Payload::Request(Request::Device(request)) => {
                 Some(Self::Device(device, DevicePayload::Request(request)))
             }
-            Payload::Request(
-                Request::Synchronize | Request::StorePhaseCorrection | Request::EnableSync(_),
-            ) => None,
+            Payload::Request(Request::Synchronize | Request::EnableSync(_)) => None,
         }
     }
 }
@@ -146,9 +144,6 @@ impl Client {
             Target::All(Payload::Request(Request::Synchronize)) => {
                 submit_to_all!(controller, Synchronize)
             }
-            Target::All(Payload::Request(Request::StorePhaseCorrection)) => {
-                submit_to_all!(controller, StorePhaseCorrection)
-            }
             Target::All(Payload::Request(Request::EnableSync(enabled))) => {
                 submit_to_all!(controller, EnableSync { enabled: *enabled })
             }
@@ -208,6 +203,9 @@ async fn submit_device_request(
         }
         DeviceRequest::RestorePhaseCorrection => {
             submit_to!(controller, device, RestorePhaseCorrection, done, done)
+        }
+        DeviceRequest::StorePhaseCorrection => {
+            submit_to!(controller, device, StorePhaseCorrection, done, done)
         }
     }
 }

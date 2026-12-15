@@ -64,7 +64,7 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 `device(i).send(..)` は `i` 番目のデバイスにだけ送ります.
 応答はそのデバイスの分だけで, リストにはなりません (例: `ReadFirmwareVersion` の応答は `FirmwareVersion`).
-[`Synchronize`](/tixel-sdk/api/command/synchronize/) と [`StorePhaseCorrection`](/tixel-sdk/api/command/phase-correction/) は 1 台にだけ送ることはできません.
+[`Synchronize`](/tixel-sdk/api/command/synchronize/) は 1 台にだけ送ることはできません.
 
 <CodeTabs>
 <Fragment slot="rust">

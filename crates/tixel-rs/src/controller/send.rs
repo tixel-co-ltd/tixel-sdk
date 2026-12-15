@@ -2,15 +2,13 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::future::Future;
 
-use tixel_rs_core::protocol::Tag;
-
 use super::inflight::Collected;
 use super::round::Payloads;
 use super::{Controller, frame_tag};
 use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
-use crate::datagram::{Frame, FrameKind, Frames};
-use crate::error::{Error, convert_hal};
-use crate::instruction::{RxFrame, check_response_error};
+use crate::datagram::{Frame, Frames};
+use crate::error::Error;
+use crate::instruction::RxFrame;
 use crate::transport::Transport;
 
 #[derive(Clone, Copy)]
@@ -42,7 +40,7 @@ impl<T: Transport> Controller<T> {
                 .enumerate()
                 .map(|(device, frames)| decoder.decode(device, frames))
                 .collect::<Result<Vec<_>, Error>>()?;
-            Ok(R::gather(replies))
+            R::gather(replies)
         })
     }
 
@@ -71,9 +69,6 @@ impl<T: Transport> Controller<T> {
             replies: Vec::with_capacity(frames.len()),
         };
         for frame in &frames {
-            if frame.kind() == FrameKind::Fenced {
-                inflight.settle().await?;
-            }
             let msg_id = self.transmit_frame(frame, device).await?;
             inflight.pending.push_back(msg_id);
             inflight.harvest();
@@ -82,10 +77,6 @@ impl<T: Transport> Controller<T> {
     }
 
     async fn transmit_frame(&self, frame: Frame<'_>, device: Option<usize>) -> Result<u16, Error> {
-        if frame.kind() == FrameKind::Synchronize {
-            self.synchronize().await?;
-            return self.start_round(Tag::Echo, Payloads::Broadcast(&[])).await;
-        }
         if let Some(device) = device {
             let datagram = frame.datagram_for(device);
             return self
@@ -130,18 +121,6 @@ struct Inflight<'c, T: Transport> {
 }
 
 impl<T: Transport> Inflight<'_, T> {
-    async fn settle(&mut self) -> Result<(), Error> {
-        while let Some(&msg_id) = self.pending.front() {
-            let replies = self.controller.collect_round(msg_id).await?;
-            self.pending.pop_front();
-            self.replies.push(replies);
-        }
-        for (unit, frame) in self.replies.iter().flatten() {
-            check_response_error(frame).map_err(|e| convert_hal(*unit, e))?;
-        }
-        Ok(())
-    }
-
     fn harvest(&mut self) {
         let mut rounds = self.controller.rounds.lock();
         while let Some(&msg_id) = self.pending.front() {
@@ -181,7 +160,7 @@ impl<T: Transport> Drop for Inflight<'_, T> {
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
-    use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind};
+    use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind, Tag};
 
     use crate::commands::ReadDeviceInfo;
     use crate::instruction::Echo;
@@ -205,7 +184,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_gateway_error_stops_device_info_before_the_array_read() {
+    async fn a_gateway_error_fails_device_info() {
         let (controller, chain) = open_chain(2).await;
         chain.borrow_mut().failing_tag = Some((Tag::ReadDeviceInfo, ErrorKind::NotSupportedTag));
 
@@ -219,13 +198,6 @@ mod tests {
                 ..
             })
         ));
-        assert!(
-            !chain
-                .borrow()
-                .sent
-                .iter()
-                .any(|&(tag, _)| tag == Tag::ArrayReadDeviceInfo)
-        );
     }
 
     #[tokio::test]

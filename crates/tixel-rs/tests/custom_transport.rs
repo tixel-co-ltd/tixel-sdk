@@ -8,8 +8,8 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use tixel_protocol::{
-    ALL_NODES, DownstreamFlagsResponse, SyncState, SyncStatus, TIXEL_UDP_PORT, Tag, TixelHeader,
-    UnitInfoResponse,
+    ALL_NODES, DownstreamFlagsResponse, SyncState, SyncStatus, SynchronizeResponse, TIXEL_UDP_PORT,
+    Tag, TixelHeader, UnitInfoResponse,
 };
 use tixel_rs::commands::Pattern;
 use tixel_rs::geometry::{Geometry, Tixel};
@@ -23,7 +23,6 @@ struct OneUnitLoopback {
     now_ns: Cell<u64>,
     replies: RefCell<VecDeque<Vec<u8>>>,
     free_run_polls: Rc<Cell<u32>>,
-    enable_seq: Cell<u8>,
 }
 
 impl Transport for OneUnitLoopback {
@@ -62,10 +61,7 @@ impl Transport for OneUnitLoopback {
             Tag::ReadUnitInfo => UnitInfoResponse::new(0, false, false, false)
                 .as_bytes()
                 .to_vec(),
-            Tag::EnableSync => {
-                self.enable_seq.set(self.enable_seq.get().wrapping_add(1));
-                Vec::new()
-            }
+            Tag::Synchronize => SynchronizeResponse::new(0, 0).as_bytes().to_vec(),
             Tag::ReadSyncStatus => SyncStatus {
                 state: match self.free_run_polls.get() {
                     0 => SyncState::Locked,
@@ -76,7 +72,7 @@ impl Transport for OneUnitLoopback {
                 },
                 stopped_by_sync_loss: false,
                 enable_late_periods: 0,
-                enable_seq: self.enable_seq.get(),
+                enable_seq: 0,
                 lock_streak: 0.into(),
                 phase_err_ticks: 0.into(),
                 pps_edge_count: 0.into(),

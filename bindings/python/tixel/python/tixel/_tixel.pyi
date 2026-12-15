@@ -44,8 +44,8 @@ _SingleCommand: TypeAlias = (
     | WritePatternPhase
 )
 _Command: TypeAlias = _SingleCommand | Each | list[_Command]
-_DeviceRequest: TypeAlias = SetConfig | RestorePhaseCorrection
-_AllRequest: TypeAlias = _DeviceRequest | Synchronize | StorePhaseCorrection | EnableSync
+_DeviceRequest: TypeAlias = SetConfig | RestorePhaseCorrection | StorePhaseCorrection
+_AllRequest: TypeAlias = _DeviceRequest | Synchronize | EnableSync
 _T = TypeVar("_T")
 
 class _Request(Generic[_T]): ...

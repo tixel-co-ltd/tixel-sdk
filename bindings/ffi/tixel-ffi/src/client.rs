@@ -135,7 +135,7 @@ fn request_payload(request: TixelRequest) -> Option<Payload> {
         5 => device(DeviceRequest::SetConfig(request.config.into())),
         6 => device(DeviceRequest::RestorePhaseCorrection),
         7 => Some(Request::Synchronize),
-        8 => Some(Request::StorePhaseCorrection),
+        8 => device(DeviceRequest::StorePhaseCorrection),
         9 => Some(Request::EnableSync(request.enabled)),
         _ => None,
     };

@@ -19,10 +19,11 @@ import { excerpt } from "@lib/excerpt";
 `Controller::open` also sends `Synchronize` internally.
 Sending it again aligns the devices after, for example, only some of them are power-cycled.
 
-The output is interrupted during `Synchronize`, and it takes more than one second to complete.
+The output is interrupted during `Synchronize`, and it takes up to about one second to complete.
 It returns after verifying the alignment.
-If the devices are not aligned, it retries until they are, and if a device has lost time synchronization (PTP), it waits until the synchronization recovers (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/)).
-There is no upper limit on the wait; wrap it in `tokio::time::timeout` or the like if you need one.
+If a device does not align, it returns a `Misaligned` error; send `Synchronize` again.
+If a device has lost time synchronization (PTP), it returns a `SyncLost` error; send `Synchronize` again after the synchronization recovers (see [Time Synchronization](/tixel-sdk/en/guide/time-sync/)).
+After either error, the outputs of the devices are not aligned.
 
 ## API
 

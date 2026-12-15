@@ -20,7 +20,7 @@ pub trait Request {
     ) -> Result<impl Decode<Reply = Self::Reply> + use<Self>, Error>;
 
     #[doc(hidden)]
-    fn gather(replies: Vec<Self::Reply>) -> Self::Output;
+    fn gather(replies: Vec<Self::Reply>) -> Result<Self::Output, Error>;
 }
 
 #[diagnostic::on_unimplemented(
@@ -54,7 +54,9 @@ impl<C: Command> Request for C {
         Ok(CheckAll)
     }
 
-    fn gather(_: Vec<()>) {}
+    fn gather(_: Vec<()>) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 impl<C: Command> ToAll for C {}
@@ -116,8 +118,10 @@ macro_rules! instruction_request {
                 $crate::commands::expand_instruction(self, expansion)
             }
 
-            fn gather($replies: $crate::commands::Replies<Self::Reply>) -> Self::Output {
-                $gather
+            fn gather(
+                $replies: $crate::commands::Replies<Self::Reply>,
+            ) -> ::core::result::Result<Self::Output, $crate::Error> {
+                Ok($gather)
             }
         }
 
