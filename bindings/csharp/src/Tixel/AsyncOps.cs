@@ -52,6 +52,29 @@ namespace Tixel
             }
         }
 
+        internal static async Task<Task> InvokeWithReplyAsync(Action<IntPtr, CompletionCallback, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken)
+        {
+            var reply = new TaskCompletionSource<IntPtr>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handle = GCHandle.Alloc(reply);
+            var called = false;
+            try
+            {
+                await InvokeAsync((cancel, cb, ud) =>
+                {
+                    call(cancel, cb, ud, Callback, GCHandle.ToIntPtr(handle));
+                    called = true;
+                }, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!called)
+                {
+                    handle.Free();
+                }
+            }
+            return reply.Task;
+        }
+
         [MonoPInvokeCallback(typeof(CompletionCallback))]
         private static void OnComplete(int code, IntPtr value, IntPtr msg, IntPtr userData)
         {

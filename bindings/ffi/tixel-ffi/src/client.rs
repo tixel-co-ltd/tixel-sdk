@@ -8,6 +8,7 @@ use tixel_ffi_abi::{
     TIXEL_ERR, TIXEL_ERR_ABORTED, TIXEL_ERR_INVALID_ARGUMENT, TIXEL_OK, drop_handle, handle_ref,
     into_handle,
 };
+use tixel_rs::commands::{ReadConfig, ReadFirmwareVersion, RestorePhaseCorrection, SetConfig};
 use tixel_rs::{Error, Frames, Geometry};
 use tokio::sync::watch;
 
@@ -206,22 +207,48 @@ pub(crate) unsafe extern "C" fn tixel_client_send(
 }
 
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn tixel_client_send_streaming(
+pub(crate) unsafe extern "C" fn tixel_client_submit(
     client: *const ClientHandle,
     frames: *const Arc<Frames>,
     cancel: *const CancelToken,
     cb: CompletionCallback,
     user_data: *mut c_void,
+    reply_cb: CompletionCallback,
+    reply_user_data: *mut c_void,
 ) {
+    let reply = CompletionCtx::new(reply_cb, reply_user_data);
     let Some((client, frames, ctx)) = (unsafe { send_ctx(client, frames, cb, user_data) }) else {
         return;
     };
-    let future = async move { client.send_streaming(&frames).await };
-    unsafe { spawn_completion(ctx, cancel, future, |()| std::ptr::null_mut()) };
+    let Some(reply) = reply else {
+        ctx.invalid_argument("null reply callback");
+        return;
+    };
+    let cancel = unsafe { handle_ref(cancel) }.map(|token| token.0.subscribe());
+    runtime().spawn(async move {
+        let submitted = tokio::select! {
+            submitted = client.submit(&frames) => submitted,
+            () = cancelled(cancel) => return,
+        };
+        let pending = match submitted {
+            Ok(pending) => {
+                ctx.ok(std::ptr::null_mut());
+                pending
+            }
+            Err(e) => {
+                ctx.fail(error_code(&e), &e.to_string());
+                return;
+            }
+        };
+        match pending.await {
+            Ok(()) => reply.ok(std::ptr::null_mut()),
+            Err(e) => reply.fail(error_code(&e), &e.to_string()),
+        }
+    });
 }
 
 macro_rules! client_unit_call {
-    ($name:ident, $method:ident) => {
+    ($name:ident, |$controller:ident| $call:expr) => {
         #[unsafe(no_mangle)]
         pub(crate) unsafe extern "C" fn $name(
             client: *const ClientHandle,
@@ -236,7 +263,10 @@ macro_rules! client_unit_call {
                 spawn_completion(
                     ctx,
                     cancel,
-                    async move { client.controller().$method().await },
+                    async move {
+                        let $controller = client.controller();
+                        $call.await
+                    },
                     |()| std::ptr::null_mut(),
                 );
             }
@@ -244,11 +274,11 @@ macro_rules! client_unit_call {
     };
 }
 
-client_unit_call!(tixel_client_store_phase_correction, store_phase_correction);
-client_unit_call!(
-    tixel_client_restore_phase_correction,
-    restore_phase_correction
-);
+client_unit_call!(tixel_client_store_phase_correction, |controller| controller
+    .store_phase_correction());
+client_unit_call!(tixel_client_restore_phase_correction, |controller| {
+    controller.send(RestorePhaseCorrection)
+});
 
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn tixel_client_set_config(
@@ -265,7 +295,7 @@ pub(crate) unsafe extern "C" fn tixel_client_set_config(
         spawn_completion(
             ctx,
             cancel,
-            async move { client.controller().set_config(config.into()).await },
+            async move { client.controller().send(SetConfig(config.into())).await },
             |()| std::ptr::null_mut(),
         );
     }
@@ -285,7 +315,7 @@ pub(crate) unsafe extern "C" fn tixel_client_read_config(
         spawn_completion(
             ctx,
             cancel,
-            async move { client.controller().read_config().await },
+            async move { client.controller().send(ReadConfig).await },
             |configs| {
                 into_handle(FirmwareConfigArray(
                     configs.into_iter().map(Into::into).collect(),
@@ -310,7 +340,7 @@ pub(crate) unsafe extern "C" fn tixel_client_read_firmware_version(
         spawn_completion(
             ctx,
             cancel,
-            async move { client.controller().read_firmware_version().await },
+            async move { client.controller().send(ReadFirmwareVersion).await },
             |versions| {
                 into_handle(FirmwareVersionArray(
                     versions

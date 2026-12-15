@@ -5,8 +5,8 @@ use tixel_rs_core::geometry::{Device, Geometry};
 use tixel_rs_core::protocol::Tag;
 
 use crate::commands::operation::Timing;
+use crate::commands::{CheckAll, Decode, Request, ToAll};
 use crate::commands::{Command, Distribution, Operation};
-use crate::commands::{Decode, Request};
 use crate::error::{Error, PayloadError, SilencerAxis};
 use crate::instruction::{Instruction, PATTERN_DIVIDER_HOLD};
 use tixel_protocol::MOD_DIVIDER_HOLD;
@@ -138,6 +138,44 @@ impl Frames {
         }
     }
 }
+
+#[doc(hidden)]
+impl<'a> Request for &'a Frames {
+    type Output = ();
+    type Reply = ();
+
+    fn expand(
+        self,
+        expansion: &mut Expansion<'_>,
+    ) -> Result<impl Decode<Reply = Self::Reply> + use<'a>, Error> {
+        self.iter().for_each(|frame| expansion.push_frame(frame));
+        Ok(CheckAll)
+    }
+
+    fn gather(_: Vec<()>) {}
+}
+
+#[doc(hidden)]
+impl ToAll for &Frames {}
+
+#[doc(hidden)]
+impl<'a> Request for Frame<'a> {
+    type Output = ();
+    type Reply = ();
+
+    fn expand(
+        self,
+        expansion: &mut Expansion<'_>,
+    ) -> Result<impl Decode<Reply = Self::Reply> + use<'a>, Error> {
+        expansion.push_frame(self);
+        Ok(CheckAll)
+    }
+
+    fn gather(_: Vec<()>) {}
+}
+
+#[doc(hidden)]
+impl ToAll for Frame<'_> {}
 
 #[derive(Clone, Debug)]
 struct FrameEntry {
@@ -316,7 +354,17 @@ impl<'g> Expansion<'g> {
         self.fence = true;
     }
 
-    pub(crate) fn push_synchronize(&mut self) {
+    #[doc(hidden)]
+    pub fn push_frame(&mut self, frame: Frame<'_>) {
+        self.push_entry(FrameEntry {
+            dist: frame.dist,
+            datagrams: frame.datagrams.to_vec(),
+            kind: frame.kind,
+        });
+    }
+
+    #[doc(hidden)]
+    pub fn push_synchronize(&mut self) {
         self.push_entry(FrameEntry {
             dist: Distribution::Broadcast,
             datagrams: alloc::vec![Datagram {

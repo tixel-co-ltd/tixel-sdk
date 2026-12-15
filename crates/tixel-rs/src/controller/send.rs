@@ -240,6 +240,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pre_encoded_frames_send_the_same_rounds_as_the_command() {
+        let (controller, chain) = open_chain(2).await;
+        chain.borrow_mut().sent.clear();
+        controller.send(crate::commands::Clear).await.unwrap();
+        let direct: Vec<Tag> = chain
+            .borrow_mut()
+            .sent
+            .drain(..)
+            .map(|(tag, _)| tag)
+            .collect();
+
+        let frames = Frames::encode(controller.geometry(), crate::commands::Clear).unwrap();
+        controller.send(&frames).await.unwrap();
+        let encoded: Vec<Tag> = chain.borrow().sent.iter().map(|&(tag, _)| tag).collect();
+
+        assert!(!direct.is_empty());
+        assert_eq!(encoded, direct);
+    }
+
+    #[tokio::test]
     async fn a_held_reply_keeps_only_unanswered_rounds_in_the_table() {
         let (controller, _) = open_chain(2).await;
 

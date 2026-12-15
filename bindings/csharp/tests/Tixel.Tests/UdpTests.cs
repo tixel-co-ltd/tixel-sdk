@@ -67,7 +67,8 @@ namespace Tixel.Tests
                 new Modulation(SamplingConfig.Freq4k, modulation),
             });
             await client.SendAsync(new FociStm(new SamplingConfig(1 * Hz * points.Length), points, new FociStmOption { Bank = PatternBank.B1 }));
-            await client.SendStreamingAsync(new PatternStm(new SamplingConfig(1 * Hz * 2), new[] { phases, phases }, new[] { intensities, intensities }, new PatternStmOption { Encoding = PatternEncoding.Packed62 }));
+            var reply = await client.SubmitAsync(new PatternStm(new SamplingConfig(1 * Hz * 2), new[] { phases, phases }, new[] { intensities, intensities }, new PatternStmOption { Encoding = PatternEncoding.Packed62 }));
+            await reply;
             await client.SendAsync(new Clear());
 
             var versions = await client.ReadFirmwareVersionAsync();

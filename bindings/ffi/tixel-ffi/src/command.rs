@@ -7,9 +7,9 @@ use tixel_ffi_abi::{
 };
 use tixel_rs::commands::{
     ActivateModulationBank, ActivatePatternBank, BoxedCommand, Clear, Command, ConfigFociPattern,
-    ConfigModulation, ConfigPattern, ConfigureFociGeometry, FociStm, FociStmOption, Modulation,
-    Pattern, PatternEncoding, PatternStm, PatternStmOption, ReleaseFailsafe, SetOutputMask,
-    SetPhaseCorrection, SetPulseWidthTable, SetSilencer, Synchronize, WriteFociBuffer,
+    ConfigModulation, ConfigPattern, ConfigureFociGeometry, Expansion, FociStm, FociStmOption,
+    Modulation, Pattern, PatternEncoding, PatternStm, PatternStmOption, ReleaseFailsafe,
+    SetOutputMask, SetPhaseCorrection, SetPulseWidthTable, SetSilencer, WriteFociBuffer,
     WriteModulationBuffer, WritePatternFused, WritePatternIntensity, WritePatternPacked,
     WritePatternPhase, each,
 };
@@ -117,6 +117,16 @@ pub(crate) enum OwnedCommand {
         intensities: Vec<Vec<Vec<Intensity>>>,
         option: PatternStmOption,
     },
+}
+
+#[derive(Clone, Copy)]
+struct SynchronizeFrame;
+
+impl Command for SynchronizeFrame {
+    fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), tixel_rs::Error> {
+        expansion.push_synchronize();
+        Ok(())
+    }
 }
 
 impl OwnedCommand {
@@ -299,7 +309,7 @@ impl OwnedCommand {
             .boxed(),
             OwnedCommand::Clear => Clear.boxed(),
             OwnedCommand::ReleaseFailsafe => ReleaseFailsafe.boxed(),
-            OwnedCommand::Synchronize => Synchronize.boxed(),
+            OwnedCommand::Synchronize => SynchronizeFrame.boxed(),
             OwnedCommand::ConfigureFociGeometry => ConfigureFociGeometry.boxed(),
             OwnedCommand::SetSilencer(command) => command.boxed(),
             OwnedCommand::SetOutputMask(command) => command.boxed(),

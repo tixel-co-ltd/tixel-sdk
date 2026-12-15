@@ -103,7 +103,7 @@ impl Emulator {
                                 |index| frames.frame(index).into_iter().collect(),
                             );
                             for frame in frames {
-                                recorder.send_frame(frame).await?;
+                                recorder.controller().send(frame).await?;
                             }
                         }
                         Step::Tick(duration) => recorder.tick(duration)?,

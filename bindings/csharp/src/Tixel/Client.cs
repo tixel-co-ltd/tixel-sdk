@@ -126,14 +126,14 @@ namespace Tixel
         public Task SendAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
             SendAsync(SequenceCommand.Of(commands), cancellationToken);
 
-        public Task SendStreamingAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
-            SendStreamingAsync(SequenceCommand.Of(commands), cancellationToken);
+        public Task<Task> SubmitAsync(IEnumerable<ICommand> commands, CancellationToken cancellationToken = default) =>
+            SubmitAsync(SequenceCommand.Of(commands), cancellationToken);
 
-        public async Task SendStreamingAsync(ICommand command, CancellationToken cancellationToken = default)
+        public async Task<Task> SubmitAsync(ICommand command, CancellationToken cancellationToken = default)
         {
             using var frames = Frames.Encode(_geometry, command);
-            await AsyncOps.InvokeAsync((cancel, cb, ud) =>
-                NativeClient.tixel_client_send_streaming(Handle, frames.Handle, cancel, cb, ud), cancellationToken).ConfigureAwait(false);
+            return await AsyncOps.InvokeWithReplyAsync((cancel, cb, ud, replyCb, replyUd) =>
+                NativeClient.tixel_client_submit(Handle, frames.Handle, cancel, cb, ud, replyCb, replyUd), cancellationToken).ConfigureAwait(false);
         }
 
         private Task UnitCallAsync(Action<ClientHandle, IntPtr, CompletionCallback, IntPtr> call, CancellationToken cancellationToken) =>

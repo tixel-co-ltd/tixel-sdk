@@ -7,10 +7,12 @@ use tixel_python_capsule::convert::{
 };
 use tixel_python_capsule::error::client as client_error;
 use tixel_python_capsule::{capsule_of, geometry_from_capsule};
+use tixel_rs::commands::{ReadConfig, ReadFirmwareVersion, RestorePhaseCorrection, SetConfig};
 use tixel_rs::{FirmwareConfig as CoreFirmwareConfig, Frames, Geometry};
 
-use crate::future::{Completed, future_into_py};
+use crate::future::{Completed, Completer, abort_on_cancel, future_into_py, running_loop};
 use crate::push_command::{Expand, command_of};
+use crate::runtime;
 
 #[pyclass(name = "FirmwareVersion", module = "tixel", eq, ord, hash, frozen)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -212,7 +214,7 @@ impl Client {
 
     fn restore_phase_correction<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.unit_call(py, move |client| async move {
-            client.controller().restore_phase_correction().await
+            client.controller().send(RestorePhaseCorrection).await
         })
     }
 
@@ -222,7 +224,7 @@ impl Client {
         config: FirmwareConfig,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.unit_call(py, move |client| async move {
-            client.controller().set_config(config.0).await
+            client.controller().send(SetConfig(config.0)).await
         })
     }
 
@@ -238,7 +240,7 @@ impl Client {
     fn read_firmware_version<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.shared()?;
         future_into_py(py, async move {
-            let versions = client.controller().read_firmware_version().await?;
+            let versions = client.controller().send(ReadFirmwareVersion).await?;
             Ok(versions
                 .into_iter()
                 .map(FirmwareVersion::from)
@@ -249,7 +251,7 @@ impl Client {
     fn read_config<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let client = self.shared()?;
         future_into_py(py, async move {
-            let configs = client.controller().read_config().await?;
+            let configs = client.controller().send(ReadConfig).await?;
             Ok(configs.into_iter().map(FirmwareConfig).collect::<Vec<_>>())
         })
     }
@@ -266,15 +268,28 @@ impl Client {
         )
     }
 
-    fn send_streaming<'py>(
+    fn submit<'py>(
         &self,
         py: Python<'py>,
         command: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let (client, frames) = self.encode(command)?;
-        future_into_py(py, async move {
-            client.send_streaming(&frames).await.map(|()| Completed)
-        })
+        let event_loop = running_loop(py)?;
+        let (submitted, on_submitted) = Completer::new(py, &event_loop)?;
+        let (reply, on_replied) = Completer::new(py, &event_loop)?;
+        let reply_handle = reply.clone().unbind();
+        let task = runtime::spawn(py, async move {
+            match client.submit(&frames).await {
+                Ok(pending) => {
+                    on_submitted.complete(Ok(reply_handle));
+                    on_replied.complete(pending.await.map(|()| Completed));
+                }
+                Err(e) => on_submitted.complete::<Completed>(Err(e)),
+            }
+        })?;
+        abort_on_cancel(&submitted, task.clone())?;
+        abort_on_cancel(&reply, task)?;
+        Ok(submitted)
     }
 
     fn __enter__(slf: Bound<'_, Self>) -> Bound<'_, Self> {

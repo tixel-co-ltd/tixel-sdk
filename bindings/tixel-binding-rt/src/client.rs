@@ -30,10 +30,13 @@ impl Client {
     }
 
     pub async fn send(&self, frames: &Frames) -> Result<(), Error> {
-        self.controller.send_frames(frames).await
+        self.controller.send(frames).await
     }
 
-    pub async fn send_streaming(&self, frames: &Frames) -> Result<(), Error> {
-        self.controller.send_frames_streaming(frames).await
+    pub async fn submit<'a>(
+        &'a self,
+        frames: &'a Frames,
+    ) -> Result<impl Future<Output = Result<(), Error>> + use<'a>, Error> {
+        self.controller.submit(frames).await
     }
 }
