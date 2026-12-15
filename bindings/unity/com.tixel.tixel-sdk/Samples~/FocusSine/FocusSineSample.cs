@@ -14,7 +14,6 @@ namespace Tixel.Samples
         {
             _geometry = new Geometry(new List<TixelDevice> { new TixelDevice(Vector3.zero) });
             _client = await Client.OpenAsync(_geometry, new TransportOption { Iface = Interface.Loopback() });
-            await _client.SendAsync(new Clear());
 
             var target = _geometry.Center + new Vector3(0f, 0f, -0.15f);
             var wavelength = Pattern.Wavelength(340 * m / s);

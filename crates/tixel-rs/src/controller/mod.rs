@@ -79,6 +79,7 @@ impl<T: Transport> Controller<T> {
                 .await?;
             controller.send(Clear).await?;
             controller.send(ReleaseFailsafe).await?;
+            controller.synchronize().await?;
         }
         Ok(controller)
     }
@@ -296,7 +297,7 @@ fn frame_tag(frame: Frame<'_>) -> Tag {
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::open_chain;
+    use crate::test_support::{open_chain, open_chain_with};
 
     use super::inflight::ROUND_TTL;
     use super::*;
@@ -363,6 +364,19 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[tokio::test]
+    async fn opening_with_init_synchronizes_after_releasing_the_failsafe() {
+        let (_controller, chain) =
+            open_chain_with(2, &crate::udp::TransportOption::default()).await;
+
+        let sent: Vec<Tag> = chain.borrow().sent.iter().map(|&(tag, _)| tag).collect();
+        let released = sent
+            .iter()
+            .position(|&t| t == Tag::ReleaseFailsafe)
+            .unwrap();
+        assert!(sent[released..].contains(&Tag::ArrayRealign));
     }
 
     #[tokio::test]

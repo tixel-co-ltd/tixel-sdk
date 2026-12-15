@@ -16,8 +16,8 @@ import csSample from "@codes/csharp/examples/api/command/synchronize.cs?raw";
 import { excerpt } from "@lib/excerpt";
 
 `Synchronize` は, 全デバイスの出力のタイミングと, Modulation や STM の再生位置を揃えるコマンドです.
-`Controller::open` の後に必ず送ってください.
-一部のデバイスだけ電源を入れ直した場合なども, 送り直せば揃います.
+`Controller::open` も内部で `Synchronize` を送ります.
+一部のデバイスだけ電源を入れ直した場合などは, 送り直せば揃います.
 
 `Synchronize` の間は出力が途切れ, 完了までに 1 秒以上かかります.
 揃ったことを確認してから返ります.

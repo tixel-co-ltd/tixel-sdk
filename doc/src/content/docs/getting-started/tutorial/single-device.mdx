@@ -36,9 +36,8 @@ cargo add tokio --features full
 
 <CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
 
-`Controller::open` は全デバイスの時刻同期 (PTP) が確立するまで待ってから返ります.
-open の直後には `Clear` で状態を初期化し, `Synchronize` でデバイス間の出力を揃え, `SetSilencer` でサイレンサを設定してください.
-`Synchronize` の間は出力が途切れます.
+`Controller::open` は全デバイスの時刻同期 (PTP) が確立するまで待ち, デバイスの状態を初期化してデバイス間の出力を揃えてから返ります.
+open の直後には `SetSilencer` でサイレンサを設定してください.
 
 そして, これを実行します.
 
