@@ -91,7 +91,7 @@ async fn heartbeat<T: Transport>(controller: &Controller<T>, period: Duration) {
             tokio::task::yield_now().await;
         }
         let deadline = period.max(HEARTBEAT_MIN_DEADLINE);
-        match tokio::time::timeout(deadline, controller.request(ReadFirmwareVersion)).await {
+        match tokio::time::timeout(deadline, controller.send(ReadFirmwareVersion)).await {
             Ok(Ok(_)) => {}
             Ok(Err(e)) => tracing::warn!("sending a heartbeat failed: {e}"),
             Err(_) => tracing::warn!("sending a heartbeat failed: {}", Error::Timeout),

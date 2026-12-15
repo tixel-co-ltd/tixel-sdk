@@ -5,15 +5,15 @@ use core::pin::pin;
 use core::sync::atomic::Ordering;
 use core::task::Poll;
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{BufMut, Bytes};
 use tixel_rs_core::protocol::{MAX_PAYLOAD_SIZE, Tag, TixelHeader};
 use zerocopy::FromBytes;
 
 use super::Controller;
 use super::inflight::{Collected, ROUND_TTL, Rounds};
 use crate::datagram::Datagram;
-use crate::error::{Error, PayloadError, convert_hal};
-use crate::instruction::{Instruction, Response as InstructionResponse, RxFrame};
+use crate::error::{Error, PayloadError};
+use crate::instruction::RxFrame;
 use crate::transport::Transport;
 use crate::udp::{Channel, RECV_BUFFER_BYTES, build_frame};
 
@@ -25,46 +25,6 @@ pub(super) enum Payloads<'a> {
 }
 
 impl<T: Transport> Controller<T> {
-    pub(crate) async fn request<I: Instruction>(
-        &self,
-        instruction: I,
-    ) -> Result<Vec<<I::Response as InstructionResponse>::Output>, Error> {
-        let payload = serialize(&instruction);
-        let msg_id = self
-            .start_round(I::tag(), Payloads::Broadcast(&payload))
-            .await?;
-        self.collect_round(msg_id)
-            .await?
-            .into_iter()
-            .map(|(unit, frame)| {
-                instruction
-                    .create_response()
-                    .deserialize(frame)
-                    .map_err(|e| convert_hal(unit, e))
-            })
-            .collect()
-    }
-
-    pub(crate) async fn request_to<I: Instruction>(
-        &self,
-        unit: usize,
-        instruction: I,
-    ) -> Result<<I::Response as InstructionResponse>::Output, Error> {
-        let payload = serialize(&instruction);
-        let msg_id = self
-            .start_round(I::tag(), Payloads::Unit(unit, &payload))
-            .await?;
-        let (_, frame) = self
-            .collect_round(msg_id)
-            .await?
-            .pop()
-            .ok_or(Error::Timeout)?;
-        instruction
-            .create_response()
-            .deserialize(frame)
-            .map_err(|e| convert_hal(unit, e))
-    }
-
     pub(super) async fn start_round(&self, tag: Tag, payloads: Payloads<'_>) -> Result<u16, Error> {
         let len = match payloads {
             Payloads::Broadcast(payload) | Payloads::Unit(_, payload) => payload.len(),
@@ -211,12 +171,6 @@ impl<T: Transport> Controller<T> {
             readable.await?;
         }
     }
-}
-
-fn serialize<I: Instruction>(instruction: &I) -> BytesMut {
-    let mut payload = BytesMut::new();
-    instruction.serialize(&mut payload);
-    payload
 }
 
 #[cfg(test)]
