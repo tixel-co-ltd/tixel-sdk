@@ -36,7 +36,7 @@ Tixel とは IPv6 リンクローカルの UDP で通信します.
 ## 待ち時間
 
 `TransportOption` にタイムアウトの設定はありません.
-`open` や `send` は, 全デバイスの応答がそろうまで待ち続けます.
+`open` や `send` の応答待ちは, 全デバイスの応答がそろうまで待ち続けます.
 締切が必要な場合は, 呼び出し側で待つ処理を打ち切ってください.
 Rust では `tokio::time::timeout`, Python では `asyncio.wait_for`, C# では `CancellationToken` を使います.
 打ち切った後も, 同じ `Client` をそのまま使い続けられます.

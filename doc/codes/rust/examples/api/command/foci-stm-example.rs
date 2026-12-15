@@ -13,7 +13,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let points: Vec<ControlPoints> = (0..200)
@@ -31,6 +31,7 @@ async fn main() -> anyhow::Result<()> {
             &points,
             FociStmOption::default(),
         ))
+        .await?
         .await?;
 
     // HIDE

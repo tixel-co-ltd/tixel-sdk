@@ -9,7 +9,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let mut masks = geometry.output_mask_buffer();
     for (mask, device) in masks.iter_mut().zip(&geometry) {
@@ -18,7 +18,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    client.send(SetOutputMask { masks }).await?;
+    client.send(SetOutputMask { masks }).await?.await?;
 
     // HIDE
     Ok(())

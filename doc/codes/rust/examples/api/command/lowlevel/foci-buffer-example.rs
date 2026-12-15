@@ -13,7 +13,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let points: Vec<ControlPoints> = (0..200)
@@ -33,6 +33,7 @@ async fn main() -> anyhow::Result<()> {
             coord_shift: 0,
             sound_speed: 340.0 * m / s,
         })
+        .await?
         .await?;
     client
         .send(WriteFociBuffer {
@@ -40,6 +41,7 @@ async fn main() -> anyhow::Result<()> {
             start_index: 0,
             points: &points,
         })
+        .await?
         .await?;
     client
         .send(ConfigPattern {
@@ -48,12 +50,14 @@ async fn main() -> anyhow::Result<()> {
             size: points.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
+        .await?
         .await?;
     client
         .send(ActivatePatternBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
+        .await?
         .await?;
 
     // HIDE

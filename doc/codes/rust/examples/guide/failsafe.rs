@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 
-use tixel_rs::commands::ReleaseFailsafe;
+use tixel_rs::commands::{ReleaseFailsafe, SetConfig};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::{Client, FirmwareConfig, TransportOption};
 
@@ -14,22 +14,22 @@ async fn main() -> Result<()> {
         heartbeat_interval: Some(Duration::from_millis(100)),
         ..TransportOption::default()
     };
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
     // ANCHOR_END: keepalive
 
     // ANCHOR: config
     client
-        .controller()
-        .set_config(FirmwareConfig {
+        .send(SetConfig(FirmwareConfig {
             failsafe_host_timeout: Some(Duration::from_millis(500)),
             failsafe_ptp_unlock_timeout: Some(Duration::from_secs(3)),
             ..FirmwareConfig::default()
-        })
+        }))
+        .await?
         .await?;
     // ANCHOR_END: config
 
     // ANCHOR: release
-    client.send(ReleaseFailsafe).await?;
+    client.send(ReleaseFailsafe).await?.await?;
     // ANCHOR_END: release
 
     Ok(())

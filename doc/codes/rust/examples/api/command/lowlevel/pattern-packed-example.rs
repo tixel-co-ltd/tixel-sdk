@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let wavelength = wavelength(340.0 * m / s);
     let phases = [-30.0f32, -10.0, 10.0, 30.0]
@@ -44,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
                 })
                 .collect::<Vec<_>>(),
         )
+        .await?
         .await?;
     client
         .send(ConfigPattern {
@@ -52,12 +53,14 @@ async fn main() -> anyhow::Result<()> {
             size: phases.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
+        .await?
         .await?;
     client
         .send(ActivatePatternBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
+        .await?
         .await?;
 
     // HIDE

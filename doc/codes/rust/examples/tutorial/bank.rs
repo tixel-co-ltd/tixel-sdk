@@ -12,7 +12,7 @@ use tixel_rs::{Controller, TransportOption, offset};
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.send(SetSilencer::default()).await?;
+    controller.send(SetSilencer::default()).await?.await?;
 
     let center = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let circle = |radius: f32| -> Vec<ControlPoints> {
@@ -43,6 +43,7 @@ async fn main() -> Result<()> {
                 ..Default::default()
             },
         ))
+        .await?
         .await?;
 
     let large = circle(40.0);
@@ -55,11 +56,13 @@ async fn main() -> Result<()> {
                 ..Default::default()
             },
         ))
+        .await?
         .await?;
     // ANCHOR_END: switch
 
     controller
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
+        .await?
         .await?;
     Ok(())
 }

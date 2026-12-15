@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use tixel_rs::commands::Synchronize;
+use tixel_rs::commands::{ReadSyncStatus, Synchronize};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::{Controller, TransportOption};
 
@@ -10,7 +10,8 @@ async fn main() -> Result<()> {
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: status
-    for (device, s) in controller.read_sync_status().await?.iter().enumerate() {
+    let status = controller.send(ReadSyncStatus).await?.await?;
+    for (device, s) in status.iter().enumerate() {
         println!(
             "device {device}: {:?} (stopped by sync loss: {})",
             s.state, s.stopped_by_sync_loss
@@ -19,7 +20,7 @@ async fn main() -> Result<()> {
     // ANCHOR_END: status
 
     // ANCHOR: synchronize
-    controller.send(Synchronize).await?;
+    controller.send(Synchronize).await?.await?;
     // ANCHOR_END: synchronize
 
     Ok(())

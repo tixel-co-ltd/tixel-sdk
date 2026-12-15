@@ -64,5 +64,5 @@ import csSample from "@codes/csharp/examples/guide/failsafe.cs?raw";
 
 時刻同期を失ったままのデバイスには `ReleaseFailsafe` が効かず, エラー (`ErrorKind::FailsafeConditionActive`) になります.
 同期が回復してから送り直してください.
-同期の状態は `Controller::read_sync_status` で確認できます.
+同期の状態は `ReadSyncStatus` を送ると確認できます (Rust のみ).
 

@@ -13,7 +13,7 @@ use tixel_rs_pattern::{focus, wavelength};
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default(), Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let wavelength = wavelength(340.0 * m / s);
 
@@ -34,9 +34,12 @@ async fn main() -> Result<()> {
     )?;
 
     // ANCHOR: api
-    client.send(SetSilencer::default()).await?;
+    client.send(SetSilencer::default()).await?.await?;
 
-    client.send(Pattern::new(&left, Intensity::MAX)).await?;
+    client
+        .send(Pattern::new(&left, Intensity::MAX))
+        .await?
+        .await?;
 
     client
         .send((
@@ -44,13 +47,17 @@ async fn main() -> Result<()> {
             Pattern::new(&left, Intensity::MAX),
             Modulation::new(SamplingConfig::FREQ_4K, &modulation),
         ))
+        .await?
         .await?;
     // ANCHOR_END: api
 
     // ANCHOR: streaming
-    client
-        .send_streaming(Modulation::new(SamplingConfig::FREQ_4K, &modulation))
+    let pattern_reply = client.send(Pattern::new(&left, Intensity::MAX)).await?;
+    let modulation_reply = client
+        .send(Modulation::new(SamplingConfig::FREQ_4K, &modulation))
         .await?;
+    pattern_reply.await?;
+    modulation_reply.await?;
     // ANCHOR_END: streaming
 
     // ANCHOR: each
@@ -62,6 +69,7 @@ async fn main() -> Result<()> {
                 Pattern::new(&right, Intensity::MAX)
             })
         }))
+        .await?
         .await?;
     // ANCHOR_END: each
 
@@ -74,6 +82,7 @@ async fn main() -> Result<()> {
                 SetSilencer::default().boxed()
             })
         }))
+        .await?
         .await?;
     // ANCHOR_END: each_boxed
 

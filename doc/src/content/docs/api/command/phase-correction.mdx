@@ -41,7 +41,7 @@ import { excerpt } from "@lib/excerpt";
 保存が終わると, [`Synchronize`](/tixel-sdk/api/command/synchronize/) と同じ手順でデバイス間を揃え直してから再開します.
 
 保存した位相補正は電源投入時に自動では読み込まれません.
-使うときは, `open` の後に `Controller::restore_phase_correction()` を 1 度呼びます.
+使うときは, `open` の後に以下のように 1 度読み込みます.
 
 <CodeTabs rust={excerpt(fullSample, "restore")} python={excerpt(pyFullSample, "restore")} csharp={excerpt(csFullSample, "restore")} />
 

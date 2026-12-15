@@ -12,13 +12,13 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let config = SamplingConfig::FREQ_4K;
     let mut data = modulation_buffer();
     sine(150 * Hz, &SineOption::default(), config, &mut data)?;
 
-    client.send(Modulation::new(config, &data)).await?;
+    client.send(Modulation::new(config, &data)).await?.await?;
 
     // HIDE
     Ok(())
