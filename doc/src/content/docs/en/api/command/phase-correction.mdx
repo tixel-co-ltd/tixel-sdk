@@ -41,7 +41,7 @@ The output stops while storing.
 Once storing is done, it resumes after realigning the devices with the same procedure as [`Synchronize`](/tixel-sdk/en/api/command/synchronize/).
 
 A stored phase correction is not loaded automatically at power-on.
-To use it, call `Controller::restore_phase_correction()` once after `open`.
+To use it, load it once after `open` as follows.
 
 <CodeTabs rust={excerpt(fullSample, "restore")} python={excerpt(pyFullSample, "restore")} csharp={excerpt(csFullSample, "restore")} />
 

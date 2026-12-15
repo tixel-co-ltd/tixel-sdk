@@ -10,14 +10,14 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let mut table = SetPulseWidthTable::empty_table();
     for (width, i) in table.iter_mut().zip(0..) {
         *width = PulseWidth::from_duty(i as f32 / 255.0 / 2.0)?;
     }
 
-    client.send(SetPulseWidthTable { table }).await?;
+    client.send(SetPulseWidthTable { table }).await?.await?;
 
     // HIDE
     Ok(())

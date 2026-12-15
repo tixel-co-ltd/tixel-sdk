@@ -9,9 +9,9 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
-    client.send(ReleaseFailsafe).await?;
+    client.send(ReleaseFailsafe).await?.await?;
 
     // HIDE
     Ok(())

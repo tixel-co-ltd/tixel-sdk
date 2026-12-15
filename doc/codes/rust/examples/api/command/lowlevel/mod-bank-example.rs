@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let mut data = modulation_buffer();
     sine(
@@ -30,6 +30,7 @@ async fn main() -> anyhow::Result<()> {
             offset: 0,
             data: &data,
         })
+        .await?
         .await?;
     client
         .send(ConfigModulation {
@@ -38,12 +39,14 @@ async fn main() -> anyhow::Result<()> {
             size: data.len(),
             loop_behavior: LoopBehavior::Infinite,
         })
+        .await?
         .await?;
     client
         .send(ActivateModulationBank {
             bank,
             transition_mode: TransitionMode::Immediate,
         })
+        .await?
         .await?;
 
     // HIDE

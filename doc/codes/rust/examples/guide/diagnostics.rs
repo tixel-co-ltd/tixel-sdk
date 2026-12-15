@@ -1,5 +1,6 @@
 use anyhow::Result;
 
+use tixel_rs::commands::{Heartbeat, ReadFirmwareVersion};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::{Controller, TransportOption};
 
@@ -9,13 +10,15 @@ async fn main() -> Result<()> {
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: version
-    for (device, fw) in controller.read_firmware_version().await?.iter().enumerate() {
+    let versions = controller.send(ReadFirmwareVersion).await?.await?;
+    for (device, fw) in versions.iter().enumerate() {
         println!("device {device}: firmware = {fw}");
     }
     // ANCHOR_END: version
 
     // ANCHOR: heartbeat
-    for (device, health) in controller.heartbeat().await?.iter().enumerate() {
+    let health = controller.send(Heartbeat).await?.await?;
+    for (device, health) in health.iter().enumerate() {
         match health {
             Ok(()) => println!("device {device}: ok"),
             Err(e) => println!("device {device}: {e}"),

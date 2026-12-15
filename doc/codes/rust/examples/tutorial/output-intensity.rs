@@ -10,7 +10,7 @@ use tixel_rs::{Controller, TransportOption, offset};
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let controller = Controller::open(&geometry, &TransportOption::default()).await?;
-    controller.send(SetSilencer::default()).await?;
+    controller.send(SetSilencer::default()).await?.await?;
 
     let target = geometry.center() + offset(0.0 * mm, 0.0 * mm, 150.0 * mm);
     let wavelength = tixel_rs_pattern::wavelength(340.0 * m / s);
@@ -19,7 +19,10 @@ async fn main() -> Result<()> {
     let mut phases = geometry.phase_buffer();
     tixel_rs_pattern::focus(&geometry, target, wavelength, &mut phases);
     let intensities = vec![vec![Intensity(0x80); Tixel::NUM_TRANSDUCERS]; geometry.num_devices()];
-    controller.send(Pattern::new(&phases, &intensities)).await?;
+    controller
+        .send(Pattern::new(&phases, &intensities))
+        .await?
+        .await?;
     // ANCHOR_END: pattern_intensity
 
     // ANCHOR: modulation
@@ -37,11 +40,13 @@ async fn main() -> Result<()> {
     )?;
     controller
         .send(Modulation::new(config, &modulation))
+        .await?
         .await?;
     // ANCHOR_END: modulation
 
     controller
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
+        .await?
         .await?;
     Ok(())
 }

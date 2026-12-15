@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
     // HIDE_END
     let geometry = Geometry::new(vec![Tixel::default()]);
     let option = TransportOption::default();
-    let mut client = Client::open(&geometry, &option).await?;
+    let client = Client::open(&geometry, &option).await?;
 
     let mut phases = geometry.phase_buffer();
     focus(
@@ -22,10 +22,14 @@ async fn main() -> anyhow::Result<()> {
         &mut phases,
     );
 
-    client.send(Pattern::new(&phases, Intensity::MAX)).await?;
+    client
+        .send(Pattern::new(&phases, Intensity::MAX))
+        .await?
+        .await?;
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
+        .await?
         .await?;
 
     // HIDE

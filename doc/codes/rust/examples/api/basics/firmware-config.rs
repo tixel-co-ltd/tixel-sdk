@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 
+use tixel_rs::commands::{ReadConfig, SetConfig};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::{Controller, FirmwareConfig, TransportOption};
 
@@ -15,9 +16,9 @@ async fn main() -> Result<()> {
         failsafe_host_timeout: Some(Duration::from_secs(1)),
         ..FirmwareConfig::default()
     };
-    controller.set_config(config).await?;
+    controller.send(SetConfig(config)).await?.await?;
 
-    let configs: Vec<FirmwareConfig> = controller.read_config().await?;
+    let configs: Vec<FirmwareConfig> = controller.send(ReadConfig).await?.await?;
     // ANCHOR_END: api
 
     let _ = configs;

@@ -28,6 +28,9 @@ There is no upper limit on the wait; wrap it in `tokio::time::timeout` or the li
 
 <CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
+In Rust, send `Synchronize` on its own with `send`.
+It cannot be combined with other commands (in a tuple, a `Vec` or `each`), and it cannot be sent to a single device (`controller().device(i).send(..)`).
+
 ## Example
 
 <CodeTabs rust={excerpt(fullSample)} python={excerpt(pyFullSample)} csharp={excerpt(csFullSample)} />

@@ -7,6 +7,7 @@ srcPath: crates/tixel-rs/src/client.rs
 ---
 
 import CodeTabs from "@components/CodeTabs.astro";
+import { Code } from "astro-expressive-code/components";
 import Install from "@components/Install.astro";
 import { excerpt } from "@lib/excerpt";
 import methods from "@codes/rust/examples/api/basics/client.rs?raw";
@@ -31,26 +32,86 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 
 <CodeTabs rust={excerpt(methods, "api")} python={excerpt(pyMethods, "api")} csharp={excerpt(csMethods, "api")} />
 
-| Method                    | async | Returns                               | Description                                                |
-| ------------------------- | :---: | ------------------------------------- | ---------------------------------------------------------- |
-| `num_devices()`           | —     | `usize`                               | Number of connected devices                                 |
-| `geometry()`              | —     | `&Geometry`                           | Physical layout of the devices given at open time            |
-| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>` | Firmware version of each device                              |
-| `send(cmd)`               | ✓     | `Result<(), Error>`                   | Send a command                                             |
-| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                   | Send a command faster than `send` (see [streaming](#streaming)) |
-| `controller()`            | —     | `&Arc<Controller>`                    | The underlying `Controller`                                |
+| Method                    | async | Returns                                                 | Description                                                |
+| ------------------------- | :---: | ------------------------------------------------------- | ---------------------------------------------------------- |
+| `num_devices()`           | —     | `usize`                                                 | Number of connected devices                                 |
+| `geometry()`              | —     | `&Geometry`                                             | Physical layout of the devices given at open time            |
+| `send(req)`               | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request (see [Sending and replies](#sending-and-replies)) |
+| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                   | Firmware version of each device (Python / C# only. In Rust, `send(ReadFirmwareVersion)`) |
+| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                                     | Send a command faster than `send` (Python / C# only. See [streaming](#streaming)) |
+| `controller()`            | —     | `&Arc<Controller>`                                      | The underlying `Controller`                                |
 
-If a firmware update failed partway, `read_firmware_version()` returns a `FirmwareVersionMismatch` error.
+If a firmware update failed partway, reading the firmware version returns a `FirmwareVersionMismatch` error.
 In that case, update the firmware again with [`tixel-firmware-updater`](/tixel-sdk/en/guide/console/).
 
-<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
+## Sending and replies
+
+<CodeTabs>
+<Fragment slot="rust">
+<Code code={excerpt(sample, "api")} lang="rust" />
+
+`send` is awaited in two stages.
+`send(..).await?` returns once the data has been sent, and gives a future that waits for the reply.
+Awaiting this future returns the reply once every device has replied.
+Writing `send(..).await?.await?` waits for the reply before moving on.
+To keep sending without waiting for replies, see [streaming](#streaming).
+
+If the future is dropped without being awaited, the reply is discarded unread.
+In that case, you do not receive an `Err` even if a device returns an error.
+
+The reply to a command is `()`.
+To read state, send one of the following requests with `send`.
+The reply is a `Vec` ordered by device.
+
+| Request               | Reply                    | Description                                                  |
+| --------------------- | ------------------------ | ------------------------------------------------------------ |
+| `ReadFirmwareVersion` | `Vec<FirmwareVersion>`   | Firmware version of each device                               |
+| `ReadDeviceInfo`      | `Vec<DeviceInfo>`        | Serial number and bootloader version of each device           |
+| `Heartbeat`           | `Vec<Result<(), Error>>` | Health of each device. A device with a problem is `Err`       |
+| `ReadSyncStatus`      | `Vec<SyncStatus>`        | [Time synchronization](/tixel-sdk/en/guide/time-sync/) state of each device |
+| `ReadConfig`          | `Vec<FirmwareConfig>`    | `FirmwareConfig` of each device (see [failsafe](/tixel-sdk/en/guide/failsafe/)) |
+
+`controller().device(i).send(..)` sends only to the `i`-th device.
+The reply is that device's alone, not a `Vec` (e.g. the reply to `ReadFirmwareVersion` is a `FirmwareVersion`).
+It panics if `i` is not less than the number of connected devices.
+[`Synchronize`](/tixel-sdk/en/api/command/synchronize/) cannot be sent to a single device.
+</Fragment>
+<Fragment slot="python">
+<Code code={excerpt(pySample, "api")} lang="python" />
+</Fragment>
+<Fragment slot="csharp">
+<Code code={excerpt(csSample, "api")} lang="csharp" />
+</Fragment>
+</CodeTabs>
 
 ## streaming
 
+<CodeTabs>
+<Fragment slot="rust">
+If you keep the future returned by `send` instead of awaiting it, you can send the next command without waiting for the reply.
+Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
+
+<Code code={excerpt(sample, "streaming")} lang="rust" />
+
+The future keeps borrowing the buffers the command borrows (such as `phases` in `Pattern::new(&phases, ..)`).
+While you hold the future, you cannot modify those buffers.
+To keep sending while changing the data, use a separate buffer for each send whose reply you have not awaited yet.
+
+Large commands such as Modulation or STM are also sent fast with a single `send`.
+</Fragment>
+<Fragment slot="python">
 `send_streaming` sends commands faster than `send`.
 Use it to send large commands such as Modulation or STM.
 
-<CodeTabs rust={excerpt(sample, "streaming")} python={excerpt(pySample, "streaming")} csharp={excerpt(csSample, "streaming")} />
+<Code code={excerpt(pySample, "streaming")} lang="python" />
+</Fragment>
+<Fragment slot="csharp">
+`send_streaming` sends commands faster than `send`.
+Use it to send large commands such as Modulation or STM.
+
+<Code code={excerpt(csSample, "streaming")} lang="csharp" />
+</Fragment>
+</CodeTabs>
 
 ## each
 
