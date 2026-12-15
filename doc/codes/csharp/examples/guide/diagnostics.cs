@@ -14,7 +14,7 @@ internal static class Sample
         using var client = await Client.OpenAsync(geometry, new TransportOption());
 
         // ANCHOR: version
-        var versions = await client.ReadFirmwareVersionAsync();
+        var versions = await client.SendAsync(new ReadFirmwareVersion());
         for (var device = 0; device < versions.Count; device++)
         {
             Console.WriteLine($"device {device}: firmware = {versions[device]}");

@@ -16,9 +16,9 @@ internal static class Sample
         {
             FailsafeHostTimeout = TimeSpan.FromSeconds(1),
         };
-        await client.SetConfigAsync(config);
+        await client.SendAsync(new SetConfig(config));
 
-        var configs = await client.ReadConfigAsync();
+        var configs = await client.SendAsync(new ReadConfig());
         // ANCHOR_END: api
     }
 }

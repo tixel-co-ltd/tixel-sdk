@@ -19,16 +19,17 @@ internal static class Sample
         var numDevices = client.NumDevices;
         var clientGeometry = client.Geometry;
 
-        var firmware = await client.ReadFirmwareVersionAsync();
-
         await client.SendAsync(new Pattern(phases, intensities));
         var reply = await client.SubmitAsync(new Pattern(phases, intensities));
         await reply;
+
+        var firmware = await client.SendAsync(new ReadFirmwareVersion());
+        var firmware0 = await client.Device(0).SendAsync(new ReadFirmwareVersion());
         // ANCHOR_END: api
 
         // ANCHOR: controller
-        await client.StorePhaseCorrectionAsync();
-        await client.RestorePhaseCorrectionAsync();
+        await client.SendAsync(new StorePhaseCorrection());
+        await client.SendAsync(new RestorePhaseCorrection());
         await client.SendAsync(new ConfigureFociGeometry());
         // ANCHOR_END: controller
     }

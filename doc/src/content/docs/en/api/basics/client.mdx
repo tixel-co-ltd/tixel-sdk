@@ -38,7 +38,7 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `geometry()`              | —     | `&Geometry`                                             | Physical layout of the devices given at open time            |
 | `send(req)`               | ✓     | `Result<_, Error>`                                      | Send a command or a read request and wait for the reply (see [Sending and replies](#sending-and-replies)) |
 | `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request and return a future that waits for the reply (see [streaming](#streaming)) |
-| `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                   | Firmware version of each device (Python / C# only. In Rust, `send(ReadFirmwareVersion)`) |
+| `device(i)`               | —     | `DeviceController<'_>`                                  | Send only to the `i`-th device (see [Sending and replies](#sending-and-replies)) |
 | `controller()`            | —     | `&Arc<Controller>`                                      | The underlying `Controller`                                |
 
 If a firmware update failed partway, reading the firmware version returns a `FirmwareVersionMismatch` error.
@@ -46,35 +46,44 @@ In that case, update the firmware again with [`tixel-firmware-updater`](/tixel-s
 
 ## Sending and replies
 
-<CodeTabs>
-<Fragment slot="rust">
-<Code code={excerpt(sample, "api")} lang="rust" />
+<CodeTabs rust={excerpt(sample, "api")} python={excerpt(pySample, "api")} csharp={excerpt(csSample, "api")} />
 
-`send` returns the reply once every device has replied.
+`send` returns once every device has replied.
 To keep sending without waiting for replies, see [streaming](#streaming).
 
-The reply to a command is `()`.
 To read state, send one of the following requests with `send`.
-The reply is a `Vec` ordered by device.
+The reply is a list ordered by device.
 
-| Request               | Reply                    | Description                                                  |
-| --------------------- | ------------------------ | ------------------------------------------------------------ |
-| `ReadFirmwareVersion` | `Vec<FirmwareVersion>`   | Firmware version of each device                               |
-| `ReadDeviceInfo`      | `Vec<DeviceInfo>`        | Serial number and bootloader version of each device           |
-| `Heartbeat`           | `Vec<Result<(), Error>>` | Health of each device. A device with a problem is `Err`       |
-| `ReadSyncStatus`      | `Vec<SyncStatus>`        | [Time synchronization](/tixel-sdk/en/guide/time-sync/) state of each device |
-| `ReadConfig`          | `Vec<FirmwareConfig>`    | `FirmwareConfig` of each device (see [failsafe](/tixel-sdk/en/guide/failsafe/)) |
+| Request               | Reply of each device | Description                                                  |
+| --------------------- | -------------------- | ------------------------------------------------------------ |
+| `ReadFirmwareVersion` | `FirmwareVersion`    | Firmware version                                             |
+| `ReadDeviceInfo`      | `DeviceInfo`         | Serial number and bootloader version                         |
+| `Heartbeat`           | Whether it has a problem | Health                                                   |
+| `ReadSyncStatus`      | `SyncStatus`         | [Time synchronization](/tixel-sdk/en/guide/time-sync/) state |
+| `ReadConfig`          | `FirmwareConfig`     | `FirmwareConfig` (see [failsafe](/tixel-sdk/en/guide/failsafe/)) |
 
-`controller().device(i).send(..)` sends only to the `i`-th device.
-The reply is that device's alone, not a `Vec` (e.g. the reply to `ReadFirmwareVersion` is a `FirmwareVersion`).
+`device(i).send(..)` sends only to the `i`-th device.
+The reply is that device's alone, not a list (e.g. the reply to `ReadFirmwareVersion` is a `FirmwareVersion`).
+[`Synchronize`](/tixel-sdk/en/api/command/synchronize/) and [`StorePhaseCorrection`](/tixel-sdk/en/api/command/phase-correction/) cannot be sent to a single device.
+
+<CodeTabs>
+<Fragment slot="rust">
+The reply to a command is `()`, and the reply to a read is a `Vec`.
+In the reply to `Heartbeat`, a healthy device is `Ok(())` and a device with a problem is `Err`.
 It panics if `i` is not less than the number of connected devices.
-[`Synchronize`](/tixel-sdk/en/api/command/synchronize/) cannot be sent to a single device.
+Passing a request that cannot go to a single device to `device(i).send(..)` is a compile error.
 </Fragment>
 <Fragment slot="python">
-<Code code={excerpt(pySample, "api")} lang="python" />
+The reply to a command is `None`, and the reply to a read is a `list`.
+In the reply to `Heartbeat`, a healthy device is `None` and a device with a problem is its exception.
+It raises `IndexError` if `i` is not less than the number of connected devices.
+Passing a request that cannot go to a single device to `device(i).send(..)` raises `TypeError`.
 </Fragment>
 <Fragment slot="csharp">
-<Code code={excerpt(csSample, "api")} lang="csharp" />
+`SendAsync` of a command returns a `Task`, and the reply to a read is an `IReadOnlyList<T>`.
+In the reply to `Heartbeat`, a healthy device is `null` and a device with a problem is a `TixelException`.
+It throws `ArgumentOutOfRangeException` if `i` is not less than the number of connected devices.
+Passing a request that cannot go to a single device to `Device(i).SendAsync(..)` is a compile error.
 </Fragment>
 </CodeTabs>
 

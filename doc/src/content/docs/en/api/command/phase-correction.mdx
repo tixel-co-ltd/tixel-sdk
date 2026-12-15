@@ -36,7 +36,7 @@ The phase correction can be stored in the devices.
 
 <CodeTabs rust={excerpt(fullSample, "store")} python={excerpt(pyFullSample, "store")} csharp={excerpt(csFullSample, "store")} />
 
-`Controller::store_phase_correction()` stores the current phase correction.
+`StorePhaseCorrection` stores the current phase correction.
 The output stops while storing.
 Once storing is done, it resumes after realigning the devices with the same procedure as [`Synchronize`](/tixel-sdk/en/api/command/synchronize/).
 

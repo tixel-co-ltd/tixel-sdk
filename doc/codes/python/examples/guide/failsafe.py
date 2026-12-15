@@ -1,7 +1,7 @@
 import asyncio
 
 from tixel import Client, Duration, FirmwareConfig, TixelError, TransportOption
-from tixel.commands import ReleaseFailsafe
+from tixel.commands import ReadFirmwareVersion, ReleaseFailsafe, SetConfig
 from tixel.geometry import Geometry, Tixel
 
 
@@ -10,10 +10,12 @@ async def main() -> None:
     client = await Client.open(geometry, TransportOption())
 
     # ANCHOR: config
-    await client.set_config(
-        FirmwareConfig(
-            failsafe_host_timeout=Duration.from_millis(500),
-            failsafe_ptp_unlock_timeout=Duration.from_secs(3),
+    await client.send(
+        SetConfig(
+            FirmwareConfig(
+                failsafe_host_timeout=Duration.from_millis(500),
+                failsafe_ptp_unlock_timeout=Duration.from_secs(3),
+            )
         )
     )
     # ANCHOR_END: config
@@ -23,7 +25,7 @@ async def main() -> None:
         while True:
             await asyncio.sleep(0.1)
             try:
-                await asyncio.wait_for(client.read_firmware_version(), timeout=0.1)
+                await asyncio.wait_for(client.send(ReadFirmwareVersion()), timeout=0.1)
             except (TixelError, TimeoutError) as e:
                 print(f"keepalive failed: {e!r}")
 
