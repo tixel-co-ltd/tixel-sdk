@@ -40,7 +40,9 @@ impl Harness {
     }
 
     pub(crate) fn send<C: Command>(&mut self, cmd: C) {
-        self.runtime.block_on(self.controller.send(cmd)).unwrap();
+        self.runtime
+            .block_on(async { self.controller.send(cmd).await?.await })
+            .unwrap();
         self.transport.advance(SETTLE, |_| {});
     }
 

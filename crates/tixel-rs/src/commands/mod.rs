@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 mod modulation;
 pub(crate) mod operation;
 mod pattern;
+mod read;
+mod request;
 pub(crate) mod stm;
 
 pub use modulation::Modulation;
@@ -16,6 +18,13 @@ pub use operation::{
     WritePatternPhase,
 };
 pub use pattern::{Pattern, PatternEncoding};
+pub use read::{
+    EnableSync, Heartbeat, ReadConfig, ReadDeviceInfo, ReadFirmwareVersion, ReadSyncStatus,
+    RestorePhaseCorrection, SetConfig,
+};
+#[doc(hidden)]
+pub use request::{CheckAll, Decode, Replies, Single, expand_instruction};
+pub use request::{Request, ToAll, ToOne};
 pub use stm::{FociStm, FociStmOption, PatternStm, PatternStmOption, StmIntensity};
 
 pub use crate::datagram::{Each, Expansion, each};

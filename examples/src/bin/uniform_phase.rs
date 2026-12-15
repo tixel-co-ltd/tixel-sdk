@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use tixel_rs::Controller;
-use tixel_rs::commands::{Modulation, Pattern, SetSilencer};
+use tixel_rs::commands::{Modulation, Pattern, ReadFirmwareVersion, SetSilencer};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::value::{Intensity, Phase, SamplingConfig};
 use tixel_rs::{Interface, TransportOption};
@@ -23,7 +23,13 @@ async fn main() -> Result<()> {
     let client = Controller::open(&geometry, &link).await?;
 
     println!("devices: {}", client.num_devices());
-    for (i, fw) in client.read_firmware_version().await?.iter().enumerate() {
+    for (i, fw) in client
+        .send(ReadFirmwareVersion)
+        .await?
+        .await?
+        .iter()
+        .enumerate()
+    {
         println!("device {i}: firmware version = {fw}");
     }
 
@@ -38,6 +44,7 @@ async fn main() -> Result<()> {
             Pattern::new(&phases, Intensity::MAX),
             Modulation::new(SamplingConfig::FREQ_4K, &modulation),
         ))
+        .await?
         .await?;
 
     println!(
@@ -50,6 +57,7 @@ async fn main() -> Result<()> {
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
+        .await?
         .await?;
     Ok(())
 }

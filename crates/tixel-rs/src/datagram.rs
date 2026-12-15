@@ -6,8 +6,9 @@ use tixel_rs_core::protocol::Tag;
 
 use crate::commands::operation::Timing;
 use crate::commands::{Command, Distribution, Operation};
+use crate::commands::{Decode, Request};
 use crate::error::{Error, PayloadError, SilencerAxis};
-use crate::instruction::PATTERN_DIVIDER_HOLD;
+use crate::instruction::{Instruction, PATTERN_DIVIDER_HOLD};
 use tixel_protocol::MOD_DIVIDER_HOLD;
 
 #[derive(Clone, Debug, Default)]
@@ -24,17 +25,35 @@ impl Frames {
     }
 
     pub fn encode_into(&mut self, geometry: &Geometry, cmd: impl Command) -> Result<(), Error> {
+        self.expand_with(geometry, |expansion| expansion.push(cmd).map(|_| ()))
+    }
+
+    pub(crate) fn encode_request<R: Request>(
+        geometry: &Geometry,
+        request: R,
+    ) -> Result<(Self, impl Decode<Reply = R::Reply>), Error> {
+        let mut frames = Self::default();
+        let decoder = frames.expand_with(geometry, |expansion| request.expand(expansion))?;
+        Ok((frames, decoder))
+    }
+
+    fn expand_with<D>(
+        &mut self,
+        geometry: &Geometry,
+        expand: impl FnOnce(&mut Expansion<'_>) -> Result<D, Error>,
+    ) -> Result<D, Error> {
         self.frames.clear();
         self.timings.clear();
-        let encoded = Expansion {
+        let encoded = expand(&mut Expansion {
             geometry,
             frames: self,
             device: None,
             next_frame: 0,
-        }
-        .push(cmd)
-        .map(|_| ())
-        .and_then(|()| check_silencer(&self.timings, geometry.num_devices()));
+            fence: false,
+        })
+        .and_then(|decoder| {
+            check_silencer(&self.timings, geometry.num_devices()).map(|()| decoder)
+        });
         if encoded.is_err() {
             self.frames.clear();
         }
@@ -66,6 +85,7 @@ impl Frames {
                     self.frames.push(FrameEntry {
                         dist: Distribution::PerDevice,
                         datagrams: alloc::vec![Datagram::NOP; geometry.num_devices()],
+                        kind: FrameKind::Normal,
                     });
                 }
                 self.frames[index].datagrams[device] = encode(&geometry[device])?;
@@ -79,7 +99,11 @@ impl Frames {
                         .map(encode)
                         .collect::<Result<Vec<_>, Error>>()?,
                 };
-                self.frames.push(FrameEntry { dist, datagrams });
+                self.frames.push(FrameEntry {
+                    dist,
+                    datagrams,
+                    kind: FrameKind::Normal,
+                });
             }
         }
         self.timings
@@ -102,6 +126,7 @@ impl Frames {
         self.frames.get(index).map(|entry| Frame {
             dist: entry.dist,
             datagrams: &entry.datagrams,
+            kind: entry.kind,
         })
     }
 
@@ -118,12 +143,21 @@ impl Frames {
 struct FrameEntry {
     dist: Distribution,
     datagrams: Vec<Datagram>,
+    kind: FrameKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FrameKind {
+    Normal,
+    Fenced,
+    Synchronize,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
     dist: Distribution,
     datagrams: &'a [Datagram],
+    kind: FrameKind,
 }
 
 impl<'a> Frame<'a> {
@@ -143,6 +177,10 @@ impl<'a> Frame<'a> {
             Distribution::Broadcast => &self.datagrams[0],
             Distribution::PerDevice => &self.datagrams[device],
         }
+    }
+
+    pub(crate) fn kind(&self) -> FrameKind {
+        self.kind
     }
 }
 
@@ -193,6 +231,7 @@ pub struct Expansion<'g> {
     frames: &'g mut Frames,
     device: Option<usize>,
     next_frame: usize,
+    fence: bool,
 }
 
 impl<'g> Expansion<'g> {
@@ -233,6 +272,7 @@ impl<'g> Expansion<'g> {
                 frames: self.frames,
                 device: Some(device.idx()),
                 next_frame: start,
+                fence: false,
             };
             let pushed = per_device.push(cmd).map(|_| ());
             end = end.max(per_device.next_frame);
@@ -243,6 +283,56 @@ impl<'g> Expansion<'g> {
         }
         self.next_frame = end;
         Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn push_instruction<I: Instruction>(
+        &mut self,
+        instruction: &I,
+        dist: Distribution,
+    ) -> Result<(), Error> {
+        if self.geometry.is_empty() {
+            return Err(PayloadError::EmptyGeometry.into());
+        }
+        let mut payload = BytesMut::new();
+        instruction.serialize(&mut payload);
+        let datagram = Datagram {
+            tag: I::tag(),
+            payload: payload.freeze(),
+        };
+        let datagrams = match dist {
+            Distribution::Broadcast => alloc::vec![datagram],
+            Distribution::PerDevice => alloc::vec![datagram; self.geometry.num_devices()],
+        };
+        self.push_entry(FrameEntry {
+            dist,
+            datagrams,
+            kind: FrameKind::Normal,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn fence(&mut self) {
+        self.fence = true;
+    }
+
+    pub(crate) fn push_synchronize(&mut self) {
+        self.push_entry(FrameEntry {
+            dist: Distribution::Broadcast,
+            datagrams: alloc::vec![Datagram {
+                tag: Tag::ArrayRealign,
+                payload: Bytes::new(),
+            }],
+            kind: FrameKind::Synchronize,
+        });
+    }
+
+    fn push_entry(&mut self, mut entry: FrameEntry) {
+        if core::mem::take(&mut self.fence) {
+            entry.kind = FrameKind::Fenced;
+        }
+        self.frames.frames.push(entry);
+        self.next_frame += 1;
     }
 }
 

@@ -54,6 +54,7 @@ async fn main() -> Result<()> {
                 option: FociStmOption::default(),
             },
         ))
+        .await?
         .await?;
 
     println!(
@@ -64,6 +65,7 @@ async fn main() -> Result<()> {
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
+        .await?
         .await?;
     Ok(())
 }

@@ -72,6 +72,63 @@ pub use tixel_protocol::{
 use alloc::vec::Vec;
 use core::net::Ipv6Addr;
 
+crate::instruction_request!(read:
+    ArrayChangePatternBank,
+    ArrayConfigFociPattern,
+    ArrayConfigFociTransducers,
+    ArrayConfigPattern,
+    ArrayEcho,
+    ArrayHeartbeat,
+    ArrayReadDeviceInfo,
+    ArrayReadFirmwareVersion,
+    ArrayReadLastFault,
+    ArrayReadPhaseCorrection,
+    ArrayReadRelayDiag,
+    ArrayReadSyncDiag,
+    ArrayWriteOutputMask,
+    ArrayWritePatternFoci,
+    ArrayWritePatternIntensity,
+    ArrayWritePatternPacked,
+    ArrayWritePatternPhase,
+    ArrayWritePhaseCorrection,
+    Echo,
+    GatewayReadConfig,
+    GatewayReadLastFault,
+    ReadDeviceInfo,
+    ReadFirmwareVersion,
+    ReadSyncStatus,
+    ReadUnitInfo,
+);
+
+crate::instruction_request!(ack:
+    ArrayCheckFirmwareBuf,
+    ArrayClear,
+    ArrayClearDiag,
+    ArrayCommitFirmwareUpdate,
+    ArrayConfigModulation,
+    ArrayConfigSilencer,
+    ArrayFlashFirmware,
+    ArrayInit,
+    ArrayRealign,
+    ArrayRestorePhaseCorrection,
+    ArrayStorePhaseCorrection,
+    ArrayUpdateFirmware,
+    ArrayWriteFirmwareBuf,
+    ArrayWriteModulationBuf,
+    ArrayWritePulseWidthBuf,
+    EnableSync,
+    EnableSyncAt,
+    GatewayCheckFirmwareBuf,
+    GatewayCommitFirmwareUpdate,
+    GatewayFlashFirmware,
+    GatewayResetArray,
+    GatewaySetConfig,
+    GatewayWriteFirmwareBuf,
+    ReleaseFailsafe,
+);
+
+crate::instruction_request!(ack_one: GatewayReboot, GatewayUpdateFirmware);
+
 use bytes::{Bytes, BytesMut};
 use tixel_rs_core::protocol::{ErrorKind, TixelHeader};
 

@@ -1,8 +1,8 @@
 use std::time::Duration;
 
+use tixel_rs::Controller;
 use tixel_rs::commands::Command;
 use tixel_rs::common::ULTRASOUND_PERIOD;
-use tixel_rs::{Controller, Frame};
 use tixel_rs_firmware_emulator::EmulatorTransport;
 
 use crate::error::EmulatorError;
@@ -29,12 +29,7 @@ impl Recorder {
     }
 
     pub async fn send<C: Command>(&self, cmd: C) -> Result<(), EmulatorError> {
-        Ok(self.controller.send(cmd).await?)
-    }
-
-    pub async fn send_frame(&self, frame: Frame<'_>) -> Result<(), EmulatorError> {
-        let msg_id = self.controller.send_frame(frame).await?;
-        Ok(self.controller.collect(msg_id).await?.check()?)
+        Ok(self.controller.send(cmd).await?.await?)
     }
 
     pub fn tick(&mut self, tick: Duration) -> Result<(), EmulatorError> {

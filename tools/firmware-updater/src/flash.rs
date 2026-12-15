@@ -3,7 +3,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use bytes::Bytes;
 use crc::{CRC_32_ISCSI, Crc};
-use tixel_rs::instruction::Instruction;
+use tixel_rs::commands::{Request, ToAll};
 use tixel_rs::{Controller, Transport};
 
 use crate::SEND_TIMEOUT;
@@ -21,9 +21,9 @@ pub(crate) trait FlashTarget {
     const FLASH_TIMEOUT: Duration;
     const MAX_RAM_CHUNK: usize;
 
-    type WriteBuf: Instruction;
-    type CheckBuf: Instruction;
-    type Flash: Instruction;
+    type WriteBuf: Request + ToAll;
+    type CheckBuf: Request + ToAll;
+    type Flash: Request + ToAll;
 
     fn write_buf(offset: u32, data: Bytes) -> Self::WriteBuf;
     fn check_buf(expected_crc: u32) -> Self::CheckBuf;

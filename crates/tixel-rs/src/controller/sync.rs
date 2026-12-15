@@ -1,7 +1,7 @@
 use alloc::{vec, vec::Vec};
 use core::time::Duration;
 
-use super::{Controller, NO_DEADLINE};
+use super::Controller;
 use crate::error::Error;
 use crate::instruction::{self, SyncState, SyncStatus};
 use crate::transport::Transport;
@@ -25,21 +25,19 @@ enum Misalignment {
 }
 
 impl<T: Transport> Controller<T> {
-    pub async fn set_sync_enabled(&self, enabled: bool) -> Result<(), Error> {
-        self.request(instruction::EnableSync { enabled }, NO_DEADLINE)
+    async fn set_sync_enabled(&self, enabled: bool) -> Result<(), Error> {
+        self.request(instruction::EnableSync { enabled })
             .await
             .map(|_| ())
     }
 
-    pub async fn read_sync_status(&self) -> Result<Vec<SyncStatus>, Error> {
-        self.request(instruction::ReadSyncStatus, NO_DEADLINE).await
+    async fn read_sync_status(&self) -> Result<Vec<SyncStatus>, Error> {
+        self.request(instruction::ReadSyncStatus).await
     }
 
     pub async fn set_sync_enabled_at(&self, seconds: u64) -> Result<(), Error> {
         for attempt in 1..=ENABLE_AT_ATTEMPTS {
-            let result = self
-                .request(instruction::EnableSyncAt { seconds }, NO_DEADLINE)
-                .await;
+            let result = self.request(instruction::EnableSyncAt { seconds }).await;
             match result {
                 Err(Error::DeviceError {
                     kind: crate::ErrorKind::Busy,
@@ -85,7 +83,7 @@ impl<T: Transport> Controller<T> {
 
     async fn realign_once(&self) -> Result<Option<Misalignment>, Error> {
         self.set_sync_enabled(false).await?;
-        self.request(instruction::ArrayRealign, NO_DEADLINE).await?;
+        self.request(instruction::ArrayRealign).await?;
         let before = self.read_sync_status().await?;
         self.set_sync_enabled(true).await?;
         let (landed, status) = self.await_sync_enable(&before).await?;

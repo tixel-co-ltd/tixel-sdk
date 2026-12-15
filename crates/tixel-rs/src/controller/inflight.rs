@@ -1,14 +1,10 @@
-use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::time::Duration;
 
 use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind, TixelHeader};
 
-use crate::error::Error;
 use crate::instruction::RxFrame;
 use crate::transport::Transport;
-
-use super::{Controller, Response};
 
 pub(crate) const ROUND_TTL: Duration = Duration::from_secs(5);
 
@@ -18,37 +14,6 @@ pub struct DeviceStats {
     pub acked: u64,
     pub device_errors: u64,
     pub timeouts: u64,
-}
-
-#[derive(Debug, Default)]
-pub struct InflightFrames {
-    frames: VecDeque<u16>,
-}
-
-impl InflightFrames {
-    pub fn push(&mut self, msg_id: u16) {
-        self.frames.push_back(msg_id);
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.frames.len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.frames.is_empty()
-    }
-
-    pub async fn collect_oldest<T: Transport>(
-        &mut self,
-        controller: &Controller<T>,
-    ) -> Result<Option<Response>, Error> {
-        match self.frames.pop_front() {
-            Some(msg_id) => controller.collect(msg_id).await.map(Some),
-            None => Ok(None),
-        }
-    }
 }
 
 struct Round<I> {
@@ -79,6 +44,11 @@ impl<T: Transport> Rounds<T> {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.rounds.len()
+    }
+
     pub(crate) fn stats(&self) -> Vec<DeviceStats> {
         self.stats.clone()
     }
@@ -101,8 +71,7 @@ impl<T: Transport> Rounds<T> {
         msg_id: u16,
         units: Vec<usize>,
         windowed: bool,
-        keep: bool,
-        expires_at: Option<T::Instant>,
+        expires_at: T::Instant,
     ) {
         if windowed {
             for &unit in &units {
@@ -116,8 +85,8 @@ impl<T: Transport> Rounds<T> {
             outstanding: units,
             replies: Vec::new(),
             windowed,
-            keep,
-            expires_at,
+            keep: true,
+            expires_at: Some(expires_at),
         });
     }
 
@@ -164,6 +133,9 @@ impl<T: Transport> Rounds<T> {
         round.outstanding.retain(|&u| u != unit);
         if round.keep {
             round.replies.push((unit, frame()));
+            if round.outstanding.is_empty() {
+                round.expires_at = None;
+            }
         } else if round.outstanding.is_empty() {
             self.rounds.swap_remove(index);
         }

@@ -9,7 +9,7 @@ use tixel_rs_core::protocol::FirmwareVersion;
 
 use crate::flash::{FlashTarget, flash_image, recovery_hint};
 use crate::report::{self, log};
-use crate::retry::{retry, send_with_retry};
+use crate::retry::{request, request_to, retry, send_with_retry};
 use crate::{RESTART_WEIGHT, SEND_TIMEOUT, UPDATE_FIRMWARE_TIMEOUT, chunks, folded, triple_eq};
 
 const ARRAY_FLASH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -82,16 +82,19 @@ pub(crate) async fn update_array<L: Transport>(
     flash_image::<ArrayTarget, L>(driver, &section.binary).await?;
 
     report::status("Step 1/2: starting the new firmware");
-    driver
-        .request(instruction::ArrayUpdateFirmware, UPDATE_FIRMWARE_TIMEOUT)
-        .await
-        .context(
-            "Starting the new firmware failed. Every chunk was written, so the devices may have \
-             restarted into the new firmware without confirming it; they roll back to the \
-             previous firmware on the next restart. Re-run tixel-firmware-updater --force: it \
-             confirms the new firmware only when every device reports the bundle version, and \
-             otherwise rolls the devices back and writes the firmware again.",
-        )?;
+    request(
+        driver,
+        instruction::ArrayUpdateFirmware,
+        UPDATE_FIRMWARE_TIMEOUT,
+    )
+    .await
+    .context(
+        "Starting the new firmware failed. Every chunk was written, so the devices may have \
+         restarted into the new firmware without confirming it; they roll back to the \
+         previous firmware on the next restart. Re-run tixel-firmware-updater --force: it \
+         confirms the new firmware only when every device reports the bundle version, and \
+         otherwise rolls the devices back and writes the firmware again.",
+    )?;
 
     tokio::time::sleep(Duration::from_millis(200)).await;
 
@@ -140,7 +143,12 @@ async fn revert_arrays<L: Transport>(driver: &Controller<L>) -> Result<()> {
     report::status("Step 1/2: restarting the devices");
     for idx in 0..driver.units().len() {
         retry(&format!("restart device {idx}"), || {
-            driver.request_to(idx, instruction::GatewayResetArray, ARRAY_FLASH_TIMEOUT)
+            request_to(
+                driver,
+                idx,
+                instruction::GatewayResetArray,
+                ARRAY_FLASH_TIMEOUT,
+            )
         })
         .await?;
     }
