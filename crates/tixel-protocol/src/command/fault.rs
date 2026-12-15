@@ -31,8 +31,9 @@ pub enum FaultKind {
     /// the measured `clk_sys` and `last_lr` the measured `clk_peri`, both in Hz. Core 1 was never
     /// started, so the module emits no waveform.
     ClockMismatch,
-    /// The bootloader could not prepare the boot and never handed control to the application.
-    /// `last_line` holds the `BootError` it hit: 1 = flash access, 2 = bad state magic.
+    /// The bootloader could not hand control to the application. `last_line` holds one of the
+    /// `BOOT_ERROR_*` codes; for [`BOOT_ERROR_FAULT`] the `last_pc` / `last_lr` / `last_xpsr`
+    /// fields hold the bootloader's exception frame.
     BootloaderPrepare,
     WatchdogReset,
     Unknown(u32),
@@ -57,10 +58,13 @@ impl From<u32> for FaultKind {
 }
 
 /// `last_line` values for [`FaultKind::BootloaderPrepare`]. 1 and 2 mirror `embassy_boot::BootError`;
-/// 3 means the reset vector of the committed ACTIVE image failed the bootloader's check.
+/// 3 means the reset vector of the committed ACTIVE image failed the bootloader's check; 4 means
+/// the crystal oscillator did not start; 5 means the bootloader itself hard faulted.
 pub const BOOT_ERROR_FLASH: u32 = 1;
 pub const BOOT_ERROR_BAD_MAGIC: u32 = 2;
 pub const BOOT_ERROR_INVALID_IMAGE: u32 = 3;
+pub const BOOT_ERROR_CLOCK: u32 = 4;
+pub const BOOT_ERROR_FAULT: u32 = 5;
 
 /// The panic / hard fault record kept across a reset. Both the Gateway and every Array Module
 /// answer their read-last-fault command with this exact record.

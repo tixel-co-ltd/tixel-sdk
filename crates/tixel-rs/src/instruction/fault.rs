@@ -3,8 +3,9 @@ use alloc::vec::Vec;
 
 use bytes::BytesMut;
 use tixel_protocol::{
-    BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_FLASH, BOOT_ERROR_INVALID_IMAGE, FAULT_FILE_BUF_LEN,
-    FaultKind, LaneMap, NUM_BLOCKS_PER_LANE, ReadLastFaultResponse,
+    BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_CLOCK, BOOT_ERROR_FAULT, BOOT_ERROR_FLASH,
+    BOOT_ERROR_INVALID_IMAGE, FAULT_FILE_BUF_LEN, FaultKind, LaneMap, NUM_BLOCKS_PER_LANE,
+    ReadLastFaultResponse,
 };
 use tixel_rs_core::protocol::ErrorKind;
 use zerocopy::FromBytes;
@@ -94,9 +95,14 @@ impl core::fmt::Display for FaultInfo {
                     BOOT_ERROR_FLASH => "flash access",
                     BOOT_ERROR_BAD_MAGIC => "bad state magic",
                     BOOT_ERROR_INVALID_IMAGE => "invalid image",
+                    BOOT_ERROR_CLOCK => "crystal oscillator did not start",
+                    BOOT_ERROR_FAULT => "bootloader fault",
                     _ => "unknown",
                 };
                 write!(f, " ({}, code {})", cause, self.last_line)?;
+                if self.last_line == BOOT_ERROR_FAULT {
+                    write!(f, " at pc=0x{:08x} lr=0x{:08x}", self.last_pc, self.last_lr)?;
+                }
             }
             _ => {}
         }
@@ -211,7 +217,27 @@ mod tests {
         assert!(fault.to_string().ends_with("(flash access, code 1)"));
         fault.last_line = BOOT_ERROR_INVALID_IMAGE;
         assert!(fault.to_string().ends_with("(invalid image, code 3)"));
+        fault.last_line = BOOT_ERROR_CLOCK;
+        assert!(
+            fault
+                .to_string()
+                .ends_with("(crystal oscillator did not start, code 4)")
+        );
         fault.last_line = 7;
         assert!(fault.to_string().ends_with("(unknown, code 7)"));
+    }
+
+    #[test]
+    fn a_bootloader_fault_shows_where_the_bootloader_stopped() {
+        let mut fault = info(FaultKind::BootloaderPrepare);
+        fault.last_line = BOOT_ERROR_FAULT;
+        fault.last_pc = 0x1000_0f12;
+        fault.last_lr = 0x1000_0a01;
+        fault.last_xpsr = 0x6100_0003;
+        assert!(
+            fault
+                .to_string()
+                .ends_with("(bootloader fault, code 5) at pc=0x10000f12 lr=0x10000a01")
+        );
     }
 }
