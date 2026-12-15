@@ -22,7 +22,8 @@ internal static class Sample
         var firmware = await client.ReadFirmwareVersionAsync();
 
         await client.SendAsync(new Pattern(phases, intensities));
-        await client.SendStreamingAsync(new Pattern(phases, intensities));
+        var reply = await client.SubmitAsync(new Pattern(phases, intensities));
+        await reply;
         // ANCHOR_END: api
 
         // ANCHOR: controller

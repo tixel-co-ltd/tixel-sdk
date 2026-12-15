@@ -21,7 +21,8 @@ async def main() -> None:
     firmware = await client.read_firmware_version()
 
     await client.send(Pattern(phases, intensities))
-    await client.send_streaming(Pattern(phases, intensities))
+    reply = await client.submit(Pattern(phases, intensities))
+    await reply
     # ANCHOR_END: api
 
     # ANCHOR: controller

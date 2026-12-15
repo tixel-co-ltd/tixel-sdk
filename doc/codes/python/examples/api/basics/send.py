@@ -43,7 +43,10 @@ async def main() -> None:
     # ANCHOR_END: api
 
     # ANCHOR: streaming
-    await client.send_streaming(Modulation(SamplingConfig.FREQ_4K, modulation))
+    pattern_reply = await client.submit(Pattern(left, intensities))
+    modulation_reply = await client.submit(Modulation(SamplingConfig.FREQ_4K, modulation))
+    await pattern_reply
+    await modulation_reply
     # ANCHOR_END: streaming
 
     # ANCHOR: each

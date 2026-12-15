@@ -24,7 +24,7 @@ async def main() -> None:
             phases.append(buffer)
         intensities = [geometry.intensity_buffer() for _ in phases]
 
-        await client.send_streaming(
+        await client.send(
             PatternStm(
                 SamplingConfig(1.0 * Hz * len(phases)),
                 phases,

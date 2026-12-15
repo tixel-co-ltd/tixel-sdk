@@ -37,9 +37,8 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `num_devices()`           | —     | `usize`                                                 | Number of connected devices                                 |
 | `geometry()`              | —     | `&Geometry`                                             | Physical layout of the devices given at open time            |
 | `send(req)`               | ✓     | `Result<_, Error>`                                      | Send a command or a read request and wait for the reply (see [Sending and replies](#sending-and-replies)) |
-| `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request and return a future that waits for the reply (Rust only. See [streaming](#streaming)) |
+| `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request and return a future that waits for the reply (see [streaming](#streaming)) |
 | `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                   | Firmware version of each device (Python / C# only. In Rust, `send(ReadFirmwareVersion)`) |
-| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                                     | Send a command faster than `send` (Python / C# only. See [streaming](#streaming)) |
 | `controller()`            | —     | `&Arc<Controller>`                                      | The underlying `Controller`                                |
 
 If a firmware update failed partway, reading the firmware version returns a `FirmwareVersionMismatch` error.
@@ -99,16 +98,26 @@ In that case, you do not receive an `Err` even if a device returns an error.
 Large commands such as Modulation or STM are sent fast even with a single `send`.
 </Fragment>
 <Fragment slot="python">
-`send_streaming` sends commands faster than `send`.
-Use it to send large commands such as Modulation or STM.
+`submit` returns once the data has been sent, and gives a future that waits for the reply.
+You can send the next command while holding this future.
+Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 
 <Code code={excerpt(pySample, "streaming")} lang="python" />
+
+If you do not await the future, you do not receive an exception even if a device returns an error.
+
+Large commands such as Modulation or STM are sent fast even with a single `send`.
 </Fragment>
 <Fragment slot="csharp">
-`send_streaming` sends commands faster than `send`.
-Use it to send large commands such as Modulation or STM.
+`SubmitAsync` returns once the data has been sent, and gives a `Task` that waits for the reply.
+You can send the next command while holding this `Task`.
+Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 
 <Code code={excerpt(csSample, "streaming")} lang="csharp" />
+
+If you do not await the `Task`, you do not receive an exception even if a device returns an error.
+
+Large commands such as Modulation or STM are sent fast even with a single `SendAsync`.
 </Fragment>
 </CodeTabs>
 

@@ -40,7 +40,10 @@ internal static class Sample
         // ANCHOR_END: api
 
         // ANCHOR: streaming
-        await client.SendStreamingAsync(new Modulation(SamplingConfig.Freq4k, modulation));
+        var patternReply = await client.SubmitAsync(new Pattern(left, intensities));
+        var modulationReply = await client.SubmitAsync(new Modulation(SamplingConfig.Freq4k, modulation));
+        await patternReply;
+        await modulationReply;
         // ANCHOR_END: streaming
 
         // ANCHOR: each

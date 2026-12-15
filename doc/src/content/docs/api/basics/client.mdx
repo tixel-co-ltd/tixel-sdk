@@ -37,9 +37,8 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `num_devices()`           | —     | `usize`                                                   | 接続中のデバイスの台数                                         |
 | `geometry()`              | —     | `&Geometry`                                               | 接続時のデバイスの物理配置                                   |
 | `send(req)`               | ✓     | `Result<_, Error>`                                        | コマンド・読み出し要求を送信し, 応答を待つ ([送信と応答](#送信と応答) 参照) |
-| `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>`   | コマンド・読み出し要求を送信し, 応答を待つ future を返す (Rust のみ. [streaming](#streaming) 参照) |
+| `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>`   | コマンド・読み出し要求を送信し, 応答を待つ future を返す ([streaming](#streaming) 参照) |
 | `read_firmware_version()` | ✓     | `Result<Vec<FirmwareVersion>, Error>`                     | 各デバイスのファームウェアバージョン (Python / C# のみ. Rust では `send(ReadFirmwareVersion)`) |
-| `send_streaming(cmd)`     | ✓     | `Result<(), Error>`                                       | `send` より速くコマンドを送信する (Python / C# のみ. [streaming](#streaming) 参照) |
 | `controller()`            | —     | `&Arc<Controller>`                                        | 内部の `Controller`                                        |
 
 ファームウェアの更新が途中で失敗していると, ファームウェアバージョンの読み出しは `FirmwareVersionMismatch` エラーになります.
@@ -99,16 +98,26 @@ future を await せずに破棄すると, 応答は読まれずに捨てられ�
 Modulation や STM のように大きなコマンドは, `send` 1 回でも速く送れます.
 </Fragment>
 <Fragment slot="python">
-`send_streaming` は `send` より速くコマンドを送れます.
-Modulation や STM のように大きなコマンドを送るときに使います.
+`submit` は送信を終えると返り, 応答を待つ future を返します.
+この future を持ったまま次のコマンドを送れます.
+続けて送ってから応答をまとめて待つと, 1 つずつ応答を待つより速く送れます.
 
 <Code code={excerpt(pySample, "streaming")} lang="python" />
+
+future を await しないと, デバイスがエラーを返しても例外を受け取れません.
+
+Modulation や STM のように大きなコマンドは, `send` 1 回でも速く送れます.
 </Fragment>
 <Fragment slot="csharp">
-`send_streaming` は `send` より速くコマンドを送れます.
-Modulation や STM のように大きなコマンドを送るときに使います.
+`SubmitAsync` は送信を終えると返り, 応答を待つ `Task` を返します.
+この `Task` を持ったまま次のコマンドを送れます.
+続けて送ってから応答をまとめて待つと, 1 つずつ応答を待つより速く送れます.
 
 <Code code={excerpt(csSample, "streaming")} lang="csharp" />
+
+`Task` を await しないと, デバイスがエラーを返しても例外を受け取れません.
+
+Modulation や STM のように大きなコマンドは, `SendAsync` 1 回でも速く送れます.
 </Fragment>
 </CodeTabs>
 

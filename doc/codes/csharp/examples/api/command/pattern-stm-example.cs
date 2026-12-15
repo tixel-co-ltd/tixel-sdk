@@ -28,7 +28,7 @@ internal static class Sample
             Pattern.Focus(geometry, target, wavelength, phases[i]);
         }
 
-        await client.SendStreamingAsync(new PatternStm(
+        await client.SendAsync(new PatternStm(
             new SamplingConfig(1.0f * Hz * phases.Length),
             phases,
             intensities,
