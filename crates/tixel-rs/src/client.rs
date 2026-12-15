@@ -53,11 +53,15 @@ impl Client {
         self.controller.geometry()
     }
 
-    pub async fn send<R: Request + ToAll>(
+    pub async fn send<R: Request + ToAll>(&self, request: R) -> Result<R::Output, Error> {
+        self.controller.send(request).await
+    }
+
+    pub async fn submit<R: Request + ToAll>(
         &self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Output, Error>>, Error> {
-        self.controller.send(request).await
+        self.controller.submit(request).await
     }
 }
 
@@ -104,9 +108,9 @@ mod tests {
         fn spawnable<F: Future + Send>(_: F) {}
         let _ = |client: Arc<Client>| {
             spawnable(async move {
-                client.send(Clear).await?.await?;
-                client.send(Synchronize).await?.await?;
-                client.send(ReadVersion).await?.await
+                client.send(Clear).await?;
+                client.send(Synchronize).await?;
+                client.send(ReadVersion).await
             })
         };
     }

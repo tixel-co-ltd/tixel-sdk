@@ -237,8 +237,6 @@ mod tests {
         let echoed = controller
             .send(Echo::new(Bytes::from_static(&[1, 2, 3])))
             .await
-            .unwrap()
-            .await
             .unwrap();
 
         assert_eq!(echoed, vec![Bytes::from_static(&[1, 2, 3]); 3]);
@@ -251,7 +249,7 @@ mod tests {
         chain.borrow_mut().silent[1] = true;
 
         let pending = controller
-            .send(Echo::new(Bytes::from_static(&[1])))
+            .submit(Echo::new(Bytes::from_static(&[1])))
             .await
             .unwrap();
         chain.borrow_mut().now_ns += ROUND_TTL.as_nanos() as u64;
@@ -264,12 +262,7 @@ mod tests {
         let (controller, chain) = open_chain(3).await;
         chain.borrow_mut().errors[1] = ErrorKind::Busy;
 
-        let result = controller
-            .device(1)
-            .send(Echo::new(Bytes::new()))
-            .await
-            .unwrap()
-            .await;
+        let result = controller.device(1).send(Echo::new(Bytes::new())).await;
 
         assert!(matches!(
             result,
@@ -286,12 +279,7 @@ mod tests {
         let (controller, _) = open_chain(1).await;
 
         let at_limit = Bytes::from(vec![0x5A; MAX_PAYLOAD_SIZE]);
-        let echoed = controller
-            .send(Echo::new(at_limit.clone()))
-            .await
-            .unwrap()
-            .await
-            .unwrap();
+        let echoed = controller.send(Echo::new(at_limit.clone())).await.unwrap();
         assert_eq!(echoed, vec![at_limit]);
 
         let result = controller
@@ -318,7 +306,7 @@ mod tests {
         let opened_at = chain.borrow().now_ns;
 
         for _ in 0..=ARRAY_PIPELINE_WINDOW {
-            drop(controller.send(ArrayHeartbeat).await.unwrap());
+            drop(controller.submit(ArrayHeartbeat).await.unwrap());
         }
 
         let sent = chain.borrow().sent.clone();
@@ -339,17 +327,17 @@ mod tests {
         let opened_at = chain.borrow().now_ns;
 
         {
-            let pending = pin!(controller.send(ArrayHeartbeat).await.unwrap());
+            let pending = pin!(controller.submit(ArrayHeartbeat).await.unwrap());
             let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
             assert!(pending.poll(&mut cx).is_pending());
         }
         for _ in 1..ARRAY_PIPELINE_WINDOW {
-            drop(controller.send(ArrayHeartbeat).await.unwrap());
+            drop(controller.submit(ArrayHeartbeat).await.unwrap());
         }
         drop(
             tokio::time::timeout(
                 std::time::Duration::from_secs(5),
-                controller.send(ArrayHeartbeat),
+                controller.submit(ArrayHeartbeat),
             )
             .await
             .expect("the dropped round never left the window")
@@ -367,7 +355,7 @@ mod tests {
         let opened_at = chain.borrow().now_ns;
 
         for _ in 0..=ARRAY_PIPELINE_WINDOW {
-            drop(controller.send(ArrayHeartbeat).await.unwrap());
+            drop(controller.submit(ArrayHeartbeat).await.unwrap());
         }
 
         assert!(chain.borrow().sent.iter().all(|&(_, at)| at == opened_at));
@@ -380,7 +368,7 @@ mod tests {
         let opened_at = chain.borrow().now_ns;
 
         for _ in 0..=ARRAY_PIPELINE_WINDOW {
-            drop(controller.send(Echo::new(Bytes::new())).await.unwrap());
+            drop(controller.submit(Echo::new(Bytes::new())).await.unwrap());
         }
 
         assert!(chain.borrow().sent.iter().all(|&(_, at)| at == opened_at));
@@ -393,8 +381,8 @@ mod tests {
         chain.borrow_mut().unanswered_frames = 1;
         let opened_at = chain.borrow().now_ns;
 
-        drop(controller.send(ArrayHeartbeat).await.unwrap());
-        controller.send(ArrayInit).await.unwrap().await.unwrap();
+        drop(controller.submit(ArrayHeartbeat).await.unwrap());
+        controller.send(ArrayInit).await.unwrap();
 
         let (tag, at) = chain.borrow().sent[1];
         assert_eq!(
@@ -408,7 +396,7 @@ mod tests {
         let (controller, chain) = open_chain(1).await;
         chain.borrow_mut().silent[0] = true;
         {
-            let mut pending = pin!(controller.send(ReleaseFailsafe).await.unwrap());
+            let mut pending = pin!(controller.submit(ReleaseFailsafe).await.unwrap());
             let polled = core::future::poll_fn(|cx| Poll::Ready(pending.as_mut().poll(cx))).await;
             assert!(polled.is_pending());
             assert_eq!(controller.rounds.lock().next_expiry(), None);
@@ -433,7 +421,12 @@ mod tests {
         };
 
         for _ in 0..=ARRAY_PIPELINE_WINDOW {
-            drop(controller.send(crate::commands::each(bank)).await.unwrap());
+            drop(
+                controller
+                    .submit(crate::commands::each(bank))
+                    .await
+                    .unwrap(),
+            );
         }
 
         let sent = chain.borrow().sent.clone();
@@ -450,8 +443,8 @@ mod tests {
         let (controller, chain) = open_chain(2).await;
         chain.borrow_mut().errors[1] = ErrorKind::UartTimeout;
 
-        drop(controller.send(ArrayHeartbeat).await.unwrap());
-        drop(controller.send(ArrayHeartbeat).await.unwrap());
+        drop(controller.submit(ArrayHeartbeat).await.unwrap());
+        drop(controller.submit(ArrayHeartbeat).await.unwrap());
 
         let stats = controller.stats();
         assert_eq!((stats[0].sent, stats[0].acked), (2, 2));
@@ -464,9 +457,9 @@ mod tests {
         let (controller, chain) = open_chain(2).await;
         chain.borrow_mut().failing_tag = Some((Tag::ArrayClear, ErrorKind::Busy));
 
-        let first = controller.send(ArrayClear).await.unwrap();
+        let first = controller.submit(ArrayClear).await.unwrap();
         let second = controller
-            .send(Echo::new(Bytes::from_static(&[7])))
+            .submit(Echo::new(Bytes::from_static(&[7])))
             .await
             .unwrap();
 
@@ -508,13 +501,8 @@ mod tests {
         chain.borrow_mut().unanswered_frames = 1;
         let opened_at = chain.borrow().now_ns;
 
-        drop(controller.send(ArrayHeartbeat).await.unwrap());
-        controller
-            .send(ReleaseFailsafe)
-            .await
-            .unwrap()
-            .await
-            .unwrap();
+        drop(controller.submit(ArrayHeartbeat).await.unwrap());
+        controller.send(ReleaseFailsafe).await.unwrap();
 
         let (tag, at) = chain.borrow().sent[1];
         assert_eq!(
@@ -530,7 +518,7 @@ mod tests {
         chain.borrow_mut().sends_before_stall = Some(1);
 
         {
-            let send = pin!(controller.send(ConfigureFociGeometry));
+            let send = pin!(controller.submit(ConfigureFociGeometry));
             let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
             assert!(send.poll(&mut cx).is_pending());
         }
@@ -549,7 +537,7 @@ mod tests {
         chain.borrow_mut().sends_before_stall = Some(0);
 
         {
-            let send = pin!(controller.send(ConfigureFociGeometry));
+            let send = pin!(controller.submit(ConfigureFociGeometry));
             let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
             assert!(send.poll(&mut cx).is_pending());
         }

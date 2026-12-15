@@ -70,11 +70,11 @@ async fn main() -> Result<()> {
         .map(|update| circle(&geometry, 10.0 + 2.0 * update as f32))
         .collect();
 
-    client.send(SetSilencer::default()).await?.await?;
+    client.send(SetSilencer::default()).await?;
 
     let start = Instant::now();
     for (update, phases) in circles.iter().enumerate() {
-        client.send(stm(phases, update)).await?.await?;
+        client.send(stm(phases, update)).await?;
     }
     println!(
         "stop-and-wait: {UPDATES} updates of {SAMPLES} samples in {:?}",
@@ -84,7 +84,7 @@ async fn main() -> Result<()> {
     let start = Instant::now();
     let mut replies = Vec::with_capacity(UPDATES);
     for (update, phases) in circles.iter().enumerate() {
-        replies.push(client.send(stm(phases, update)).await?);
+        replies.push(client.submit(stm(phases, update)).await?);
     }
     for reply in replies {
         reply.await?;
@@ -99,7 +99,6 @@ async fn main() -> Result<()> {
 
     client
         .send(Pattern::new(&geometry.phase_buffer(), Intensity::MIN))
-        .await?
         .await?;
     Ok(())
 }

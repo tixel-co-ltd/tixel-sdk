@@ -29,7 +29,7 @@ pub(crate) async fn request<L: Transport, R: Request + ToAll>(
     request: R,
     timeout: Duration,
 ) -> Result<R::Output, tixel_rs::Error> {
-    tokio::time::timeout(timeout, async { driver.send(request).await?.await })
+    tokio::time::timeout(timeout, driver.send(request))
         .await
         .map_err(|_| tixel_rs::Error::Timeout)?
 }
@@ -40,11 +40,9 @@ pub(crate) async fn request_to<L: Transport, R: Request + ToOne>(
     request: R,
     timeout: Duration,
 ) -> Result<R::Reply, tixel_rs::Error> {
-    tokio::time::timeout(timeout, async {
-        driver.device(device).send(request).await?.await
-    })
-    .await
-    .map_err(|_| tixel_rs::Error::Timeout)?
+    tokio::time::timeout(timeout, driver.device(device).send(request))
+        .await
+        .map_err(|_| tixel_rs::Error::Timeout)?
 }
 
 pub(crate) async fn retry<O, F>(label: &str, mut send: impl FnMut() -> F) -> Result<O>

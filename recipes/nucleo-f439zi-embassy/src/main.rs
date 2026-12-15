@@ -121,7 +121,7 @@ impl Transport for EmbassyNetTransport {
 async fn heartbeat_task(controller: &'static Controller<EmbassyNetTransport>) -> ! {
     loop {
         Timer::after_secs(1).await;
-        match async { controller.send(Heartbeat).await?.await }.await {
+        match controller.send(Heartbeat).await {
             Ok(devices) => {
                 for e in devices.iter().filter_map(|h| h.as_ref().err()) {
                     warn!("device unhealthy: {}", Display2Format(e));
@@ -248,7 +248,7 @@ async fn main(spawner: Spawner) {
     };
     info!("opened {} device(s)", controller.num_devices());
 
-    match async { controller.send(ReadFirmwareVersion).await?.await }.await {
+    match controller.send(ReadFirmwareVersion).await {
         Ok(versions) => {
             for (unit, version) in versions.iter().enumerate() {
                 info!("unit {}: {}", unit, Display2Format(version));
@@ -278,7 +278,7 @@ async fn main(spawner: Spawner) {
             }
         }
         let pattern = Pattern::new(&phases, &intensities);
-        if let Err(e) = async { controller.send(pattern).await?.await }.await {
+        if let Err(e) = controller.send(pattern).await {
             warn!("sending the pattern failed: {}", Display2Format(&e));
         }
         step = step.wrapping_add(1);

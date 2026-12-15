@@ -20,11 +20,15 @@ pub struct DeviceController<'c, T: Transport> {
 }
 
 impl<T: Transport> Controller<T> {
-    pub async fn send<R: Request + ToAll>(
+    pub async fn send<R: Request + ToAll>(&self, request: R) -> Result<R::Output, Error> {
+        self.submit(request).await?.await
+    }
+
+    pub async fn submit<R: Request + ToAll>(
         &self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Output, Error>>, Error> {
-        let (inflight, mut decoder) = self.submit(request, None).await?;
+        let (inflight, mut decoder) = self.dispatch(request, None).await?;
         Ok(async move {
             let mut devices: Vec<Vec<RxFrame>> =
                 (0..self.units.len()).map(|_| Vec::new()).collect();
@@ -55,7 +59,7 @@ impl<T: Transport> Controller<T> {
         }
     }
 
-    async fn submit<R: Request>(
+    async fn dispatch<R: Request>(
         &self,
         request: R,
         device: Option<usize>,
@@ -97,11 +101,15 @@ impl<T: Transport> Controller<T> {
 }
 
 impl<'c, T: Transport> DeviceController<'c, T> {
-    pub async fn send<R: Request + ToOne>(
+    pub async fn send<R: Request + ToOne>(self, request: R) -> Result<R::Reply, Error> {
+        self.submit(request).await?.await
+    }
+
+    pub async fn submit<R: Request + ToOne>(
         self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Reply, Error>> + use<'c, R, T>, Error> {
-        let (inflight, mut decoder) = self.controller.submit(request, Some(self.device)).await?;
+        let (inflight, mut decoder) = self.controller.dispatch(request, Some(self.device)).await?;
         Ok(async move {
             let frames = inflight
                 .finish()
@@ -189,8 +197,6 @@ mod tests {
             .device(2)
             .send(Echo::new(Bytes::from_static(&[9])))
             .await
-            .unwrap()
-            .await
             .unwrap();
 
         assert_eq!(echoed, Bytes::from_static(&[9]));
@@ -226,7 +232,7 @@ mod tests {
     async fn a_dropped_reply_future_leaves_no_round_behind() {
         let (controller, _) = open_chain(2).await;
 
-        drop(controller.send(Echo::new(Bytes::new())).await.unwrap());
+        drop(controller.submit(Echo::new(Bytes::new())).await.unwrap());
 
         controller.drain().unwrap();
         assert_eq!(controller.rounds.lock().next_expiry(), None);
@@ -238,7 +244,7 @@ mod tests {
         let (controller, _) = open_chain(2).await;
 
         let reply = controller
-            .send(alloc::vec![crate::commands::SetSilencer::default(); 64])
+            .submit(alloc::vec![crate::commands::SetSilencer::default(); 64])
             .await
             .unwrap();
 
