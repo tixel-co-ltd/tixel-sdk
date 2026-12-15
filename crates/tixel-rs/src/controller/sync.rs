@@ -53,7 +53,7 @@ impl<T: Transport> Controller<T> {
         unreachable!("the last attempt returns")
     }
 
-    pub(super) async fn wait_locked(&self) -> Result<(), Error> {
+    pub(super) async fn wait_clocks_converged(&self) -> Result<(), Error> {
         let mut logged = false;
         while let Some(unit) = self
             .read_sync_status()
@@ -75,7 +75,7 @@ impl<T: Transport> Controller<T> {
 
     pub(super) async fn synchronize(&self) -> Result<(), Error> {
         loop {
-            self.wait_locked().await?;
+            self.wait_clocks_converged().await?;
             match self.realign_once().await? {
                 None => return Ok(()),
                 Some(failure) => tracing::warn!("retrying synchronize: {failure}"),

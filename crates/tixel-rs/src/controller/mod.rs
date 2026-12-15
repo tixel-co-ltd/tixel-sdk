@@ -73,7 +73,7 @@ impl<T: Transport> Controller<T> {
             msg_id: AtomicU16::new(msg_id),
         };
         if option.init_on_open {
-            controller.wait_locked().await?;
+            controller.wait_clocks_converged().await?;
             controller
                 .request(instruction::ArrayInit, NO_DEADLINE)
                 .await?;
