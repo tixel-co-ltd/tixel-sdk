@@ -2,8 +2,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::future::Future;
 
-use super::round::Payloads;
-use super::round_table::{Collected, Rounds};
+use super::round::{Collected, Payloads, Rounds};
 use super::{Controller, frame_tag};
 use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
 use crate::datagram::{Frame, Frames};
