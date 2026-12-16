@@ -17,7 +17,7 @@ pub trait Request {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<Self>, Error>;
+    ) -> Result<impl Decode<Self::Reply> + use<Self>, Error>;
 
     #[doc(hidden)]
     fn gather(replies: Vec<Self::Reply>) -> Result<Self::Output, Error>;
@@ -36,22 +36,17 @@ pub trait ToAll: Request {}
 pub trait ToOne: Request {}
 
 #[doc(hidden)]
-pub trait Decode {
-    type Reply;
+pub trait Decode<R>: FnMut(usize, Vec<RxFrame>) -> Result<R, Error> {}
 
-    fn decode(&mut self, device: usize, frames: Vec<RxFrame>) -> Result<Self::Reply, Error>;
-}
+impl<R, F: FnMut(usize, Vec<RxFrame>) -> Result<R, Error>> Decode<R> for F {}
 
 impl<C: Command> Request for C {
     type Output = ();
     type Reply = ();
 
-    fn expand(
-        self,
-        expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<C>, Error> {
+    fn expand(self, expansion: &mut Expansion<'_>) -> Result<impl Decode<()> + use<C>, Error> {
         expansion.push(self)?;
-        Ok(CheckAll)
+        Ok(check_all)
     }
 
     fn gather(_: Vec<()>) -> Result<(), Error> {
@@ -63,41 +58,37 @@ impl<C: Command> ToAll for C {}
 
 impl<C: Command> ToOne for C {}
 
-#[doc(hidden)]
-pub struct CheckAll;
-
-impl Decode for CheckAll {
-    type Reply = ();
-
-    fn decode(&mut self, device: usize, frames: Vec<RxFrame>) -> Result<(), Error> {
-        frames
-            .iter()
-            .try_for_each(|frame| check_response_error(frame).map_err(|e| convert_hal(device, e)))
-    }
+pub(crate) fn check_all(device: usize, frames: Vec<RxFrame>) -> Result<(), Error> {
+    frames
+        .iter()
+        .try_for_each(|frame| check_response_error(frame).map_err(|e| convert_hal(device, e)))
 }
 
-#[doc(hidden)]
-pub struct Single<I>(I);
+pub(crate) fn exactly<const N: usize>(frames: Vec<RxFrame>) -> Result<[RxFrame; N], Error> {
+    <[RxFrame; N]>::try_from(frames).map_err(|_| Error::InvalidResponse)
+}
 
-impl<I: Instruction> Decode for Single<I> {
-    type Reply = <I::Response as Response>::Output;
-
-    fn decode(&mut self, device: usize, frames: Vec<RxFrame>) -> Result<Self::Reply, Error> {
-        let frame = frames.into_iter().next().ok_or(Error::InvalidResponse)?;
-        self.0
-            .create_response()
-            .deserialize(frame)
-            .map_err(|e| convert_hal(device, e))
-    }
+pub(crate) fn decode<I: Instruction>(
+    device: usize,
+    instruction: &I,
+    frame: RxFrame,
+) -> Result<<I::Response as Response>::Output, Error> {
+    instruction
+        .create_response()
+        .deserialize(frame)
+        .map_err(|e| convert_hal(device, e))
 }
 
 #[doc(hidden)]
 pub fn expand_instruction<I: Instruction>(
     instruction: I,
     expansion: &mut Expansion<'_>,
-) -> Result<Single<I>, Error> {
-    expansion.push_instruction(&instruction, crate::commands::Distribution::Broadcast)?;
-    Ok(Single(instruction))
+) -> Result<impl Decode<<I::Response as Response>::Output> + use<I>, Error> {
+    expansion.push_instruction(&instruction)?;
+    Ok(move |device, frames| {
+        let [frame] = exactly(frames)?;
+        decode(device, &instruction, frame)
+    })
 }
 
 #[doc(hidden)]
@@ -112,7 +103,7 @@ macro_rules! instruction_request {
                 self,
                 expansion: &mut $crate::commands::Expansion<'_>,
             ) -> ::core::result::Result<
-                impl $crate::commands::Decode<Reply = Self::Reply> + use<>,
+                impl $crate::commands::Decode<Self::Reply> + use<>,
                 $crate::Error,
             > {
                 $crate::commands::expand_instruction(self, expansion)

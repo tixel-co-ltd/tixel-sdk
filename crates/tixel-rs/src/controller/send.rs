@@ -2,8 +2,8 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 use core::future::Future;
 
-use super::inflight::Collected;
 use super::round::Payloads;
+use super::round_table::{Collected, Rounds};
 use super::{Controller, frame_tag};
 use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
 use crate::datagram::{Frame, Frames};
@@ -26,19 +26,14 @@ impl<T: Transport> Controller<T> {
         &self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Output, Error>>, Error> {
-        let (inflight, mut decoder) = self.dispatch(request, None).await?;
+        let (inflight, mut decode) = self.dispatch(request, None).await?;
         Ok(async move {
-            let mut devices: Vec<Vec<RxFrame>> =
-                (0..self.units.len()).map(|_| Vec::new()).collect();
-            for replies in inflight.finish().await? {
-                for (unit, frame) in replies {
-                    devices[unit].push(frame);
-                }
-            }
-            let replies = devices
+            let replies = inflight
+                .finish()
+                .await?
                 .into_iter()
                 .enumerate()
-                .map(|(device, frames)| decoder.decode(device, frames))
+                .map(|(device, frames)| decode(device, frames))
                 .collect::<Result<Vec<_>, Error>>()?;
             R::gather(replies)
         })
@@ -61,19 +56,19 @@ impl<T: Transport> Controller<T> {
         &self,
         request: R,
         device: Option<usize>,
-    ) -> Result<(Inflight<'_, T>, impl Decode<Reply = R::Reply>), Error> {
-        let (frames, decoder) = Frames::encode_request(&self.geometry, request)?;
+    ) -> Result<(Inflight<'_, T>, impl Decode<R::Reply>), Error> {
+        let (frames, decode) = Frames::encode_request(&self.geometry, request)?;
         let mut inflight = Inflight {
             controller: self,
             pending: VecDeque::with_capacity(frames.len()),
-            replies: Vec::with_capacity(frames.len()),
+            replies: (0..self.units.len()).map(|_| Vec::new()).collect(),
         };
         for frame in &frames {
             let msg_id = self.transmit_frame(frame, device).await?;
             inflight.pending.push_back(msg_id);
-            inflight.harvest();
+            inflight.harvest(&mut self.rounds.lock());
         }
-        Ok((inflight, decoder))
+        Ok((inflight, decode))
     }
 
     async fn transmit_frame(&self, frame: Frame<'_>, device: Option<usize>) -> Result<u16, Error> {
@@ -100,16 +95,10 @@ impl<'c, T: Transport> DeviceController<'c, T> {
         self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Reply, Error>> + use<'c, R, T>, Error> {
-        let (inflight, mut decoder) = self.controller.dispatch(request, Some(self.device)).await?;
+        let (inflight, mut decode) = self.controller.dispatch(request, Some(self.device)).await?;
         Ok(async move {
-            let frames = inflight
-                .finish()
-                .await?
-                .into_iter()
-                .flatten()
-                .map(|(_, frame)| frame)
-                .collect();
-            decoder.decode(self.device, frames)
+            let mut replies = inflight.finish().await?;
+            decode(self.device, core::mem::take(&mut replies[self.device]))
         })
     }
 }
@@ -117,34 +106,38 @@ impl<'c, T: Transport> DeviceController<'c, T> {
 struct Inflight<'c, T: Transport> {
     controller: &'c Controller<T>,
     pending: VecDeque<u16>,
-    replies: Vec<Vec<(usize, RxFrame)>>,
+    replies: Vec<Vec<RxFrame>>,
 }
 
 impl<T: Transport> Inflight<'_, T> {
-    fn harvest(&mut self) {
-        let mut rounds = self.controller.rounds.lock();
+    fn harvest(&mut self, rounds: &mut Rounds<T>) -> Option<Result<(), Error>> {
         while let Some(&msg_id) = self.pending.front() {
-            let Collected::Done(replies) = rounds.take(msg_id) else {
-                break;
-            };
-            self.pending.pop_front();
-            self.replies.push(replies);
+            match rounds.take(msg_id) {
+                Collected::Pending => return None,
+                Collected::Lost => return Some(Err(Error::Timeout)),
+                Collected::Done(replies) => {
+                    self.pending.pop_front();
+                    for (unit, frame) in replies {
+                        self.replies[unit].push(frame);
+                    }
+                }
+            }
         }
+        Some(Ok(()))
     }
 
-    async fn finish(mut self) -> Result<Vec<Vec<(usize, RxFrame)>>, Error> {
-        self.controller.drain()?;
+    async fn finish(mut self) -> Result<Vec<Vec<RxFrame>>, Error> {
+        let controller = self.controller;
+        controller.drain()?;
         {
-            let mut rounds = self.controller.rounds.lock();
+            let mut rounds = controller.rounds.lock();
             for &msg_id in &self.pending {
                 rounds.hold(msg_id);
             }
         }
-        while let Some(&msg_id) = self.pending.front() {
-            let replies = self.controller.collect_round(msg_id).await?;
-            self.pending.pop_front();
-            self.replies.push(replies);
-        }
+        controller
+            .wait_until(|rounds| self.harvest(rounds))
+            .await??;
         Ok(core::mem::take(&mut self.replies))
     }
 }
