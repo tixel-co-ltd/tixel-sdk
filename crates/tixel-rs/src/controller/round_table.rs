@@ -152,9 +152,7 @@ impl<T: Transport> Rounds<T> {
         if !self.rounds[index].outstanding.is_empty() {
             return Collected::Pending;
         }
-        let mut replies = self.rounds.swap_remove(index).replies;
-        replies.sort_by_key(|&(unit, _)| unit);
-        Collected::Done(replies)
+        Collected::Done(self.rounds.swap_remove(index).replies)
     }
 
     pub(crate) fn release(&mut self, msg_id: u16, expires_at: T::Instant) {

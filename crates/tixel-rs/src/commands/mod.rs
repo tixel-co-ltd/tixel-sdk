@@ -23,8 +23,9 @@ pub use read::{
     RestorePhaseCorrection, SetConfig, StorePhaseCorrection,
 };
 #[doc(hidden)]
-pub use request::{CheckAll, Decode, Replies, Single, expand_instruction};
+pub use request::{Decode, Replies, expand_instruction};
 pub use request::{Request, ToAll, ToOne};
+pub(crate) use request::{check_all, decode, exactly};
 pub use stm::{FociStm, FociStmOption, PatternStm, PatternStmOption, StmIntensity};
 
 pub use crate::datagram::{Each, Expansion, each};

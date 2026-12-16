@@ -10,7 +10,7 @@ use tixel_rs_core::protocol::{MAX_PAYLOAD_SIZE, Tag, TixelHeader};
 use zerocopy::FromBytes;
 
 use super::Controller;
-use super::inflight::{Collected, ROUND_TTL, Rounds};
+use super::round_table::{ROUND_TTL, Rounds};
 use crate::datagram::Datagram;
 use crate::error::{Error, PayloadError};
 use crate::instruction::RxFrame;
@@ -108,17 +108,6 @@ impl<T: Transport> Controller<T> {
         Ok(())
     }
 
-    pub(super) async fn collect_round(&self, msg_id: u16) -> Result<Vec<(usize, RxFrame)>, Error> {
-        let _release = DropGuard::new((), |()| self.release(msg_id));
-        self.rounds.lock().hold(msg_id);
-        self.wait_until(|rounds| match rounds.take(msg_id) {
-            Collected::Pending => None,
-            Collected::Done(replies) => Some(Ok(replies)),
-            Collected::Lost => Some(Err(Error::Timeout)),
-        })
-        .await?
-    }
-
     pub(super) fn release(&self, msg_id: u16) {
         let expires_at = T::after(self.transport.now(), ROUND_TTL);
         self.rounds.lock().release(msg_id, expires_at);
@@ -144,7 +133,7 @@ impl<T: Transport> Controller<T> {
         Ok(())
     }
 
-    async fn wait_until<R>(
+    pub(super) async fn wait_until<R>(
         &self,
         mut ready: impl FnMut(&mut Rounds<T>) -> Option<R>,
     ) -> Result<R, Error> {

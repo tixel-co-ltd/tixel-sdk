@@ -5,8 +5,8 @@ use tixel_rs_core::geometry::{Device, Geometry};
 use tixel_rs_core::protocol::Tag;
 
 use crate::commands::operation::Timing;
-use crate::commands::{CheckAll, Decode, Request, ToAll, ToOne};
 use crate::commands::{Command, Distribution, Operation};
+use crate::commands::{Decode, Request, ToAll, ToOne, check_all};
 use crate::error::{Error, PayloadError, SilencerAxis};
 use crate::instruction::{Instruction, PATTERN_DIVIDER_HOLD};
 use tixel_protocol::MOD_DIVIDER_HOLD;
@@ -31,7 +31,7 @@ impl Frames {
     pub(crate) fn encode_request<R: Request>(
         geometry: &Geometry,
         request: R,
-    ) -> Result<(Self, impl Decode<Reply = R::Reply>), Error> {
+    ) -> Result<(Self, impl Decode<R::Reply>), Error> {
         let mut frames = Self::default();
         let decoder = frames.expand_with(geometry, |expansion| request.expand(expansion))?;
         Ok((frames, decoder))
@@ -140,9 +140,9 @@ impl<'a> Request for &'a Frames {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<'a>, Error> {
+    ) -> Result<impl Decode<Self::Reply> + use<'a>, Error> {
         self.iter().for_each(|frame| expansion.push_frame(frame));
-        Ok(CheckAll)
+        Ok(check_all)
     }
 
     fn gather(_: Vec<()>) -> Result<(), Error> {
@@ -164,9 +164,9 @@ impl<'a> Request for Frame<'a> {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<'a>, Error> {
+    ) -> Result<impl Decode<Self::Reply> + use<'a>, Error> {
         expansion.push_frame(self);
-        Ok(CheckAll)
+        Ok(check_all)
     }
 
     fn gather(_: Vec<()>) -> Result<(), Error> {
@@ -309,25 +309,19 @@ impl<'g> Expansion<'g> {
     }
 
     #[doc(hidden)]
-    pub fn push_instruction<I: Instruction>(
-        &mut self,
-        instruction: &I,
-        dist: Distribution,
-    ) -> Result<(), Error> {
+    pub fn push_instruction<I: Instruction>(&mut self, instruction: &I) -> Result<(), Error> {
         if self.geometry.is_empty() {
             return Err(PayloadError::EmptyGeometry.into());
         }
         let mut payload = BytesMut::new();
         instruction.serialize(&mut payload);
-        let datagram = Datagram {
-            tag: I::tag(),
-            payload: payload.freeze(),
-        };
-        let datagrams = match dist {
-            Distribution::Broadcast => alloc::vec![datagram],
-            Distribution::PerDevice => alloc::vec![datagram; self.geometry.num_devices()],
-        };
-        self.push_entry(FrameEntry { dist, datagrams });
+        self.push_entry(FrameEntry {
+            dist: Distribution::Broadcast,
+            datagrams: alloc::vec![Datagram {
+                tag: I::tag(),
+                payload: payload.freeze(),
+            }],
+        });
         Ok(())
     }
 

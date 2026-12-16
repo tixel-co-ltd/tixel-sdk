@@ -3,11 +3,13 @@ use alloc::vec::Vec;
 use tixel_protocol::SynchronizeResponse;
 use tixel_rs_core::protocol::{ErrorKind, FirmwareVersion};
 
-use crate::commands::{Decode, Distribution, Request, Synchronize, ToAll, ToOne};
+use crate::commands::{
+    Decode, Request, Synchronize, ToAll, ToOne, decode, exactly, expand_instruction,
+};
 use crate::datagram::Expansion;
 use crate::device_info::{DeviceInfo, device_info};
-use crate::error::{Error, convert_hal};
-use crate::instruction::{self, FirmwareConfig, LaneHeartbeat, Response, RxFrame};
+use crate::error::Error;
+use crate::instruction::{self, FirmwareConfig, LaneHeartbeat, RxFrame};
 
 pub use crate::instruction::{EnableSync, ReadSyncStatus};
 
@@ -29,7 +31,7 @@ macro_rules! renamed {
             fn expand(
                 self,
                 expansion: &mut Expansion<'_>,
-            ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
+            ) -> Result<impl Decode<Self::Reply> + use<>, Error> {
                 let $request = self;
                 $make.expand(expansion)
             }
@@ -89,17 +91,15 @@ impl Request for ReadFirmwareVersion {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(&instruction::ReadFirmwareVersion, Distribution::Broadcast)?;
-        expansion.push_instruction(
-            &instruction::ArrayReadFirmwareVersion,
-            Distribution::Broadcast,
-        )?;
-        Ok(Pair(|device, gateway, arrays| {
-            let version = decode(device, instruction::ReadFirmwareVersion, gateway)?;
-            let arrays = decode(device, instruction::ArrayReadFirmwareVersion, arrays)?;
+    ) -> Result<impl Decode<Self::Reply> + use<>, Error> {
+        expansion.push_instruction(&instruction::ReadFirmwareVersion)?;
+        expansion.push_instruction(&instruction::ArrayReadFirmwareVersion)?;
+        Ok(|device, frames: Vec<RxFrame>| {
+            let [gateway, arrays] = exactly(frames)?;
+            let version = decode(device, &instruction::ReadFirmwareVersion, gateway)?;
+            let arrays = decode(device, &instruction::ArrayReadFirmwareVersion, arrays)?;
             firmware_version(device, version, &arrays)
-        }))
+        })
     }
 
     fn gather(replies: Vec<FirmwareVersion>) -> Result<Vec<FirmwareVersion>, Error> {
@@ -114,14 +114,15 @@ impl Request for ReadDeviceInfo {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(&instruction::ReadDeviceInfo, Distribution::Broadcast)?;
-        expansion.push_instruction(&instruction::ArrayReadDeviceInfo, Distribution::Broadcast)?;
-        Ok(Pair(|device, gateway, arrays| {
-            let gateway = decode(device, instruction::ReadDeviceInfo, gateway)?;
-            let lanes = decode(device, instruction::ArrayReadDeviceInfo, arrays)?;
+    ) -> Result<impl Decode<Self::Reply> + use<>, Error> {
+        expansion.push_instruction(&instruction::ReadDeviceInfo)?;
+        expansion.push_instruction(&instruction::ArrayReadDeviceInfo)?;
+        Ok(|device, frames: Vec<RxFrame>| {
+            let [gateway, arrays] = exactly(frames)?;
+            let gateway = decode(device, &instruction::ReadDeviceInfo, gateway)?;
+            let lanes = decode(device, &instruction::ArrayReadDeviceInfo, arrays)?;
             device_info(device, gateway, &lanes)
-        }))
+        })
     }
 
     fn gather(replies: Vec<DeviceInfo>) -> Result<Vec<DeviceInfo>, Error> {
@@ -136,12 +137,9 @@ impl Request for Heartbeat {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(&instruction::ArrayHeartbeat, Distribution::Broadcast)?;
-        Ok(One(|device, frame| {
-            let lanes = decode(device, instruction::ArrayHeartbeat, frame)?;
-            Ok(device_health(device, &lanes))
-        }))
+    ) -> Result<impl Decode<Self::Reply> + use<>, Error> {
+        let mut decode = expand_instruction(instruction::ArrayHeartbeat, expansion)?;
+        Ok(move |device, frames| Ok(device_health(device, &decode(device, frames)?)))
     }
 
     fn gather(replies: Vec<Result<(), Error>>) -> Result<Vec<Result<(), Error>>, Error> {
@@ -163,11 +161,8 @@ impl Request for Synchronize {
     fn expand(
         self,
         expansion: &mut Expansion<'_>,
-    ) -> Result<impl Decode<Reply = Self::Reply> + use<>, Error> {
-        expansion.push_instruction(&instruction::GatewaySynchronize, Distribution::Broadcast)?;
-        Ok(One(|device, frame| {
-            decode(device, instruction::GatewaySynchronize, frame)
-        }))
+    ) -> Result<impl Decode<Self::Reply> + use<>, Error> {
+        expand_instruction(instruction::GatewaySynchronize, expansion)
     }
 
     fn gather(replies: Vec<SynchronizeResponse>) -> Result<(), Error> {
@@ -190,40 +185,6 @@ impl Request for Synchronize {
 }
 
 impl ToAll for Synchronize {}
-
-struct Pair<F>(F);
-
-impl<R, F: FnMut(usize, RxFrame, RxFrame) -> Result<R, Error>> Decode for Pair<F> {
-    type Reply = R;
-
-    fn decode(&mut self, device: usize, frames: Vec<RxFrame>) -> Result<R, Error> {
-        let [first, second] =
-            <[RxFrame; 2]>::try_from(frames).map_err(|_| Error::InvalidResponse)?;
-        (self.0)(device, first, second)
-    }
-}
-
-struct One<F>(F);
-
-impl<R, F: FnMut(usize, RxFrame) -> Result<R, Error>> Decode for One<F> {
-    type Reply = R;
-
-    fn decode(&mut self, device: usize, frames: Vec<RxFrame>) -> Result<R, Error> {
-        let [frame] = <[RxFrame; 1]>::try_from(frames).map_err(|_| Error::InvalidResponse)?;
-        (self.0)(device, frame)
-    }
-}
-
-fn decode<I: instruction::Instruction>(
-    device: usize,
-    instruction: I,
-    frame: RxFrame,
-) -> Result<<I::Response as Response>::Output, Error> {
-    instruction
-        .create_response()
-        .deserialize(frame)
-        .map_err(|e| convert_hal(device, e))
-}
 
 fn firmware_version(
     device: usize,

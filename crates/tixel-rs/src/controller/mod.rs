@@ -1,11 +1,11 @@
-mod inflight;
 pub(crate) mod open;
 mod round;
+mod round_table;
 mod send;
 mod sync;
 
-pub use inflight::DeviceStats;
 pub use open::{InitError, UnitEntry};
+pub use round_table::DeviceStats;
 pub use send::DeviceController;
 
 use alloc::vec::Vec;
@@ -24,7 +24,7 @@ use crate::transport::Transport;
 use crate::udp::TokioUdpTransport;
 use crate::udp::TransportOption;
 
-use inflight::Rounds;
+use round_table::Rounds;
 
 #[cfg(feature = "std")]
 pub struct Controller<T: Transport = TokioUdpTransport> {
@@ -128,7 +128,7 @@ mod tests {
     use crate::test_support::{open_chain, open_chain_configured, open_chain_with};
     use tixel_protocol::SynchronizeResponse;
 
-    use super::inflight::ROUND_TTL;
+    use super::round_table::ROUND_TTL;
     use super::*;
 
     #[tokio::test]
