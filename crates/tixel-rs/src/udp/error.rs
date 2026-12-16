@@ -1,4 +1,4 @@
-use alloc::string::String;
+use std::string::String;
 
 use thiserror::Error;
 
@@ -41,8 +41,6 @@ pub enum UdpError {
     #[error("socket error: {0}")]
     Io(String),
 }
-
-#[cfg(feature = "std")]
 impl From<std::io::Error> for UdpError {
     fn from(e: std::io::Error) -> Self {
         Self::Io(std::string::ToString::to_string(&e))

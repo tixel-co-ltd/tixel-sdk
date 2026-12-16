@@ -70,8 +70,8 @@ pub use tixel_protocol::{
     TRANSITION_MODE_IMMEDIATE, TRANSITION_MODE_SYNC_IDX, pack_emission, unpack_emission,
 };
 
-use alloc::vec::Vec;
-use core::net::Ipv6Addr;
+use std::net::Ipv6Addr;
+use std::vec::Vec;
 
 crate::instruction_request!(read:
     ArrayChangePatternBank,

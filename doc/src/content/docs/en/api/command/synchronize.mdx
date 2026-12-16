@@ -16,7 +16,7 @@ import csSample from "@codes/csharp/examples/api/command/synchronize.cs?raw";
 import { excerpt } from "@lib/excerpt";
 
 `Synchronize` is a command that aligns the output timing and the playback positions of Modulation and STM across all the devices.
-`Controller::open` also sends `Synchronize` internally.
+`Client::open` also sends `Synchronize` internally.
 Sending it again aligns the devices after, for example, only some of them are power-cycled.
 
 The output is interrupted during `Synchronize`, and it takes up to about one second to complete.

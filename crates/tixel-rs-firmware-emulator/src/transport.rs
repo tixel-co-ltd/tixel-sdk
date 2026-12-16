@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use std::future::{Future, poll_fn, ready};
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::Poll;
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use tixel_protocol::{ALL_NODES, TIXEL_UDP_PORT};
@@ -23,6 +23,7 @@ struct State {
     now_ns: u64,
     ticked_ns: u64,
     queue: VecDeque<(usize, Vec<u8>)>,
+    rx_waker: Option<Waker>,
     observer: Option<Observer>,
 }
 
@@ -55,6 +56,7 @@ impl EmulatorTransport {
                 now_ns: 0,
                 ticked_ns: 0,
                 queue: VecDeque::new(),
+                rx_waker: None,
                 observer: None,
             })),
         }
@@ -82,22 +84,14 @@ impl EmulatorTransport {
 }
 
 impl Transport for EmulatorTransport {
-    type Instant = u64;
     type Error = Infallible;
 
-    fn now(&self) -> u64 {
-        self.state().now_ns
+    fn now(&self) -> Duration {
+        Duration::from_nanos(self.state().now_ns)
     }
 
-    fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
-        i128::from(later) - i128::from(earlier)
-    }
-
-    fn after(instant: u64, duration: Duration) -> u64 {
-        instant.saturating_add(u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX))
-    }
-
-    fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
+    fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()> {
+        let deadline = u64::try_from(deadline.as_nanos()).unwrap_or(u64::MAX);
         self.state().advance_to(deadline, &mut |_| {});
         ready(())
     }
@@ -123,35 +117,29 @@ impl Transport for EmulatorTransport {
         if let Some(dst) = dst {
             let replies = state.chain.handle(dst, datagram);
             state.queue.extend(replies);
+            if let Some(waker) = state.rx_waker.take() {
+                waker.wake();
+            }
         }
         ready(Ok(()))
     }
 
-    fn try_recv_from(
+    fn recv_from(
         &self,
         buf: &mut [u8],
-    ) -> Result<Option<(usize, SocketAddrV6, u64)>, Infallible> {
-        let mut state = self.state();
-        let now = state.now_ns;
-        Ok(state.queue.pop_front().map(|(unit, frame)| {
+    ) -> impl Future<Output = Result<(usize, SocketAddrV6), Infallible>> {
+        poll_fn(move |cx| {
+            let mut state = self.state();
+            let Some((unit, frame)) = state.queue.pop_front() else {
+                state.rx_waker = Some(cx.waker().clone());
+                return Poll::Pending;
+            };
             let len = frame.len().min(buf.len());
             buf[..len].copy_from_slice(&frame[..len]);
-            (
+            Poll::Ready(Ok((
                 frame.len(),
                 SocketAddrV6::new(unit_addr(unit), TIXEL_UDP_PORT, 0, 0),
-                now,
-            )
-        }))
-    }
-
-    async fn readable(&self) -> Result<(), Infallible> {
-        poll_fn(|_| {
-            if self.state().queue.is_empty() {
-                Poll::Pending
-            } else {
-                Poll::Ready(Ok(()))
-            }
+            )))
         })
-        .await
     }
 }

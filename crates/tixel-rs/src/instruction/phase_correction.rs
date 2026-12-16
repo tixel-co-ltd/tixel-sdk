@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::{Bytes, BytesMut};
+use std::vec::Vec;
 use tixel_protocol::{
     BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, PHASE_CORRECTION_BLOCK_SIZE,
     ReadPhaseCorrectionResponse,
@@ -135,7 +135,7 @@ impl Response for ArrayReadPhaseCorrectionResponse {
             .iter()
             .map(|lane| LanePhaseCorrection {
                 status: lane.status(),
-                blocks: core::array::from_fn(|dev| ArrayPhaseCorrection::from(&lane.blocks[dev])),
+                blocks: std::array::from_fn(|dev| ArrayPhaseCorrection::from(&lane.blocks[dev])),
             })
             .collect())
     }

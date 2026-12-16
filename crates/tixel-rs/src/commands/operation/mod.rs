@@ -21,8 +21,8 @@ pub use phase_correction::SetPhaseCorrection;
 pub use pulse_width::{PWE_TABLE_SIZE, SetPulseWidthTable};
 pub use silencer::{FixedCompletionTime, FixedUpdateRate, SetSilencer, SilencerConfig};
 
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{ARRAY_WRITE_BUF_MAX_CHUNK, WriteBufRequest};
 use tixel_rs_core::geometry::{Device, Tixel};
 use tixel_rs_core::protocol::Tag;

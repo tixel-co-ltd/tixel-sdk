@@ -64,24 +64,13 @@ pub fn run(cmd: RustCmd) -> Result<(), DynError> {
         RustCmd::Test => {
             cargo(&["test", "--workspace"], &root)?;
             cargo(
-                &[
-                    "test",
-                    "-p",
-                    "tixel-rs-core",
-                    "-p",
-                    "tixel-rs",
-                    "--no-default-features",
-                ],
+                &["test", "-p", "tixel-rs-core", "--no-default-features"],
                 &root,
             )
         }
         RustCmd::Lint => {
             cargo(&["clippy", "--workspace", "--", "-D", "warnings"], &root)?;
-            cargo(&no_std(&["clippy"], &["--", "-D", "warnings"]), &root)?;
-            cargo(
-                &["clippy", "--locked", "--", "-D", "warnings"],
-                &root.join("recipes/nucleo-f439zi-embassy"),
-            )
+            cargo(&no_std(&["clippy"], &["--", "-D", "warnings"]), &root)
         }
         RustCmd::Format { fix } => cargo_fmt(&root, true, fix),
         RustCmd::Semver => {
@@ -136,8 +125,6 @@ fn no_std<'a>(head: &[&'a str], tail: &[&'a str]) -> Vec<&'a str> {
         &[
             "-p",
             "tixel-rs-core",
-            "-p",
-            "tixel-rs",
             "--no-default-features",
             "--target",
             "thumbv7em-none-eabihf",

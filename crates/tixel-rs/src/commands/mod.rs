@@ -1,6 +1,5 @@
-#[cfg(feature = "std")]
-use alloc::boxed::Box;
-use alloc::vec::Vec;
+use std::boxed::Box;
+use std::vec::Vec;
 mod modulation;
 pub(crate) mod operation;
 mod pattern;
@@ -33,8 +32,6 @@ use crate::error::Error;
 
 pub trait Command {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error>;
-
-    #[cfg(feature = "std")]
     #[must_use]
     fn boxed<'a>(self) -> BoxedCommand<'a>
     where
@@ -49,23 +46,15 @@ impl<O: Operation> Command for O {
         expansion.push_op(&self)
     }
 }
-
-#[cfg(feature = "std")]
 trait DynCommand {
     fn expand_boxed(self: Box<Self>, expansion: &mut Expansion<'_>) -> Result<(), Error>;
 }
-
-#[cfg(feature = "std")]
 impl<C: Command> DynCommand for C {
     fn expand_boxed(self: Box<Self>, expansion: &mut Expansion<'_>) -> Result<(), Error> {
         (*self).expand(expansion)
     }
 }
-
-#[cfg(feature = "std")]
 pub struct BoxedCommand<'a>(Box<dyn DynCommand + Send + 'a>);
-
-#[cfg(feature = "std")]
 impl Command for BoxedCommand<'_> {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
         self.0.expand_boxed(expansion)

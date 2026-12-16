@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::Bytes;
+use std::vec::Vec;
 use tixel_protocol::{ARRAY_ECHO_DATA_MAX, ARRAY_ECHO_HEADER_LEN, ARRAY_ECHO_SLOTS};
 
 use crate::{
@@ -63,7 +63,7 @@ impl Response for ArrayEchoResponse {
 mod tests {
     use super::*;
     use bytes::BytesMut;
-    use core::net::Ipv6Addr;
+    use std::net::Ipv6Addr;
     use tixel_protocol::ARRAY_ECHO_SLOT_MAX;
     use tixel_rs_core::protocol::{ErrorKind, TixelHeader};
 

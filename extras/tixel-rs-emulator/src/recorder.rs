@@ -8,15 +8,12 @@ use tixel_rs_firmware_emulator::EmulatorTransport;
 use crate::error::EmulatorError;
 
 pub struct Recorder {
-    controller: Controller<EmulatorTransport>,
+    controller: Controller,
     transport: EmulatorTransport,
 }
 
 impl Recorder {
-    pub(crate) fn new(
-        controller: Controller<EmulatorTransport>,
-        transport: EmulatorTransport,
-    ) -> Self {
+    pub(crate) fn new(controller: Controller, transport: EmulatorTransport) -> Self {
         Self {
             controller,
             transport,
@@ -24,7 +21,7 @@ impl Recorder {
     }
 
     #[must_use]
-    pub const fn controller(&self) -> &Controller<EmulatorTransport> {
+    pub const fn controller(&self) -> &Controller {
         &self.controller
     }
 

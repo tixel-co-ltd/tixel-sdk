@@ -36,7 +36,7 @@ Next, edit `src/main.rs` as follows.
 
 <CodeTabs rust={excerpt(sample)} python={excerpt(pySample)} csharp={excerpt(csSample)} />
 
-`Controller::open` waits until all the devices have established clock synchronization (PTP), then initializes the devices and aligns their output before it returns.
+`Client::open` waits until all the devices have established clock synchronization (PTP), then initializes the devices and aligns their output before it returns.
 Right after open, send `SetSilencer` to configure the silencer.
 
 Then run it.

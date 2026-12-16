@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
-use core::fmt;
+use std::fmt;
+use std::vec::Vec;
 
 use tixel_protocol::{DeviceInfoResponse, GATEWAY_UID_LEN};
 use tixel_rs_core::FirmwareVersion;
@@ -42,7 +42,7 @@ pub(crate) fn device_info(
             Some(ErrorKind::NoError) => block.body.bootloader_version(),
             _ => FirmwareVersion::UNKNOWN,
         });
-    let bootloader_version = core::iter::once(gateway.bootloader_version)
+    let bootloader_version = std::iter::once(gateway.bootloader_version)
         .chain(blocks)
         .map(|v| (v != FirmwareVersion::UNKNOWN).then_some(v))
         .collect::<Option<Vec<_>>>()

@@ -4,7 +4,7 @@ use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use tixel_firmware_bundle::FirmwareSection;
 use tixel_rs::value::{LoopBehavior, PatternBank};
-use tixel_rs::{Controller, Transport, geometry::Tixel, instruction};
+use tixel_rs::{Controller, geometry::Tixel, instruction};
 use tixel_rs_core::protocol::FirmwareVersion;
 
 use crate::flash::{FlashTarget, flash_image, recovery_hint};
@@ -18,8 +18,8 @@ const ARRAY_REVERT_WAIT: Duration = Duration::from_secs(10);
 const LEGACY_SAFE_SILENCE_DIVIDER: u16 = 10;
 const DRIVE_SETTLE_DELAY: Duration = Duration::from_millis(50);
 
-pub(crate) async fn update_array<L: Transport>(
-    driver: &Controller<L>,
+pub(crate) async fn update_array(
+    driver: &Controller,
     section: &FirmwareSection,
     force: bool,
 ) -> Result<()> {
@@ -79,7 +79,7 @@ pub(crate) async fn update_array<L: Transport>(
         log!("--force given; updating despite version match.");
     }
 
-    flash_image::<ArrayTarget, L>(driver, &section.binary).await?;
+    flash_image::<ArrayTarget>(driver, &section.binary).await?;
 
     report::status("Step 1/2: starting the new firmware");
     request(
@@ -135,7 +135,7 @@ pub(crate) async fn update_array<L: Transport>(
     Ok(())
 }
 
-async fn revert_arrays<L: Transport>(driver: &Controller<L>) -> Result<()> {
+async fn revert_arrays(driver: &Controller) -> Result<()> {
     log!(
         "Not every device runs the bundle version; restarting the devices so that an unfinished \
          update rolls back before writing"
@@ -163,7 +163,7 @@ async fn revert_arrays<L: Transport>(driver: &Controller<L>) -> Result<()> {
     Ok(())
 }
 
-async fn silence_array<L: Transport>(driver: &Controller<L>) -> Result<()> {
+async fn silence_array(driver: &Controller) -> Result<()> {
     report::status("Step 1/2: stopping the output");
     let silent = Bytes::from(vec![0u8; Tixel::NUM_TRANSDUCERS]);
     send_with_retry(

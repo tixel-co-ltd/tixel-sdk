@@ -1,4 +1,4 @@
-use core::net::Ipv6Addr;
+use std::net::Ipv6Addr;
 
 use tixel_protocol::{AssignIdRequest, DownstreamFlagsResponse, UnitInfoResponse};
 use zerocopy::{FromBytes, IntoBytes};

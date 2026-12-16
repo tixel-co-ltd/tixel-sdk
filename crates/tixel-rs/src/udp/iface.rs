@@ -1,6 +1,6 @@
-use alloc::string::String;
-use alloc::vec::Vec;
+use std::string::String;
 use std::time::Duration;
+use std::vec::Vec;
 
 use tixel_rs_core::protocol::{Tag, TixelHeader};
 use zerocopy::FromBytes;
@@ -46,7 +46,7 @@ fn link_local_interfaces_in(ifaces: Vec<if_addrs::Interface>) -> Vec<LinkLocalIn
     out
 }
 
-pub(crate) async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpError> {
+pub async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpError> {
     let send_buffer_bytes = option.send_buffer_bytes;
     match &option.iface {
         Interface::Auto => autodetect(send_buffer_bytes).await,
@@ -72,7 +72,7 @@ pub(crate) async fn resolve(option: &TransportOption) -> Result<TokioUdpTranspor
 }
 
 async fn autodetect(
-    send_buffer_bytes: Option<core::num::NonZeroUsize>,
+    send_buffer_bytes: Option<std::num::NonZeroUsize>,
 ) -> Result<TokioUdpTransport, UdpError> {
     let mut responded = Vec::new();
     for iface in link_local_interfaces_in(if_addrs::get_if_addrs()?) {
@@ -99,26 +99,24 @@ async fn autodetect(
 async fn probe(transport: &TokioUdpTransport) -> Result<bool, UdpError> {
     let frame = build_frame(PROBE_MSG_ID, Tag::ReadFirmwareVersion, |_| {});
     transport.send(transport.all_devices_dst(), &frame).await?;
-    let deadline = TokioUdpTransport::after(transport.now(), PROBE_TIMEOUT);
+    let deadline = transport.now() + PROBE_TIMEOUT;
     let mut buf = [0; RECV_BUFFER_BYTES];
     loop {
-        while let Some((len, _)) = transport.try_recv(&mut buf)? {
-            let Ok((header, _)) = TixelHeader::read_from_prefix(&buf[..len]) else {
-                continue;
-            };
-            if header.tag() == Tag::ReadFirmwareVersion && header.msg_id() == PROBE_MSG_ID {
-                return Ok(true);
-            }
-        }
-        if !transport.readable_until(Some(deadline)).await? {
+        let Some((len, _)) = transport.recv_until(&mut buf, deadline).await? else {
             return Ok(false);
+        };
+        let Ok((header, _)) = TixelHeader::read_from_prefix(&buf[..len]) else {
+            continue;
+        };
+        if header.tag() == Tag::ReadFirmwareVersion && header.msg_id() == PROBE_MSG_ID {
+            return Ok(true);
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use core::net::Ipv6Addr;
+    use std::net::Ipv6Addr;
 
     use super::*;
 

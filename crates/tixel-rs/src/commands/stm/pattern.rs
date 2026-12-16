@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use std::vec::Vec;
 use tixel_rs_core::params::{BUFFER_SIZE_MIN, EMISSION_MAX_INDICES};
 use tixel_rs_core::value::{
     Intensity, LoopBehavior, PatternBank, PatternIntensity, Phase, SamplingConfig, TransitionMode,

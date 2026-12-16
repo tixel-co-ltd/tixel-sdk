@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use tixel_rs::commands::SetSilencer;
 use tixel_rs::geometry::{Geometry, Point3, Tixel, UnitQuaternion, Vector3};
-use tixel_rs::{Controller, TransportOption};
+use tixel_rs::{Client, TransportOption};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -39,7 +39,7 @@ async fn main() -> Result<()> {
     // ANCHOR_END: rotation
 
     // ANCHOR: synchronize
-    let controller = Controller::open(&geometry, &TransportOption::default()).await?;
+    let controller = Client::open(&geometry, &TransportOption::default()).await?;
     controller.send(SetSilencer::default()).await?;
     // ANCHOR_END: synchronize
 

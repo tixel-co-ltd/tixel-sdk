@@ -1,8 +1,8 @@
-use alloc::format;
-use alloc::string::{String, ToString};
-use alloc::vec::Vec;
-use core::net::Ipv6Addr;
-use core::time::Duration;
+use std::format;
+use std::net::Ipv6Addr;
+use std::string::{String, ToString};
+use std::time::Duration;
+use std::vec::Vec;
 
 use bytes::{Bytes, BytesMut};
 use tixel_rs_core::protocol::{ALL_NODES, TixelHeader};
@@ -305,7 +305,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
 
     async fn send<I: Instruction>(
         &mut self,
-        dst: core::net::SocketAddrV6,
+        dst: std::net::SocketAddrV6,
         instruction: &I,
     ) -> Result<(), InitError> {
         let frame = build_frame(self.msg_id, I::tag(), |buf: &mut BytesMut| {
@@ -319,27 +319,25 @@ impl<'a, T: Transport> Initializer<'a, T> {
         expected_msg_id: u16,
         timeout: Duration,
     ) -> Result<Option<RxFrame>, InitError> {
-        let deadline = T::after(self.transport.now(), timeout);
+        let deadline = self.transport.now() + timeout;
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
-            while let Some((len, src)) = self.transport.try_recv(&mut buf).map_err(io_err)? {
-                let Some(frame) = parse_frame(src, &buf[..len]) else {
-                    continue;
-                };
-                if frame.header.msg_id() == expected_msg_id {
-                    return Ok(Some(frame));
-                }
-                if self.discover_msg_ids.contains(&frame.header.msg_id()) {
-                    self.extra_discover_responses += 1;
-                }
-            }
-            if !self
+            let Some((len, src)) = self
                 .transport
-                .readable_until(Some(deadline))
+                .recv_until(&mut buf, deadline)
                 .await
                 .map_err(io_err)?
-            {
+            else {
                 return Ok(None);
+            };
+            let Some(frame) = parse_frame(src, &buf[..len]) else {
+                continue;
+            };
+            if frame.header.msg_id() == expected_msg_id {
+                return Ok(Some(frame));
+            }
+            if self.discover_msg_ids.contains(&frame.header.msg_id()) {
+                self.extra_discover_responses += 1;
             }
         }
     }
@@ -349,27 +347,25 @@ impl<'a, T: Transport> Initializer<'a, T> {
         window: Duration,
     ) -> Result<Vec<RxFrame>, InitError> {
         let expected = self.msg_id;
-        let deadline = T::after(self.transport.now(), window);
+        let deadline = self.transport.now() + window;
         let mut out = Vec::new();
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
-            while let Some((len, src)) = self.transport.try_recv(&mut buf).map_err(io_err)? {
-                let Some(frame) = parse_frame(src, &buf[..len]) else {
-                    continue;
-                };
-                if frame.header.msg_id() == expected {
-                    out.push(frame);
-                } else if self.discover_msg_ids.contains(&frame.header.msg_id()) {
-                    self.extra_discover_responses += 1;
-                }
-            }
-            if !self
+            let Some((len, src)) = self
                 .transport
-                .readable_until(Some(deadline))
+                .recv_until(&mut buf, deadline)
                 .await
                 .map_err(io_err)?
-            {
+            else {
                 return Ok(out);
+            };
+            let Some(frame) = parse_frame(src, &buf[..len]) else {
+                continue;
+            };
+            if frame.header.msg_id() == expected {
+                out.push(frame);
+            } else if self.discover_msg_ids.contains(&frame.header.msg_id()) {
+                self.extra_discover_responses += 1;
             }
         }
     }
@@ -580,24 +576,15 @@ mod tests {
     struct SimTransport(Rc<RefCell<Sim>>);
 
     impl Transport for SimTransport {
-        type Instant = u64;
         type Error = Infallible;
 
-        fn now(&self) -> u64 {
-            self.0.borrow().now_ns
+        fn now(&self) -> Duration {
+            Duration::from_nanos(self.0.borrow().now_ns)
         }
 
-        fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
-            i128::from(later) - i128::from(earlier)
-        }
-
-        fn after(instant: u64, duration: Duration) -> u64 {
-            instant + u64::try_from(duration.as_nanos()).unwrap()
-        }
-
-        fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
+        fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()> {
             let mut sim = self.0.borrow_mut();
-            sim.now_ns = sim.now_ns.max(deadline);
+            sim.now_ns = sim.now_ns.max(u64::try_from(deadline.as_nanos()).unwrap());
             ready(())
         }
 
@@ -614,31 +601,20 @@ mod tests {
             ready(Ok(()))
         }
 
-        fn try_recv_from(
+        fn recv_from(
             &self,
             buf: &mut [u8],
-        ) -> Result<Option<(usize, SocketAddrV6, u64)>, Infallible> {
-            let mut sim = self.0.borrow_mut();
-            let now = sim.now_ns;
-            Ok(sim.queue.pop_front().map(|(src, frame)| {
-                buf[..frame.len()].copy_from_slice(&frame);
-                (
-                    frame.len(),
-                    SocketAddrV6::new(src, TIXEL_UDP_PORT, 0, 0),
-                    now,
-                )
-            }))
-        }
-
-        async fn readable(&self) -> Result<(), Infallible> {
-            poll_fn(|_| {
-                if self.0.borrow().queue.is_empty() {
-                    Poll::Pending
-                } else {
-                    Poll::Ready(Ok(()))
+        ) -> impl Future<Output = Result<(usize, SocketAddrV6), Infallible>> {
+            poll_fn(move |_| match self.0.borrow_mut().queue.pop_front() {
+                Some((src, frame)) => {
+                    buf[..frame.len()].copy_from_slice(&frame);
+                    Poll::Ready(Ok((
+                        frame.len(),
+                        SocketAddrV6::new(src, TIXEL_UDP_PORT, 0, 0),
+                    )))
                 }
+                None => Poll::Pending,
             })
-            .await
         }
     }
 

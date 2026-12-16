@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_sound_speed_that_is_not_a_number_is_rejected() {
-        let geometry = Geometry::new(alloc::vec![Tixel::default()]);
+        let geometry = Geometry::new(std::vec![Tixel::default()]);
 
         let encoded = Frames::encode(
             &geometry,

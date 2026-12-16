@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use tixel_firmware_bundle::FirmwareSection;
 use tixel_rs::commands::{Request, ToOne};
-use tixel_rs::{Controller, Transport, instruction};
+use tixel_rs::{Controller, instruction};
 use tixel_rs_core::protocol::FirmwareVersion;
 
 use crate::flash::{FlashTarget, flash_image, recovery_hint};
@@ -18,17 +18,16 @@ const GATEWAY_RESET_INITIAL_WAIT: Duration = Duration::from_secs(10);
 const GATEWAY_REVIVE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 const GATEWAY_REVIVE_TOTAL_BUDGET: Duration = Duration::from_secs(60);
 
-pub(crate) async fn update_gateway<L, O, F>(
-    driver: Controller<L>,
+pub(crate) async fn update_gateway<O, F>(
+    driver: Controller,
     open: &O,
     section: &FirmwareSection,
     force: bool,
     only_unit: Option<usize>,
 ) -> Result<()>
 where
-    L: Transport,
     O: Fn() -> F,
-    F: Future<Output = Result<Controller<L>>>,
+    F: Future<Output = Result<Controller>>,
 {
     let target_version: FirmwareVersion = section.version.into();
     log!("Step 2/2: target version {target_version}");
@@ -79,7 +78,7 @@ where
         driver
     };
 
-    flash_image::<GatewayTarget, L>(&driver, &section.binary).await?;
+    flash_image::<GatewayTarget>(&driver, &section.binary).await?;
 
     let count = driver.units().len();
     match only_unit {
@@ -102,16 +101,15 @@ where
     Ok(())
 }
 
-async fn update_gateway_one_unit<L, O, F>(
-    driver: Controller<L>,
+async fn update_gateway_one_unit<O, F>(
+    driver: Controller,
     open: &O,
     idx: usize,
     section: &FirmwareSection,
-) -> Result<Controller<L>>
+) -> Result<Controller>
 where
-    L: Transport,
     O: Fn() -> F,
-    F: Future<Output = Result<Controller<L>>>,
+    F: Future<Output = Result<Controller>>,
 {
     let driver = reboot_unit(driver, open, idx, instruction::GatewayUpdateFirmware).await?;
     let new_version = retry(&format!("read the version of device {idx}"), || {
@@ -140,16 +138,15 @@ where
     Ok(driver)
 }
 
-async fn reboot_unit<L, O, F, I>(
-    driver: Controller<L>,
+async fn reboot_unit<O, F, I>(
+    driver: Controller,
     open: &O,
     idx: usize,
     reboot: I,
-) -> Result<Controller<L>>
+) -> Result<Controller>
 where
-    L: Transport,
     O: Fn() -> F,
-    F: Future<Output = Result<Controller<L>>>,
+    F: Future<Output = Result<Controller>>,
     I: Request + ToOne,
 {
     report::status(format_args!("Step 2/2: restarting device {idx}"));
@@ -166,11 +163,10 @@ where
     Ok(driver)
 }
 
-async fn reconnect<L, O, F>(open: &O, idx: usize) -> Result<Controller<L>>
+async fn reconnect<O, F>(open: &O, idx: usize) -> Result<Controller>
 where
-    L: Transport,
     O: Fn() -> F,
-    F: Future<Output = Result<Controller<L>>>,
+    F: Future<Output = Result<Controller>>,
 {
     let deadline = std::time::Instant::now() + GATEWAY_REVIVE_TOTAL_BUDGET;
     let mut attempt = 0usize;

@@ -4,12 +4,12 @@ use anyhow::Result;
 
 use tixel_rs::commands::{ReadConfig, SetConfig};
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, FirmwareConfig, TransportOption};
+use tixel_rs::{Client, FirmwareConfig, TransportOption};
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default()]);
-    let controller = Controller::open(&geometry, &TransportOption::default()).await?;
+    let controller = Client::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: api
     let config = FirmwareConfig {

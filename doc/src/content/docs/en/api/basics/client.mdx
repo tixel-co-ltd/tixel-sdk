@@ -39,7 +39,6 @@ import csSample from "@codes/csharp/examples/api/basics/send.cs?raw";
 | `send(req)`               | ✓     | `Result<_, Error>`                                      | Send a command or a read request and wait for the reply (see [Sending and replies](#sending-and-replies)) |
 | `submit(req)`             | ✓     | `Result<impl Future<Output = Result<_, Error>>, Error>` | Send a command or a read request and return a future that waits for the reply (see [streaming](#streaming)) |
 | `device(i)`               | —     | `DeviceController<'_>`                                  | Send only to the `i`-th device (see [Sending and replies](#sending-and-replies)) |
-| `controller()`            | —     | `&Arc<Controller>`                                      | The underlying `Controller`                                |
 
 If a firmware update failed partway, reading the firmware version returns a `FirmwareVersionMismatch` error.
 In that case, update the firmware again with [`tixel-firmware-updater`](/tixel-sdk/en/guide/console/).
@@ -91,7 +90,7 @@ Passing a request that cannot go to a single device to `Device(i).SendAsync(..)`
 
 <CodeTabs>
 <Fragment slot="rust">
-`submit` returns once the data has been sent, and gives a future that waits for the reply.
+`submit` returns once the send is accepted, and gives a future that waits for the reply.
 You can send the next command while holding this future.
 Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 
@@ -103,11 +102,12 @@ To keep sending while changing the data, use a separate buffer for each send who
 
 If the future is dropped without being awaited, the reply is discarded unread.
 In that case, you do not receive an `Err` even if a device returns an error.
+Sending also stops being held back to the pace the devices can process.
 
 Large commands such as Modulation or STM are sent fast even with a single `send`.
 </Fragment>
 <Fragment slot="python">
-`submit` returns once the data has been sent, and gives a future that waits for the reply.
+`submit` returns once the send is accepted, and gives a future that waits for the reply.
 You can send the next command while holding this future.
 Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 
@@ -118,7 +118,7 @@ If you do not await the future, you do not receive an exception even if a device
 Large commands such as Modulation or STM are sent fast even with a single `send`.
 </Fragment>
 <Fragment slot="csharp">
-`SubmitAsync` returns once the data has been sent, and gives a `Task` that waits for the reply.
+`SubmitAsync` returns once the send is accepted, and gives a `Task` that waits for the reply.
 You can send the next command while holding this `Task`.
 Sending several commands in a row and then awaiting their replies is faster than waiting for each reply in turn.
 

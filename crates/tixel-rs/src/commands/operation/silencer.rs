@@ -1,5 +1,5 @@
-use core::num::NonZeroU16;
-use core::time::Duration;
+use std::num::NonZeroU16;
+use std::time::Duration;
 
 use bytes::BytesMut;
 use tixel_protocol::{

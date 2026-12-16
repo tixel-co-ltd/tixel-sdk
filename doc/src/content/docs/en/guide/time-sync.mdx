@@ -20,4 +20,4 @@ The devices exchange the PTP messages over Ethernet automatically, separately fr
 
 Device 0 (the device closest to the PC) is the time reference, and the other devices keep adjusting their clocks to it.
 A device that is synchronized to the reference is said to be "locked".
-`Controller::open` waits until all the devices are locked before it returns.
+`Client::open` waits until all the devices are locked before it returns.

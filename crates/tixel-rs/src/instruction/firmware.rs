@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use std::vec::Vec;
 
 use bytes::{Bytes, BytesMut};
 use tixel_protocol::{

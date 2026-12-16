@@ -1,5 +1,5 @@
-use alloc::string::String;
-use alloc::vec::Vec;
+use std::string::String;
+use std::vec::Vec;
 
 use bytes::BytesMut;
 use tixel_protocol::{
@@ -50,8 +50,8 @@ impl FaultInfo {
     }
 }
 
-impl core::fmt::Display for FaultInfo {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl std::fmt::Display for FaultInfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
             "panic={} hardfault={} kind={:?}",
@@ -173,7 +173,7 @@ impl Response for ArrayReadLastFaultResponse {
             .iter()
             .map(|lane| LaneFaultInfo {
                 status: lane.status(),
-                blocks: core::array::from_fn(|dev| FaultInfo::from(&lane.blocks[dev])),
+                blocks: std::array::from_fn(|dev| FaultInfo::from(&lane.blocks[dev])),
             })
             .collect())
     }

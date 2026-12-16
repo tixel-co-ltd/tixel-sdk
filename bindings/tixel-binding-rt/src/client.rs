@@ -102,13 +102,13 @@ macro_rules! submit_to {
 
 #[derive(Clone)]
 pub struct Client {
-    controller: Arc<Controller>,
+    controller: Arc<tixel_rs::Client>,
 }
 
 impl Client {
     pub async fn open(geometry: &Geometry, option: &TransportOption) -> Result<Self, Error> {
         Ok(Self {
-            controller: Arc::new(Controller::open(geometry, option).await?),
+            controller: Arc::new(tixel_rs::Client::open(geometry, option).await?),
         })
     }
 

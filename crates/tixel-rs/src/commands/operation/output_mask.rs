@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{OUTPUT_MASK_BLOCK_SIZE, OUTPUT_MASK_UNIT_SIZE, TRANSDUCERS_PER_BLOCK};
 use tixel_rs_core::geometry::{Device, Tixel};
 use tixel_rs_core::protocol::Tag;

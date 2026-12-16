@@ -1,6 +1,6 @@
 mod enumerate;
 
-use alloc::vec::Vec;
+use std::vec::Vec;
 
 pub use enumerate::{InitError, UnitEntry};
 

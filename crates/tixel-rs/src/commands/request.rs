@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use std::vec::Vec;
 
 use crate::commands::Command;
 use crate::datagram::Expansion;
@@ -102,7 +102,7 @@ macro_rules! instruction_request {
             fn expand(
                 self,
                 expansion: &mut $crate::commands::Expansion<'_>,
-            ) -> ::core::result::Result<
+            ) -> ::std::result::Result<
                 impl $crate::commands::Decode<Self::Reply> + use<>,
                 $crate::Error,
             > {
@@ -111,7 +111,7 @@ macro_rules! instruction_request {
 
             fn gather(
                 $replies: $crate::commands::Replies<Self::Reply>,
-            ) -> ::core::result::Result<Self::Output, $crate::Error> {
+            ) -> ::std::result::Result<Self::Output, $crate::Error> {
                 Ok($gather)
             }
         }

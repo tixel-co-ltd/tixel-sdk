@@ -1,22 +1,22 @@
-use alloc::collections::VecDeque;
-use alloc::vec::Vec;
-use core::future::Future;
+use std::future::Future;
 
-use super::round::{Collected, Payloads, Rounds};
+use tixel_rs_core::protocol::{MAX_PAYLOAD_SIZE, Tag};
+use tokio::sync::oneshot;
+
+use super::receiver::{Message, Payloads, Replies};
 use super::{Controller, frame_tag};
 use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
 use crate::datagram::{Frame, Frames};
-use crate::error::Error;
+use crate::error::{Error, PayloadError};
 use crate::instruction::RxFrame;
-use crate::transport::Transport;
 
 #[derive(Clone, Copy)]
-pub struct DeviceController<'c, T: Transport> {
-    controller: &'c Controller<T>,
+pub struct DeviceController<'c> {
+    controller: &'c Controller,
     device: usize,
 }
 
-impl<T: Transport> Controller<T> {
+impl Controller {
     pub async fn send<R: Request + ToAll>(&self, request: R) -> Result<R::Output, Error> {
         self.submit(request).await?.await
     }
@@ -25,10 +25,10 @@ impl<T: Transport> Controller<T> {
         &self,
         request: R,
     ) -> Result<impl Future<Output = Result<R::Output, Error>>, Error> {
-        let (inflight, mut decode) = self.dispatch(request, None).await?;
+        let (pending, mut decode) = self.dispatch(request, None).await?;
+        let num_units = self.units.len();
         Ok(async move {
-            let replies = inflight
-                .finish()
+            let replies = collect(pending, num_units)
                 .await?
                 .into_iter()
                 .enumerate()
@@ -39,7 +39,7 @@ impl<T: Transport> Controller<T> {
     }
 
     #[must_use]
-    pub fn device(&self, device: usize) -> DeviceController<'_, T> {
+    pub fn device(&self, device: usize) -> DeviceController<'_> {
         assert!(
             device < self.units.len(),
             "device index {device} is out of range for {} devices",
@@ -55,37 +55,63 @@ impl<T: Transport> Controller<T> {
         &self,
         request: R,
         device: Option<usize>,
-    ) -> Result<(Inflight<'_, T>, impl Decode<R::Reply>), Error> {
+    ) -> Result<(Vec<oneshot::Receiver<Replies>>, impl Decode<R::Reply>), Error> {
         let (frames, decode) = Frames::encode_request(&self.geometry, request)?;
-        let mut inflight = Inflight {
-            controller: self,
-            pending: VecDeque::with_capacity(frames.len()),
-            replies: (0..self.units.len()).map(|_| Vec::new()).collect(),
-        };
+        let mut pending = Vec::with_capacity(frames.len());
         for frame in &frames {
-            let msg_id = self.transmit_frame(frame, device).await?;
-            inflight.pending.push_back(msg_id);
-            inflight.harvest(&mut self.rounds.lock());
+            let (tag, payloads) = round(frame, device)?;
+            let (reply, replies) = oneshot::channel();
+            self.post(Message::Round {
+                tag,
+                payloads,
+                reply,
+            })
+            .await?;
+            pending.push(replies);
         }
-        Ok((inflight, decode))
-    }
-
-    async fn transmit_frame(&self, frame: Frame<'_>, device: Option<usize>) -> Result<u16, Error> {
-        if let Some(device) = device {
-            let datagram = frame.datagram_for(device);
-            return self
-                .start_round(datagram.tag, Payloads::Unit(device, datagram.payload()))
-                .await;
-        }
-        let payloads = match frame.distribution() {
-            Distribution::Broadcast => Payloads::Broadcast(frame.datagrams()[0].payload()),
-            Distribution::PerDevice => Payloads::PerUnit(frame.datagrams()),
-        };
-        self.start_round(frame_tag(frame), payloads).await
+        Ok((pending, decode))
     }
 }
 
-impl<'c, T: Transport> DeviceController<'c, T> {
+fn round(frame: Frame<'_>, device: Option<usize>) -> Result<(Tag, Payloads), Error> {
+    let (tag, payloads) = match (device, frame.distribution()) {
+        (Some(device), _) => {
+            let datagram = frame.datagram_for(device);
+            (
+                datagram.tag,
+                Payloads::Unit(device, datagram.payload.clone()),
+            )
+        }
+        (None, Distribution::Broadcast) => (
+            frame_tag(frame),
+            Payloads::Broadcast(frame.datagrams()[0].payload.clone()),
+        ),
+        (None, Distribution::PerDevice) => (
+            frame_tag(frame),
+            Payloads::PerUnit(frame.datagrams().to_vec()),
+        ),
+    };
+    let len = payloads.max_len();
+    if len > MAX_PAYLOAD_SIZE {
+        return Err(PayloadError::PayloadTooLarge { len }.into());
+    }
+    Ok((tag, payloads))
+}
+
+async fn collect(
+    pending: Vec<oneshot::Receiver<Replies>>,
+    num_units: usize,
+) -> Result<Vec<Vec<RxFrame>>, Error> {
+    let mut replies: Vec<Vec<RxFrame>> = (0..num_units).map(|_| Vec::new()).collect();
+    for round in pending {
+        for (unit, frame) in round.await.map_err(|_| Error::ReceiverStopped)?? {
+            replies[unit].push(frame);
+        }
+    }
+    Ok(replies)
+}
+
+impl<'c> DeviceController<'c> {
     pub async fn send<R: Request + ToOne>(self, request: R) -> Result<R::Reply, Error> {
         self.submit(request).await?.await
     }
@@ -93,66 +119,20 @@ impl<'c, T: Transport> DeviceController<'c, T> {
     pub async fn submit<R: Request + ToOne>(
         self,
         request: R,
-    ) -> Result<impl Future<Output = Result<R::Reply, Error>> + use<'c, R, T>, Error> {
-        let (inflight, mut decode) = self.controller.dispatch(request, Some(self.device)).await?;
+    ) -> Result<impl Future<Output = Result<R::Reply, Error>> + use<'c, R>, Error> {
+        let (pending, mut decode) = self.controller.dispatch(request, Some(self.device)).await?;
+        let num_units = self.controller.units.len();
         Ok(async move {
-            let mut replies = inflight.finish().await?;
-            decode(self.device, core::mem::take(&mut replies[self.device]))
+            let mut replies = collect(pending, num_units).await?;
+            decode(self.device, std::mem::take(&mut replies[self.device]))
         })
-    }
-}
-
-struct Inflight<'c, T: Transport> {
-    controller: &'c Controller<T>,
-    pending: VecDeque<u16>,
-    replies: Vec<Vec<RxFrame>>,
-}
-
-impl<T: Transport> Inflight<'_, T> {
-    fn harvest(&mut self, rounds: &mut Rounds<T>) -> Option<Result<(), Error>> {
-        while let Some(&msg_id) = self.pending.front() {
-            match rounds.take(msg_id) {
-                Collected::Pending => return None,
-                Collected::Lost => return Some(Err(Error::Timeout)),
-                Collected::Done(replies) => {
-                    self.pending.pop_front();
-                    for (unit, frame) in replies {
-                        self.replies[unit].push(frame);
-                    }
-                }
-            }
-        }
-        Some(Ok(()))
-    }
-
-    async fn finish(mut self) -> Result<Vec<Vec<RxFrame>>, Error> {
-        let controller = self.controller;
-        controller.drain()?;
-        {
-            let mut rounds = controller.rounds.lock();
-            for &msg_id in &self.pending {
-                rounds.hold(msg_id);
-            }
-        }
-        controller
-            .wait_until(|rounds| self.harvest(rounds))
-            .await??;
-        Ok(core::mem::take(&mut self.replies))
-    }
-}
-
-impl<T: Transport> Drop for Inflight<'_, T> {
-    fn drop(&mut self) {
-        for &msg_id in &self.pending {
-            self.controller.release(msg_id);
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
-    use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind, Tag};
+    use tixel_rs_core::protocol::{ErrorKind, Tag};
 
     use crate::commands::ReadDeviceInfo;
     use crate::instruction::Echo;
@@ -160,7 +140,7 @@ mod tests {
 
     use super::*;
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_device_send_reaches_only_that_unit() {
         let (controller, _) = open_chain(3).await;
 
@@ -171,11 +151,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(echoed, Bytes::from_static(&[9]));
-        let acked: Vec<u64> = controller.stats().iter().map(|s| s.acked).collect();
+        let stats = controller.stats().await.unwrap();
+        let acked: Vec<u64> = stats.iter().map(|s| s.acked).collect();
         assert_eq!(acked, vec![0, 0, 1]);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_gateway_error_fails_device_info() {
         let (controller, chain) = open_chain(2).await;
         chain.borrow_mut().failing_tag = Some((Tag::ReadDeviceInfo, ErrorKind::NotSupportedTag));
@@ -192,18 +173,7 @@ mod tests {
         ));
     }
 
-    #[tokio::test]
-    async fn a_dropped_reply_future_leaves_no_round_behind() {
-        let (controller, _) = open_chain(2).await;
-
-        drop(controller.submit(Echo::new(Bytes::new())).await.unwrap());
-
-        controller.drain().unwrap();
-        assert_eq!(controller.rounds.lock().next_expiry(), None);
-        assert!(controller.rounds.lock().has_room(true));
-    }
-
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn pre_encoded_frames_send_the_same_rounds_as_the_command() {
         let (controller, chain) = open_chain(2).await;
         chain.borrow_mut().sent.clear();
@@ -223,17 +193,15 @@ mod tests {
         assert_eq!(encoded, direct);
     }
 
-    #[tokio::test]
-    async fn a_held_reply_keeps_only_unanswered_rounds_in_the_table() {
+    #[tokio::test(start_paused = true)]
+    async fn a_command_longer_than_the_window_goes_out_while_its_reply_is_held() {
         let (controller, _) = open_chain(2).await;
 
         let reply = controller
-            .submit(alloc::vec![crate::commands::SetSilencer::default(); 64])
+            .submit(std::vec![crate::commands::SetSilencer::default(); 64])
             .await
             .unwrap();
 
-        assert!(controller.rounds.lock().len() <= ARRAY_PIPELINE_WINDOW);
         reply.await.unwrap();
-        assert_eq!(controller.rounds.lock().len(), 0);
     }
 }

@@ -40,6 +40,7 @@ Tixel とは IPv6 リンクローカルの UDP で通信します.
 締切が必要な場合は, 呼び出し側で待つ処理を打ち切ってください.
 Rust では `tokio::time::timeout`, Python では `asyncio.wait_for`, C# では `CancellationToken` を使います.
 打ち切った後も, 同じ `Client` をそのまま使い続けられます.
+応答が返らない送信を打ち切らずに待ち続けると, 後の送信が進まなくなることがあります.
 
 ## Interface
 

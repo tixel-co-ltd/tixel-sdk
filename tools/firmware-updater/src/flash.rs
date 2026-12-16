@@ -3,8 +3,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use bytes::Bytes;
 use crc::{CRC_32_ISCSI, Crc};
+use tixel_rs::Controller;
 use tixel_rs::commands::{Request, ToAll};
-use tixel_rs::{Controller, Transport};
 
 use crate::SEND_TIMEOUT;
 use crate::report::{self, log};
@@ -48,10 +48,7 @@ fn padded(binary: &[u8]) -> Vec<u8> {
     padded
 }
 
-pub(crate) async fn flash_image<T: FlashTarget, L: Transport>(
-    driver: &Controller<L>,
-    binary: &[u8],
-) -> Result<()> {
+pub(crate) async fn flash_image<T: FlashTarget>(driver: &Controller, binary: &[u8]) -> Result<()> {
     let padded = padded(binary);
     let total_chunks = padded.len() / FIRMWARE_BUF_SIZE;
     report::status(format_args!("Step {}: writing the firmware", T::STEP));
@@ -63,7 +60,7 @@ pub(crate) async fn flash_image<T: FlashTarget, L: Transport>(
     );
     for (chunk_idx, chunk) in padded.chunks(FIRMWARE_BUF_SIZE).enumerate() {
         let flash_offset = (chunk_idx * FIRMWARE_BUF_SIZE) as u32;
-        flash_chunk::<T, L>(driver, chunk_idx, total_chunks, chunk, flash_offset)
+        flash_chunk::<T>(driver, chunk_idx, total_chunks, chunk, flash_offset)
             .await
             .with_context(|| T::recovery_hint(chunk_idx, total_chunks))?;
         log!("  Chunk {}/{} written", chunk_idx + 1, total_chunks);
@@ -72,8 +69,8 @@ pub(crate) async fn flash_image<T: FlashTarget, L: Transport>(
     Ok(())
 }
 
-async fn flash_chunk<T: FlashTarget, L: Transport>(
-    driver: &Controller<L>,
+async fn flash_chunk<T: FlashTarget>(
+    driver: &Controller,
     chunk_idx: usize,
     total_chunks: usize,
     chunk: &[u8],
@@ -83,7 +80,7 @@ async fn flash_chunk<T: FlashTarget, L: Transport>(
     let mut last_err: Option<anyhow::Error> = None;
     for pass in 0..=CHUNK_RETRY_COUNT {
         let attempt = async {
-            write_chunk_to_ram::<T, L>(driver, chunk_idx, chunk).await?;
+            write_chunk_to_ram::<T>(driver, chunk_idx, chunk).await?;
             send_with_retry(
                 driver,
                 || T::check_buf(expected_crc),
@@ -128,8 +125,8 @@ async fn flash_chunk<T: FlashTarget, L: Transport>(
     })
 }
 
-async fn write_chunk_to_ram<T: FlashTarget, L: Transport>(
-    driver: &Controller<L>,
+async fn write_chunk_to_ram<T: FlashTarget>(
+    driver: &Controller,
     chunk_idx: usize,
     chunk: &[u8],
 ) -> Result<()> {
