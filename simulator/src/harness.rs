@@ -1,8 +1,8 @@
 use std::time::Duration;
 
+use tixel_rs::Controller;
 use tixel_rs::commands::Command;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::Controller;
 use tixel_rs_firmware_emulator::EmulatorTransport;
 use tokio::runtime::Runtime;
 
