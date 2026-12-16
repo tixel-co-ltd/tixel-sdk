@@ -7,7 +7,7 @@ use tixel_rs::commands::{Pattern, PatternStm, PatternStmOption, SetSilencer};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::units::{m, mm, s};
 use tixel_rs::value::{Intensity, PatternBank, Phase, SamplingConfig};
-use tixel_rs::{Controller, offset};
+use tixel_rs::{Client, offset};
 use tixel_rs::{Interface, TransportOption};
 
 const SAMPLES: usize = 1000;
@@ -62,7 +62,7 @@ async fn main() -> Result<()> {
     };
 
     let geometry = Geometry::new(vec![Tixel::default(); devices]);
-    let client = Controller::open(&geometry, &link).await?;
+    let client = Client::open(&geometry, &link).await?;
 
     println!("devices: {}", client.num_devices());
 

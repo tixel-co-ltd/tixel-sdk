@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use tixel_rs::Controller;
+use tixel_rs::Client;
 use tixel_rs::commands::{Heartbeat, ReadDeviceInfo, ReadFirmwareVersion};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::{Interface, TransportOption};
@@ -19,7 +19,7 @@ async fn main() -> Result<()> {
 
     let geometry = Geometry::new(vec![Tixel::default(); devices]);
 
-    let client = Controller::open(&geometry, &link).await?;
+    let client = Client::open(&geometry, &link).await?;
     println!("devices: {}", client.num_devices());
 
     for (device, fw) in client.send(ReadFirmwareVersion).await?.iter().enumerate() {

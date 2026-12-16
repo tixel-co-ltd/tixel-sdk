@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use tixel_firmware_bundle::{FirmwareBundle, FirmwareSection, VersionTriple};
 use tixel_rs::{Controller, Geometry, geometry::Tixel, instruction};
-use tixel_rs::{Interface, Transport, TransportOption};
+use tixel_rs::{Interface, TransportOption};
 use tixel_rs_core::protocol::FirmwareVersion;
 
 use array::{ARRAY_INIT_TIMEOUT, update_array};
@@ -134,9 +134,14 @@ async fn run_cli(args: Cli) -> Result<()> {
     };
     let geometry = Geometry::new(vec![Tixel::default(); args.devices]);
     let open = || async {
-        Controller::open(&geometry, &option)
+        let transport = tixel_rs::udp::resolve(&option)
             .await
-            .context("failed to connect to the devices")
+            .context("failed to connect to the devices")?;
+        let (controller, receiver) = Controller::open_with(&geometry, transport)
+            .await
+            .context("failed to connect to the devices")?;
+        tokio::spawn(receiver.run(None));
+        Ok(controller)
     };
 
     if args.check {
@@ -156,16 +161,15 @@ async fn run_cli(args: Cli) -> Result<()> {
     Ok(())
 }
 
-async fn run<L, O, F>(
+async fn run<O, F>(
     open: O,
     bundle: &FirmwareBundle,
     force: bool,
     only_unit: Option<usize>,
 ) -> Result<()>
 where
-    L: Transport,
     O: Fn() -> F,
-    F: Future<Output = Result<Controller<L>>>,
+    F: Future<Output = Result<Controller>>,
 {
     report::status("Connecting to the devices");
     let driver = open().await?;
@@ -220,7 +224,7 @@ fn bundle_version(bundle: &FirmwareBundle) -> Result<FirmwareVersion> {
     Ok(version.into())
 }
 
-async fn check<L: Transport>(driver: &Controller<L>, bundle: &FirmwareBundle) -> Result<()> {
+async fn check(driver: &Controller, bundle: &FirmwareBundle) -> Result<()> {
     println!("bundle = {}", bundle_version(bundle)?);
     println!("built_at = {}", report::built_at(&bundle.built_at));
     let mut devices = vec![Vec::new(); driver.units().len()];
@@ -274,6 +278,8 @@ mod tests {
     use tixel_rs_core::protocol::{Tag, TixelHeader};
     use tixel_rs_firmware_emulator::{EMULATOR_FIRMWARE_VERSION, EmulatorTransport, unit_addr};
 
+    use tixel_rs::Transport;
+
     use super::*;
 
     const UNITS: usize = 2;
@@ -287,22 +293,13 @@ mod tests {
     }
 
     impl Transport for Recorder {
-        type Instant = u64;
         type Error = Infallible;
 
-        fn now(&self) -> u64 {
+        fn now(&self) -> Duration {
             self.inner.now()
         }
 
-        fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
-            EmulatorTransport::signed_nanos_between(earlier, later)
-        }
-
-        fn after(instant: u64, duration: Duration) -> u64 {
-            EmulatorTransport::after(instant, duration)
-        }
-
-        fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
+        fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()> {
             self.inner.sleep_until(deadline)
         }
 
@@ -322,15 +319,11 @@ mod tests {
             self.inner.send_to(dst, datagram)
         }
 
-        fn try_recv_from(
+        fn recv_from(
             &self,
             buf: &mut [u8],
-        ) -> Result<Option<(usize, SocketAddrV6, u64)>, Infallible> {
-            self.inner.try_recv_from(buf)
-        }
-
-        fn readable(&self) -> impl Future<Output = Result<(), Infallible>> {
-            self.inner.readable()
+        ) -> impl Future<Output = Result<(usize, SocketAddrV6), Infallible>> {
+            self.inner.recv_from(buf)
         }
     }
 
@@ -356,14 +349,12 @@ mod tests {
             sent: Sent::default(),
         };
         let geometry = Geometry::new(vec![Tixel::default(); UNITS]);
-        let option = TransportOption {
-            init_on_open: false,
-            ..Default::default()
-        };
         let open = || async {
-            Controller::open_with(&geometry, recorder.clone(), &option)
+            let (controller, receiver) = Controller::open_with(&geometry, recorder.clone())
                 .await
-                .context("open")
+                .context("open")?;
+            tokio::spawn(receiver.run(None));
+            Ok(controller)
         };
         let result = run(open, &bundle, force, None).await;
         let steps = recorder

@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, ReadSyncDiagResponse};
 use zerocopy::FromBytes;
 
@@ -71,8 +71,8 @@ impl ArraySyncDiag {
     }
 }
 
-impl core::fmt::Display for ArraySyncDiag {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl std::fmt::Display for ArraySyncDiag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.status {
             None => return write!(f, "no response"),
             Some(ErrorKind::NoError) => {}
@@ -139,7 +139,7 @@ impl Response for ArrayReadSyncDiagResponse {
             .iter()
             .map(|lane| LaneSyncDiag {
                 status: lane.status(),
-                blocks: core::array::from_fn(|dev| ArraySyncDiag::from(&lane.blocks[dev])),
+                blocks: std::array::from_fn(|dev| ArraySyncDiag::from(&lane.blocks[dev])),
             })
             .collect())
     }

@@ -1,7 +1,7 @@
-use alloc::borrow::ToOwned;
-use alloc::string::String;
-use core::num::NonZeroUsize;
-use core::time::Duration;
+use std::borrow::ToOwned;
+use std::num::NonZeroUsize;
+use std::string::String;
+use std::time::Duration;
 
 use tixel_rs_core::protocol::TIXEL_UDP_PORT;
 

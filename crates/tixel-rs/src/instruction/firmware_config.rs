@@ -1,4 +1,4 @@
-use core::{num::NonZeroU32, time::Duration};
+use std::{num::NonZeroU32, time::Duration};
 
 use bytes::BytesMut;
 use tixel_protocol::GatewayConfigPayload;

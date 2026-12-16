@@ -1,4 +1,4 @@
-use core::time::Duration;
+use std::time::Duration;
 
 use crate::instruction::HalError;
 use crate::udp::UdpError;
@@ -18,6 +18,8 @@ pub enum Error {
     },
     #[error("timed out waiting for response")]
     Timeout,
+    #[error("the receiver task is not running")]
+    ReceiverStopped,
     #[error("network error: {0}")]
     Network(#[from] UdpError),
     #[error("invalid payload: {0}")]
@@ -222,8 +224,8 @@ pub enum SilencerAxis {
     Intensity,
 }
 
-impl core::fmt::Display for SilencerAxis {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl std::fmt::Display for SilencerAxis {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Phase => f.write_str("phase"),
             Self::Intensity => f.write_str("intensity"),
@@ -240,7 +242,7 @@ mod tests {
         for code in 0..=u8::MAX {
             let wire = WireErrorKind::from(code);
             let kind = ErrorKind::from_wire(wire);
-            let name = alloc::format!("{kind:?}");
+            let name = std::format!("{kind:?}");
             assert!(
                 ![
                     "Uart",

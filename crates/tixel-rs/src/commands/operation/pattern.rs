@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{
     ChangePatternBankRequest, ConfigPatternRequest, PATTERN_DATA_SIZE, PATTERN_DIVIDER_HOLD,
     PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, WritePatternComponentRequest,
@@ -290,7 +290,7 @@ impl Operation for ActivatePatternBank {
 
 #[cfg(test)]
 mod tests {
-    use core::num::NonZeroU16;
+    use std::num::NonZeroU16;
 
     use tixel_protocol::PATTERN_DIVIDER_SILENCED_MIN;
     use tixel_rs_core::geometry::Geometry;

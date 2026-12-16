@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use std::vec::Vec;
 
 use bytes::{Bytes, BytesMut};
 use tixel_rs_core::geometry::{Device, Geometry};
@@ -83,7 +83,7 @@ impl Frames {
                 if index == self.frames.len() {
                     self.frames.push(FrameEntry {
                         dist: Distribution::PerDevice,
-                        datagrams: alloc::vec![Datagram::NOP; geometry.num_devices()],
+                        datagrams: std::vec![Datagram::NOP; geometry.num_devices()],
                     });
                 }
                 self.frames[index].datagrams[device] = encode(&geometry[device])?;
@@ -91,7 +91,7 @@ impl Frames {
             None => {
                 let dist = op.distribution();
                 let datagrams = match dist {
-                    Distribution::Broadcast => alloc::vec![encode(&geometry[0])?],
+                    Distribution::Broadcast => std::vec![encode(&geometry[0])?],
                     Distribution::PerDevice => geometry
                         .iter()
                         .map(encode)
@@ -317,7 +317,7 @@ impl<'g> Expansion<'g> {
         instruction.serialize(&mut payload);
         self.push_entry(FrameEntry {
             dist: Distribution::Broadcast,
-            datagrams: alloc::vec![Datagram {
+            datagrams: std::vec![Datagram {
                 tag: I::tag(),
                 payload: payload.freeze(),
             }],
@@ -412,8 +412,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use core::num::NonZeroU16;
-    use core::time::Duration;
+    use std::num::NonZeroU16;
+    use std::time::Duration;
 
     use crate::Tixel;
     use crate::commands::{FixedCompletionTime, FixedUpdateRate, Modulation, Pattern, SetSilencer};

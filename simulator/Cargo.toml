@@ -15,7 +15,7 @@ name = "tixel-simulator"
 path = "src/main.rs"
 
 [dependencies]
-tixel-rs = { path = "../crates/tixel-rs", features = ["std"] }
+tixel-rs = { path = "../crates/tixel-rs" }
 tixel-rs-firmware-emulator = { path = "../crates/tixel-rs-firmware-emulator", features = ["udp"] }
 tixel-rs-pattern-holo = { path = "../crates/tixel-rs-pattern-holo" }
 

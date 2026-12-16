@@ -19,7 +19,6 @@ exclude = [
     "bindings/tixel-binding-rt",
     "extras/tixel-rs-pattern-holo-wgpu",
     "extras/tixel-rs-emulator",
-    "recipes/nucleo-f439zi-embassy",
 ]
 resolver = "3"
 

@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::{Future, poll_fn, ready};
 use std::net::{Ipv6Addr, SocketAddrV6};
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use tixel_protocol::{
 };
 use tixel_rs::commands::Pattern;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, Error, Transport, TransportOption, UdpError};
+use tixel_rs::{Controller, Error, Transport, UdpError};
 use zerocopy::{FromBytes, IntoBytes};
 
 const UNIT: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 1);
@@ -26,24 +26,25 @@ struct OneUnitLoopback {
 }
 
 impl Transport for OneUnitLoopback {
-    type Instant = u64;
     type Error = std::convert::Infallible;
 
-    fn now(&self) -> u64 {
-        self.now_ns.get()
+    fn now(&self) -> Duration {
+        Duration::from_nanos(self.now_ns.get())
     }
 
-    fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
-        i128::from(later) - i128::from(earlier)
-    }
-
-    fn after(instant: u64, duration: Duration) -> u64 {
-        instant + u64::try_from(duration.as_nanos()).unwrap()
-    }
-
-    fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
-        self.now_ns.set(self.now_ns.get().max(deadline));
-        ready(())
+    fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()> {
+        let deadline = u64::try_from(deadline.as_nanos()).unwrap();
+        let mut yielded = false;
+        poll_fn(move |cx| {
+            self.now_ns.set(self.now_ns.get().max(deadline));
+            if yielded {
+                Poll::Ready(())
+            } else {
+                yielded = true;
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+        })
     }
 
     fn all_devices_dst(&self) -> SocketAddrV6 {
@@ -92,39 +93,35 @@ impl Transport for OneUnitLoopback {
         ready(Ok(()))
     }
 
-    fn try_recv_from(
+    fn recv_from(
         &self,
         buf: &mut [u8],
-    ) -> Result<Option<(usize, SocketAddrV6, u64)>, Self::Error> {
-        Ok(self.replies.borrow_mut().pop_front().map(|reply| {
-            buf[..reply.len()].copy_from_slice(&reply);
-            (
-                reply.len(),
-                SocketAddrV6::new(UNIT, TIXEL_UDP_PORT, 0, 0),
-                self.now_ns.get(),
-            )
-        }))
-    }
-
-    async fn readable(&self) -> Result<(), Self::Error> {
-        poll_fn(|_| {
-            if self.replies.borrow().is_empty() {
-                Poll::Pending
-            } else {
-                Poll::Ready(Ok(()))
+    ) -> impl Future<Output = Result<(usize, SocketAddrV6), Self::Error>> {
+        poll_fn(move |_| match self.replies.borrow_mut().pop_front() {
+            Some(reply) => {
+                buf[..reply.len()].copy_from_slice(&reply);
+                Poll::Ready(Ok((
+                    reply.len(),
+                    SocketAddrV6::new(UNIT, TIXEL_UDP_PORT, 0, 0),
+                )))
             }
+            None => Poll::Pending,
         })
-        .await
     }
 }
 
 fn run_to_completion<F: Future>(future: F) -> F::Output {
+    run_beside(pin!(core::future::pending::<()>()), future)
+}
+
+fn run_beside<F: Future>(mut receiver: Pin<&mut impl Future<Output = ()>>, future: F) -> F::Output {
     let mut future = pin!(future);
     let mut cx = Context::from_waker(Waker::noop());
     for _ in 0..1000 {
         if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
             return output;
         }
+        let _ = receiver.as_mut().poll(&mut cx);
     }
     panic!("the future made no progress without a runtime");
 }
@@ -134,35 +131,36 @@ fn a_controller_runs_on_a_user_transport_without_a_runtime() {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let transport = OneUnitLoopback::default();
 
-    let controller = run_to_completion(Controller::open_with(
-        &geometry,
-        transport,
-        &TransportOption::default(),
-    ))
-    .unwrap();
+    let (controller, receiver) =
+        run_to_completion(Controller::open_with(&geometry, transport)).unwrap();
+    let mut receiver = pin!(receiver.run(None));
+    run_beside(receiver.as_mut(), controller.init()).unwrap();
     let phases = geometry.phase_buffer();
     let intensities = geometry.intensity_buffer();
-    run_to_completion(async { controller.send(Pattern::new(&phases, &intensities)).await })
-        .unwrap();
+    run_beside(
+        receiver.as_mut(),
+        controller.send(Pattern::new(&phases, &intensities)),
+    )
+    .unwrap();
 
     assert_eq!(controller.units().len(), 1);
     assert_eq!(controller.units()[0].addr, UNIT);
-    assert_eq!(controller.stats()[0].timeouts, 0);
+    let stats = run_beside(receiver.as_mut(), controller.stats()).unwrap();
+    assert_eq!(stats[0].device_errors, 0);
 }
 
-#[test]
-fn open_waits_until_every_unit_locks_to_ptp() {
+#[tokio::test(start_paused = true)]
+async fn open_waits_until_every_unit_locks_to_ptp() {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let transport = OneUnitLoopback::default();
     let free_run_polls = Rc::clone(&transport.free_run_polls);
     free_run_polls.set(3);
 
-    run_to_completion(Controller::open_with(
-        &geometry,
-        transport,
-        &TransportOption::default(),
-    ))
-    .unwrap();
+    let (controller, receiver) = Controller::open_with(&geometry, transport).await.unwrap();
+    tokio::select! {
+        () = receiver.run(None) => unreachable!(),
+        result = controller.init() => result.unwrap(),
+    }
 
     assert_eq!(free_run_polls.get(), 0);
 }
@@ -171,11 +169,7 @@ fn open_waits_until_every_unit_locks_to_ptp() {
 fn a_geometry_that_does_not_match_the_chain_is_rejected() {
     let geometry = Geometry::new(vec![Tixel::default(); 2]);
 
-    let opened = run_to_completion(Controller::open_with(
-        &geometry,
-        OneUnitLoopback::default(),
-        &TransportOption::default(),
-    ));
+    let opened = run_to_completion(Controller::open_with(&geometry, OneUnitLoopback::default()));
 
     assert!(matches!(
         opened,

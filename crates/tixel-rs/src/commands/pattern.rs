@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use std::vec::Vec;
 use tixel_rs_core::value::{PatternBank, PatternIntensity, Phase, TransitionMode};
 
 use super::Command;

@@ -50,7 +50,6 @@ jobs:
               - 'crates/**'
               - 'tools/**'
               - 'examples/**'
-              - 'recipes/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.cargo/**'

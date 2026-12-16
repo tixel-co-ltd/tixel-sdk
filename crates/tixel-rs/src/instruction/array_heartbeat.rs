@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{LANES_PER_UNIT, LaneMap, NUM_BLOCKS_PER_LANE};
 use zerocopy::FromBytes;
 
@@ -16,8 +16,8 @@ pub struct LaneHeartbeat {
     pub blocks: [ErrorKind; NUM_BLOCKS_PER_LANE],
 }
 
-impl core::fmt::Display for LaneHeartbeat {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl std::fmt::Display for LaneHeartbeat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.status.is_uart_error() {
             return write!(f, "{:?}", self.status);
         }

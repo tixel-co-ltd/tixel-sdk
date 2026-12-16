@@ -1,11 +1,12 @@
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, SocketAddrV6};
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use socket2::{Domain, Protocol, Socket, Type};
 use tixel_rs_core::protocol::{ALL_NODES, TIXEL_UDP_PORT};
 use tokio::net::UdpSocket;
+use tokio::time::Instant;
 
 use crate::transport::Transport;
 
@@ -15,6 +16,7 @@ pub struct TokioUdpTransport {
     socket: UdpSocket,
     all_nodes: SocketAddrV6,
     loopback: Option<u16>,
+    epoch: Instant,
 }
 
 impl TokioUdpTransport {
@@ -27,6 +29,7 @@ impl TokioUdpTransport {
             socket: UdpSocket::from_std(socket.into())?,
             all_nodes: SocketAddrV6::new(ALL_NODES, TIXEL_UDP_PORT, 0, scope_id),
             loopback: None,
+            epoch: Instant::now(),
         })
     }
 
@@ -40,6 +43,7 @@ impl TokioUdpTransport {
             socket: UdpSocket::from_std(socket.into())?,
             all_nodes: SocketAddrV6::new(ALL_NODES, TIXEL_UDP_PORT, 0, 0),
             loopback: Some(port),
+            epoch: Instant::now(),
         })
     }
 
@@ -84,27 +88,14 @@ impl TokioUdpTransport {
 }
 
 impl Transport for TokioUdpTransport {
-    type Instant = Instant;
     type Error = io::Error;
 
-    fn now(&self) -> Instant {
-        Instant::now()
+    fn now(&self) -> Duration {
+        self.epoch.elapsed()
     }
 
-    fn signed_nanos_between(earlier: Instant, later: Instant) -> i128 {
-        let ns = |d: Duration| i128::try_from(d.as_nanos()).unwrap_or(i128::MAX);
-        match later.checked_duration_since(earlier) {
-            Some(after) => ns(after),
-            None => -ns(earlier.duration_since(later)),
-        }
-    }
-
-    fn after(instant: Instant, duration: Duration) -> Instant {
-        instant + duration
-    }
-
-    async fn sleep_until(&self, deadline: Instant) {
-        tokio::time::sleep_until(deadline.into()).await;
+    async fn sleep_until(&self, deadline: Duration) {
+        tokio::time::sleep_until(self.epoch + deadline).await;
     }
 
     fn all_devices_dst(&self) -> SocketAddrV6 {
@@ -120,25 +111,13 @@ impl Transport for TokioUdpTransport {
         }
     }
 
-    fn try_recv_from(
-        &self,
-        buf: &mut [u8],
-    ) -> Result<Option<(usize, SocketAddrV6, Instant)>, io::Error> {
+    async fn recv_from(&self, buf: &mut [u8]) -> Result<(usize, SocketAddrV6), io::Error> {
         loop {
-            match self.socket.try_recv_from(buf) {
-                Ok((len, SocketAddr::V6(src))) => {
-                    return Ok(Some((len, self.unit_src(src), Instant::now())));
-                }
-                Ok(_) => {}
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-                Err(e) => return Err(e),
+            match self.socket.recv_from(buf).await? {
+                (len, SocketAddr::V6(src)) => return Ok((len, self.unit_src(src))),
+                (_, SocketAddr::V4(_)) => {}
             }
         }
-    }
-
-    async fn readable(&self) -> Result<(), io::Error> {
-        self.socket.readable().await
     }
 }
 

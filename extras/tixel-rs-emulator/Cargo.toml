@@ -49,7 +49,7 @@ readme = "README.md"
 categories = ["science"]
 
 [dependencies]
-tixel-rs = { workspace = true, features = ["std"] }
+tixel-rs = { workspace = true }
 tixel-rs-firmware-emulator.workspace = true
 tixel-rs-pattern-holo.workspace = true
 thiserror.workspace = true

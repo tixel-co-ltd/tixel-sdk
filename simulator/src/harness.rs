@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use tixel_rs::commands::Command;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, TransportOption};
+use tixel_rs::Controller;
 use tixel_rs_firmware_emulator::EmulatorTransport;
 use tokio::runtime::Runtime;
 
@@ -13,7 +13,7 @@ const SETTLE: Duration = Duration::from_millis(1);
 pub(crate) struct Harness {
     runtime: Runtime,
     transport: EmulatorTransport,
-    controller: Controller<EmulatorTransport>,
+    controller: Controller,
 }
 
 impl Harness {
@@ -25,11 +25,13 @@ impl Harness {
         let geometry = Geometry::new((0..num_units).map(|_| Tixel::default()));
         let transport = EmulatorTransport::new(num_units);
         let controller = runtime
-            .block_on(Controller::open_with(
-                &geometry,
-                transport.clone(),
-                &TransportOption::default(),
-            ))
+            .block_on(async {
+                let (controller, receiver) =
+                    Controller::open_with(&geometry, transport.clone()).await?;
+                tokio::spawn(receiver.run(None));
+                controller.init().await?;
+                Ok::<_, tixel_rs::Error>(controller)
+            })
             .unwrap();
         transport.advance(SETTLE, |_| {});
         Self {

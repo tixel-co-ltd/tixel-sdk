@@ -10,20 +10,21 @@ use tixel_rs::commands::{
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::instruction::ArrayReadDeviceInfo;
 use tixel_rs::value::{Phase, SamplingConfig};
-use tixel_rs::{Controller, Transport, TransportOption};
+use tixel_rs::{Controller, Transport};
 use tixel_rs_firmware_emulator::{
     Chain, Destination, Drive, EMULATOR_BOOTLOADER_VERSION, EMULATOR_FIRMWARE_VERSION,
     EmulatorTransport, PWE_TABLE_DEFAULT, unit_addr,
 };
 use zerocopy::{FromBytes, IntoBytes};
 
-async fn open(units: usize) -> (Controller<EmulatorTransport>, EmulatorTransport) {
+async fn open(units: usize) -> (Controller, EmulatorTransport) {
     let geometry = Geometry::new(vec![Tixel::default(); units]);
     let transport = EmulatorTransport::new(units);
-    let controller =
-        Controller::open_with(&geometry, transport.clone(), &TransportOption::default())
-            .await
-            .unwrap();
+    let (controller, receiver) = Controller::open_with(&geometry, transport.clone())
+        .await
+        .unwrap();
+    tokio::spawn(receiver.run(None));
+    controller.init().await.unwrap();
     (controller, transport)
 }
 
@@ -62,12 +63,7 @@ async fn device_info_reports_a_distinct_serial_and_the_bootloader_version_per_de
 #[tokio::test]
 async fn a_geometry_larger_than_the_chain_is_rejected() {
     let geometry = Geometry::new(vec![Tixel::default(); 2]);
-    let opened = Controller::open_with(
-        &geometry,
-        EmulatorTransport::new(1),
-        &TransportOption::default(),
-    )
-    .await;
+    let opened = Controller::open_with(&geometry, EmulatorTransport::new(1)).await;
     assert!(opened.is_err());
 }
 
@@ -445,7 +441,13 @@ fn the_transport_routes_broadcast_and_unicast_by_address() {
         Tag::Discover,
     );
     let mut buf = [0u8; 64];
-    let (len, src, _) = transport.try_recv_from(&mut buf).unwrap().unwrap();
+    let mut recv = std::pin::pin!(transport.recv_from(&mut buf));
+    let std::task::Poll::Ready(Ok((len, src))) = recv
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    else {
+        panic!("no reply was queued");
+    };
     assert_eq!(len, 4);
     assert_eq!(*src.ip(), unit_addr(0));
 }

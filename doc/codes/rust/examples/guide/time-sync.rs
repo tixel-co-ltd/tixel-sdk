@@ -2,12 +2,12 @@ use anyhow::Result;
 
 use tixel_rs::commands::{ReadSyncStatus, Synchronize};
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, TransportOption};
+use tixel_rs::{Client, TransportOption};
 
 #[tokio::main(flavor = "multi_thread")]
 async fn main() -> Result<()> {
     let geometry = Geometry::new(vec![Tixel::default(), Tixel::default()]);
-    let controller = Controller::open(&geometry, &TransportOption::default()).await?;
+    let controller = Client::open(&geometry, &TransportOption::default()).await?;
 
     // ANCHOR: status
     let status = controller.send(ReadSyncStatus).await?;

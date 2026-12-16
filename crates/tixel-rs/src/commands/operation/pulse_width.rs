@@ -23,7 +23,7 @@ impl SetPulseWidthTable {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn boot_pulse_width(i: usize) -> PulseWidth {
     let slots = tixel_rs_core::nalgebra::ComplexField::asin(i as f64 / 255.0)
-        / core::f64::consts::PI
+        / std::f64::consts::PI
         * f64::from(PULSE_WIDTH_PERIOD);
     PulseWidth::new(tixel_rs_core::nalgebra::ComplexField::round(slots) as u8)
         .expect("the arcsine curve stays within half a period")
@@ -32,7 +32,7 @@ fn boot_pulse_width(i: usize) -> PulseWidth {
 impl Default for SetPulseWidthTable {
     fn default() -> Self {
         Self {
-            table: core::array::from_fn(boot_pulse_width),
+            table: std::array::from_fn(boot_pulse_width),
         }
     }
 }
@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn pulse_width_chunks_cover_the_table_in_order() {
-        let table = core::array::from_fn(|i| PulseWidth::new((i / 2) as u8).unwrap());
+        let table = std::array::from_fn(|i| PulseWidth::new((i / 2) as u8).unwrap());
         let frames = Frames::encode(&geometry(1), SetPulseWidthTable { table }).unwrap();
         let mut covered = Vec::new();
         for i in 0..frames.len() {

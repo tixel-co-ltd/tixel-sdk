@@ -17,10 +17,13 @@ pub use record::Record;
 pub use recorder::Recorder;
 pub use sound_field::{Instant, InstantRecordOption, Rms, RmsRecordOption, SoundFieldOption};
 
+use std::future::{Future, poll_fn};
+use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
 
+use tixel_rs::Controller;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, TransportOption};
 use tixel_rs_firmware_emulator::{Chain, Drive, EmulatorTransport, WAVE_PERIOD};
 
 use crate::record::TransducerRecord;
@@ -75,24 +78,32 @@ impl Emulator {
         F: AsyncFnOnce(&mut Recorder) -> Result<(), EmulatorError>,
     {
         let transport = EmulatorTransport::new(self.geometry.num_devices());
-        let controller = Controller::open_with(
-            &self.geometry,
-            transport.clone(),
-            &TransportOption::default(),
-        )
-        .await?;
-        let start_wave = transport.with_chain(|chain| chain.elapsed_waves());
-        let waves = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&waves);
-        transport.observe(move |chain| {
-            sink.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(drives_of(chain));
+        let (controller, receiver) =
+            Controller::open_with(&self.geometry, transport.clone()).await?;
+        let mut receiving = pin!(receiver.run(None));
+        let mut work = pin!(async {
+            controller.init().await?;
+            let start_wave = transport.with_chain(|chain| chain.elapsed_waves());
+            let waves = Arc::new(Mutex::new(Vec::new()));
+            let sink = Arc::clone(&waves);
+            transport.observe(move |chain| {
+                sink.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(drives_of(chain));
+            });
+            let mut recorder = Recorder::new(controller, transport.clone());
+            f(&mut recorder).await?;
+            let waves = std::mem::take(&mut *waves.lock().unwrap_or_else(PoisonError::into_inner));
+            Ok::<_, EmulatorError>((waves, start_wave))
         });
-        let mut recorder = Recorder::new(controller, transport);
-        f(&mut recorder).await?;
-        let waves = std::mem::take(&mut *waves.lock().unwrap_or_else(PoisonError::into_inner));
-        drop(recorder);
+        let (waves, start_wave) = poll_fn(|cx| {
+            if let Poll::Ready(done) = work.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+            let _ = receiving.as_mut().poll(cx);
+            Poll::Pending
+        })
+        .await?;
         Ok(self.record_of(&waves, start_wave))
     }
 

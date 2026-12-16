@@ -40,6 +40,7 @@ Use it when initialization fails and `open` cannot succeed.
 If you need a deadline, give up the wait on the caller side.
 Use `tokio::time::timeout` in Rust, `asyncio.wait_for` in Python and a `CancellationToken` in C#.
 You can keep using the same `Client` after giving up a wait.
+If you keep waiting for a send whose reply never arrives, later sends may stop making progress.
 
 ## Interface
 

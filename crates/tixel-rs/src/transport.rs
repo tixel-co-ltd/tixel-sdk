@@ -1,21 +1,16 @@
-use alloc::boxed::Box;
-use core::future::Future;
-use core::net::SocketAddrV6;
-use core::time::Duration;
+use std::boxed::Box;
+use std::future::Future;
+use std::net::SocketAddrV6;
+use std::time::Duration;
 
-pub type TransportError = Box<dyn core::error::Error + Send + Sync>;
+pub type TransportError = Box<dyn std::error::Error + Send + Sync>;
 
 pub trait Transport {
-    type Instant: Copy;
-    type Error: core::error::Error + Send + Sync + 'static;
+    type Error: std::error::Error + Send + Sync + 'static;
 
-    fn now(&self) -> Self::Instant;
+    fn now(&self) -> Duration;
 
-    fn signed_nanos_between(earlier: Self::Instant, later: Self::Instant) -> i128;
-
-    fn after(instant: Self::Instant, duration: Duration) -> Self::Instant;
-
-    fn sleep_until(&self, deadline: Self::Instant) -> impl Future<Output = ()>;
+    fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()>;
 
     fn all_devices_dst(&self) -> SocketAddrV6;
 
@@ -25,11 +20,8 @@ pub trait Transport {
         datagram: &[u8],
     ) -> impl Future<Output = Result<(), Self::Error>>;
 
-    #[expect(clippy::type_complexity)]
-    fn try_recv_from(
+    fn recv_from(
         &self,
         buf: &mut [u8],
-    ) -> Result<Option<(usize, SocketAddrV6, Self::Instant)>, Self::Error>;
-
-    fn readable(&self) -> impl Future<Output = Result<(), Self::Error>>;
+    ) -> impl Future<Output = Result<(usize, SocketAddrV6), Self::Error>>;
 }

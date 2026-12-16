@@ -1,12 +1,13 @@
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::future::{Future, poll_fn, ready};
+use std::future::{Future, poll_fn};
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::num::NonZeroU16;
-use std::rc::Rc;
-use std::task::Poll;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Poll, Waker};
 use std::time::Duration;
+
+use tokio::time::Instant;
 
 use tixel_protocol::{
     DownstreamFlagsResponse, SyncState, SyncStatus, SynchronizeResponse, UnitInfoResponse,
@@ -22,7 +23,19 @@ use crate::datagram::Frames;
 use crate::transport::Transport;
 use crate::udp::TransportOption;
 
-pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+pub(crate) struct ChainCell(Mutex<Chain>);
+
+impl ChainCell {
+    pub(crate) fn borrow(&self) -> MutexGuard<'_, Chain> {
+        self.0.lock().unwrap()
+    }
+
+    pub(crate) fn borrow_mut(&self) -> MutexGuard<'_, Chain> {
+        self.0.lock().unwrap()
+    }
+}
+
+pub(crate) async fn open_chain(units: usize) -> (Controller, Arc<ChainCell>) {
     open_chain_with(
         units,
         &TransportOption {
@@ -36,7 +49,7 @@ pub(crate) async fn open_chain(units: usize) -> (Controller<ChainTransport>, Rc<
 pub(crate) async fn open_chain_with(
     units: usize,
     option: &TransportOption,
-) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
+) -> (Controller, Arc<ChainCell>) {
     open_chain_configured(units, option, |_| {}).await
 }
 
@@ -44,25 +57,36 @@ pub(crate) async fn open_chain_configured(
     units: usize,
     option: &TransportOption,
     configure: impl FnOnce(&mut Chain),
-) -> (Controller<ChainTransport>, Rc<RefCell<Chain>>) {
-    let mut chain = Chain::new(units);
-    configure(&mut chain);
-    let chain = Rc::new(RefCell::new(chain));
+) -> (Controller, Arc<ChainCell>) {
+    let chain = new_chain(units);
+    configure(&mut chain.borrow_mut());
     let geometry = Geometry::new(vec![Tixel::default(); units]);
-    let controller = Controller::open_with(&geometry, ChainTransport(chain.clone()), option)
+    let (controller, receiver) = Controller::open_with(&geometry, ChainTransport(chain.clone()))
         .await
         .unwrap();
+    tokio::spawn(receiver.run(option.heartbeat_interval));
+    if option.init_on_open {
+        controller.init().await.unwrap();
+    }
     (controller, chain)
 }
 
+pub(crate) fn new_chain(units: usize) -> Arc<ChainCell> {
+    Arc::new(ChainCell(Mutex::new(Chain::new(units))))
+}
+
+pub(crate) async fn settle() {
+    tokio::time::sleep(Duration::from_millis(1)).await;
+}
+
 pub(crate) struct Chain {
-    pub(crate) now_ns: u64,
+    start: Instant,
+    rx_waker: Option<Waker>,
     assigned: Vec<Option<u8>>,
     pub(crate) errors: Vec<ErrorKind>,
     pub(crate) silent: Vec<bool>,
     pub(crate) unanswered_frames: usize,
     pub(crate) free_run_polls: usize,
-    pub(crate) sends_before_stall: Option<usize>,
     pub(crate) failing_tag: Option<(Tag, ErrorKind)>,
     pub(crate) sent: Vec<(Tag, u64)>,
     pub(crate) synchronized: Vec<SynchronizeResponse>,
@@ -73,19 +97,23 @@ pub(crate) struct Chain {
 impl Chain {
     fn new(units: usize) -> Self {
         Self {
-            now_ns: 0,
+            start: Instant::now(),
+            rx_waker: None,
             assigned: vec![None; units],
             errors: vec![ErrorKind::NoError; units],
             silent: vec![false; units],
             unanswered_frames: 0,
             free_run_polls: 0,
-            sends_before_stall: None,
             failing_tag: None,
             sent: Vec::new(),
             synchronized: vec![SynchronizeResponse::new(0, 0); units],
             misaligned_synchronizes: 0,
             queue: VecDeque::new(),
         }
+    }
+
+    pub(crate) fn now_ns(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_nanos()).unwrap()
     }
 
     fn on_send(&mut self, dst: Ipv6Addr, tx: &[u8]) {
@@ -119,7 +147,7 @@ impl Chain {
                 }
             }
             _ => {
-                self.sent.push((tag, self.now_ns));
+                self.sent.push((tag, self.now_ns()));
                 if self.unanswered_frames > 0 {
                     self.unanswered_frames -= 1;
                     return;
@@ -165,6 +193,9 @@ impl Chain {
     fn reply(&mut self, unit: usize, header: TixelHeader, payload: &[u8]) {
         let frame = [header.as_bytes(), payload].concat();
         self.queue.push_back((unit_addr(unit), frame));
+        if let Some(waker) = self.rx_waker.take() {
+            waker.wake();
+        }
     }
 
     fn sync_status(&mut self) -> SyncStatus {
@@ -196,28 +227,17 @@ pub(crate) fn unit_addr(unit: usize) -> Ipv6Addr {
 }
 
 #[derive(Clone)]
-pub(crate) struct ChainTransport(pub(crate) Rc<RefCell<Chain>>);
+pub(crate) struct ChainTransport(pub(crate) Arc<ChainCell>);
 
 impl Transport for ChainTransport {
-    type Instant = u64;
     type Error = Infallible;
 
-    fn now(&self) -> u64 {
-        self.0.borrow().now_ns
+    fn now(&self) -> Duration {
+        self.0.borrow().start.elapsed()
     }
 
-    fn signed_nanos_between(earlier: u64, later: u64) -> i128 {
-        i128::from(later) - i128::from(earlier)
-    }
-
-    fn after(instant: u64, duration: Duration) -> u64 {
-        instant + u64::try_from(duration.as_nanos()).unwrap()
-    }
-
-    fn sleep_until(&self, deadline: u64) -> impl Future<Output = ()> {
-        let mut chain = self.0.borrow_mut();
-        chain.now_ns = chain.now_ns.max(deadline);
-        ready(())
+    fn sleep_until(&self, deadline: Duration) -> impl Future<Output = ()> {
+        tokio::time::sleep_until(self.0.borrow().start + deadline)
     }
 
     fn all_devices_dst(&self) -> SocketAddrV6 {
@@ -229,43 +249,30 @@ impl Transport for ChainTransport {
         dst: SocketAddrV6,
         datagram: &[u8],
     ) -> impl Future<Output = Result<(), Infallible>> {
-        poll_fn(move |_| {
-            let mut chain = self.0.borrow_mut();
-            match &mut chain.sends_before_stall {
-                Some(0) => return Poll::Pending,
-                Some(n) => *n -= 1,
-                None => {}
-            }
-            chain.on_send(*dst.ip(), datagram);
-            Poll::Ready(Ok(()))
-        })
+        self.0.borrow_mut().on_send(*dst.ip(), datagram);
+        std::future::ready(Ok(()))
     }
 
-    fn try_recv_from(
+    fn recv_from(
         &self,
         buf: &mut [u8],
-    ) -> Result<Option<(usize, SocketAddrV6, u64)>, Infallible> {
-        let mut chain = self.0.borrow_mut();
-        let now = chain.now_ns;
-        Ok(chain.queue.pop_front().map(|(src, frame)| {
-            buf[..frame.len()].copy_from_slice(&frame);
-            (
-                frame.len(),
-                SocketAddrV6::new(src, TIXEL_UDP_PORT, 0, 0),
-                now,
-            )
-        }))
-    }
-
-    async fn readable(&self) -> Result<(), Infallible> {
-        poll_fn(|_| {
-            if self.0.borrow().queue.is_empty() {
-                Poll::Pending
-            } else {
-                Poll::Ready(Ok(()))
+    ) -> impl Future<Output = Result<(usize, SocketAddrV6), Infallible>> {
+        poll_fn(move |cx| {
+            let mut chain = self.0.borrow_mut();
+            match chain.queue.pop_front() {
+                Some((src, frame)) => {
+                    buf[..frame.len()].copy_from_slice(&frame);
+                    Poll::Ready(Ok((
+                        frame.len(),
+                        SocketAddrV6::new(src, TIXEL_UDP_PORT, 0, 0),
+                    )))
+                }
+                None => {
+                    chain.rx_waker = Some(cx.waker().clone());
+                    Poll::Pending
+                }
             }
         })
-        .await
     }
 }
 

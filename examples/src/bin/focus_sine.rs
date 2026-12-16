@@ -4,7 +4,7 @@ use tixel_rs::commands::{Modulation, Pattern, ReadFirmwareVersion, SetSilencer};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::units::{Hz, m, mm, s};
 use tixel_rs::value::{Intensity, SamplingConfig};
-use tixel_rs::{Controller, offset};
+use tixel_rs::{Client, offset};
 use tixel_rs::{Interface, TransportOption};
 
 #[tokio::main]
@@ -21,7 +21,7 @@ async fn main() -> Result<()> {
 
     let geometry = Geometry::new(vec![Tixel::default(); devices]);
 
-    let client = Controller::open(&geometry, &link).await?;
+    let client = Client::open(&geometry, &link).await?;
 
     println!("devices: {}", client.num_devices());
     for (i, fw) in client.send(ReadFirmwareVersion).await?.iter().enumerate() {

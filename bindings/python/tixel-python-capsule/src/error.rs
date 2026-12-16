@@ -31,7 +31,7 @@ pub fn client(e: tixel_rs::Error) -> PyErr {
         | Error::InvalidResponse
         | Error::FirmwareVersionMismatch { .. }
         | Error::Misaligned { .. } => "DeviceError",
-        Error::Network(_) | Error::InvalidDeviceIndex(_) => "NetworkError",
+        Error::Network(_) | Error::InvalidDeviceIndex(_) | Error::ReceiverStopped => "NetworkError",
         Error::InvalidPayload(_) => "InvalidArgumentError",
         Error::Timeout => "TimeoutError",
         _ => "TixelError",

@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{
     BlockSlot, LaneMap, NUM_BLOCKS_PER_LANE, RELAY_ERROR_SLOTS, ReadRelayDiagResponse,
     RelayDirection, RelayErrorKind,
@@ -30,7 +30,7 @@ impl From<&BlockSlot<ReadRelayDiagResponse>> for ArrayRelayDiag {
         let wire = &block.body;
         Self {
             status: block.status(),
-            counts: core::array::from_fn(|i| wire.counts[i].get()),
+            counts: std::array::from_fn(|i| wire.counts[i].get()),
             first: wire.first(),
             last: wire.last(),
             first_uptime_us: wire.first_uptime_us.get(),
@@ -68,8 +68,8 @@ impl ArrayRelayDiag {
     }
 }
 
-impl core::fmt::Display for ArrayRelayDiag {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl std::fmt::Display for ArrayRelayDiag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.status {
             None => return write!(f, "no response"),
             Some(ErrorKind::NoError) => {}
@@ -147,7 +147,7 @@ impl Response for ArrayReadRelayDiagResponse {
             .iter()
             .map(|lane| LaneRelayDiag {
                 status: lane.status(),
-                blocks: core::array::from_fn(|dev| ArrayRelayDiag::from(&lane.blocks[dev])),
+                blocks: std::array::from_fn(|dev| ArrayRelayDiag::from(&lane.blocks[dev])),
             })
             .collect())
     }

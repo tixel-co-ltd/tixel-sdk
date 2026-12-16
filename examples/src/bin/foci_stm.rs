@@ -6,7 +6,7 @@ use tixel_rs::commands::{FociStm, FociStmOption, Pattern, SetSilencer};
 use tixel_rs::geometry::{Geometry, Tixel};
 use tixel_rs::units::mm;
 use tixel_rs::value::{ControlPoints, Intensity, SamplingConfig};
-use tixel_rs::{Controller, offset};
+use tixel_rs::{Client, offset};
 use tixel_rs::{Interface, TransportOption};
 
 const SAMPLES: usize = 200;
@@ -26,7 +26,7 @@ async fn main() -> Result<()> {
     };
 
     let geometry = Geometry::new(vec![Tixel::default(); devices]);
-    let client = Controller::open(&geometry, &link).await?;
+    let client = Client::open(&geometry, &link).await?;
 
     println!("devices: {}", client.num_devices());
 

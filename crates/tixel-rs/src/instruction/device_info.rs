@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use bytes::BytesMut;
+use std::vec::Vec;
 use tixel_protocol::{ArrayDeviceInfo, BlockSlot, DeviceInfoResponse, LaneMap, LaneSlot};
 use zerocopy::FromBytes;
 

@@ -10,29 +10,18 @@ keywords.workspace = true
 description = "Client library for the Tixel distributed ultrasound phased array."
 readme = "README.md"
 
-[features]
-default = ["std"]
-std = [
-    "tixel-rs-core/std",
-    "thiserror/std",
-    "dep:if-addrs",
-    "dep:socket2",
-    "dep:tokio",
-    "tracing/std",
-]
-
 [dependencies]
-tixel-rs-core = { workspace = true, default-features = false }
+tixel-rs-core = { workspace = true, features = ["std"] }
 tixel-protocol = { workspace = true, features = ["impl-debug"] }
 
 bytes = { workspace = true }
 zerocopy = { workspace = true, features = ["derive"] }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-tokio = { workspace = true, optional = true, features = ["net", "rt", "time"] }
+thiserror = { workspace = true, features = ["std"] }
+tracing = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
 
-if-addrs = { version = "0.16.0", default-features = false, features = ["link-local"], optional = true }
-socket2 = { version = "0.6.5", default-features = false, features = ["all"], optional = true }
+if-addrs = { version = "0.16.0", default-features = false, features = ["link-local"] }
+socket2 = { version = "0.6.5", default-features = false, features = ["all"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }

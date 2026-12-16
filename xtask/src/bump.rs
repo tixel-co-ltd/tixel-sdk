@@ -10,7 +10,6 @@ const LOCK_WORKSPACES: &[&str] = &[
     "doc/codes/rust",
     "extras/tixel-rs-emulator",
     "extras/tixel-rs-pattern-holo-wgpu",
-    "recipes/nucleo-f439zi-embassy",
     "simulator",
 ];
 

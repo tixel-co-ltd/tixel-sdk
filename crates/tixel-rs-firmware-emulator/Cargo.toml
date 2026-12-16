@@ -16,7 +16,7 @@ udp = ["dep:tokio"]
 
 [dependencies]
 tixel-protocol = { workspace = true, features = ["impl-debug"] }
-tixel-rs = { workspace = true, features = ["std"] }
+tixel-rs = { workspace = true }
 
 zerocopy = { workspace = true, features = ["derive", "std"] }
 tokio = { workspace = true, optional = true, features = ["net", "time"] }

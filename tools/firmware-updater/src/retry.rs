@@ -2,8 +2,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
+use tixel_rs::Controller;
 use tixel_rs::commands::{Request, ToAll, ToOne};
-use tixel_rs::{Controller, Transport};
 
 use crate::report::log;
 
@@ -11,21 +11,20 @@ const RETRY_COUNT: usize = 5;
 const RETRY_DELAY_BASE: Duration = Duration::from_millis(100);
 const RETRY_DELAY_MAX: Duration = Duration::from_secs(2);
 
-pub(crate) async fn send_with_retry<L, R>(
-    driver: &Controller<L>,
+pub(crate) async fn send_with_retry<R>(
+    driver: &Controller,
     make_request: impl Fn() -> R,
     timeout: Duration,
     label: &str,
 ) -> Result<R::Output>
 where
-    L: Transport,
     R: Request + ToAll,
 {
     retry(label, || request(driver, make_request(), timeout)).await
 }
 
-pub(crate) async fn request<L: Transport, R: Request + ToAll>(
-    driver: &Controller<L>,
+pub(crate) async fn request<R: Request + ToAll>(
+    driver: &Controller,
     request: R,
     timeout: Duration,
 ) -> Result<R::Output, tixel_rs::Error> {
@@ -34,8 +33,8 @@ pub(crate) async fn request<L: Transport, R: Request + ToAll>(
         .map_err(|_| tixel_rs::Error::Timeout)?
 }
 
-pub(crate) async fn request_to<L: Transport, R: Request + ToOne>(
-    driver: &Controller<L>,
+pub(crate) async fn request_to<R: Request + ToOne>(
+    driver: &Controller,
     device: usize,
     request: R,
     timeout: Duration,

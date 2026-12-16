@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 anyhow = { workspace = true }
-tixel-rs = { workspace = true, features = ["default"] }
+tixel-rs = { workspace = true }
 tixel-rs-pattern = { workspace = true }
 tixel-rs-modulation = { workspace = true }
 

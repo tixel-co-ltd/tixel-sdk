@@ -1,9 +1,9 @@
-use alloc::string::ToString;
-use core::future::poll_fn;
-use core::net::{Ipv6Addr, SocketAddrV6};
-use core::pin::pin;
-use core::task::Poll;
-use core::time::Duration;
+use std::future::poll_fn;
+use std::net::{Ipv6Addr, SocketAddrV6};
+use std::pin::pin;
+use std::string::ToString;
+use std::task::Poll;
+use std::time::Duration;
 
 use bytes::{BufMut, BytesMut};
 use tixel_rs_core::protocol::{TIXEL_UDP_PORT, Tag, TixelHeader};
@@ -25,7 +25,7 @@ pub(crate) fn build_frame(msg_id: u16, tag: Tag, fill: impl FnOnce(&mut BytesMut
     buf
 }
 
-fn transport_error(e: impl core::error::Error) -> UdpError {
+fn transport_error(e: impl std::error::Error) -> UdpError {
     UdpError::Io(e.to_string())
 }
 
@@ -38,42 +38,35 @@ pub(crate) trait Channel: Transport {
         self.send_to(dst, frame).await.map_err(transport_error)
     }
 
-    fn try_recv(
-        &self,
-        buf: &mut [u8; RECV_BUFFER_BYTES],
-    ) -> Result<Option<(usize, Ipv6Addr)>, UdpError> {
+    async fn recv(&self, buf: &mut [u8; RECV_BUFFER_BYTES]) -> Result<(usize, Ipv6Addr), UdpError> {
         loop {
-            match self.try_recv_from(buf).map_err(transport_error)? {
-                Some((len, _, _)) if len >= RECV_BUFFER_BYTES => {
+            match self.recv_from(buf).await.map_err(transport_error)? {
+                (len, _) if len >= RECV_BUFFER_BYTES => {
                     tracing::debug!("dropped a datagram that does not fit the receive buffer");
                 }
-                received => return Ok(received.map(|(len, src, _)| (len, *src.ip()))),
+                (len, src) => return Ok((len, *src.ip())),
             }
         }
     }
 
-    async fn readable_until(&self, deadline: Option<Self::Instant>) -> Result<bool, UdpError> {
-        let Some(deadline) = deadline else {
-            return self
-                .readable()
-                .await
-                .map(|()| true)
-                .map_err(transport_error);
-        };
-        let mut readable = pin!(self.readable());
+    async fn recv_until(
+        &self,
+        buf: &mut [u8; RECV_BUFFER_BYTES],
+        deadline: Duration,
+    ) -> Result<Option<(usize, Ipv6Addr)>, UdpError> {
+        let mut recv = pin!(self.recv(buf));
         let mut expired = pin!(self.sleep_until(deadline));
         poll_fn(|cx| {
-            if let Poll::Ready(ready) = readable.as_mut().poll(cx) {
-                return Poll::Ready(ready.map(|()| true));
+            if let Poll::Ready(received) = recv.as_mut().poll(cx) {
+                return Poll::Ready(received.map(Some));
             }
-            expired.as_mut().poll(cx).map(|()| Ok(false))
+            expired.as_mut().poll(cx).map(|()| Ok(None))
         })
         .await
-        .map_err(transport_error)
     }
 
     async fn sleep(&self, duration: Duration) {
-        self.sleep_until(Self::after(self.now(), duration)).await
+        self.sleep_until(self.now() + duration).await
     }
 }
 
