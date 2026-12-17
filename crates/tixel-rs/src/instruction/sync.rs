@@ -1,5 +1,5 @@
 use bytes::BytesMut;
-use tixel_protocol::{EnableSyncAtWire, EnableSyncRequest, SyncStatus, SynchronizeResponse};
+use tixel_protocol::{EnableSyncRequest, SyncStatus, SynchronizeResponse};
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
 use crate::{
@@ -84,41 +84,5 @@ impl Response for GatewaySynchronizeResponse {
         SynchronizeResponse::read_from_prefix(&frame.payload)
             .map(|(response, _)| response)
             .map_err(|_| HalError::InvalidResponse)
-    }
-}
-
-pub struct EnableSyncAt {
-    pub seconds: u64,
-}
-
-impl Instruction for EnableSyncAt {
-    type Response = Ack;
-
-    fn tag() -> Tag {
-        Tag::EnableSyncAt
-    }
-
-    fn serialize(&self, buf: &mut BytesMut) {
-        buf.extend_from_slice(EnableSyncAtWire::new(self.seconds).as_bytes());
-    }
-
-    fn create_response(&self) -> Self::Response {
-        Ack
-    }
-}
-
-pub struct ArrayRealign;
-
-impl Instruction for ArrayRealign {
-    type Response = Ack;
-
-    fn tag() -> Tag {
-        Tag::ArrayRealign
-    }
-
-    fn serialize(&self, _buf: &mut BytesMut) {}
-
-    fn create_response(&self) -> Self::Response {
-        Ack
     }
 }

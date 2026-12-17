@@ -1,11 +1,11 @@
 use tixel_protocol::{
-    ARRAY_ECHO_SLOT_MAX, ARRAY_UID_LEN, ArrayDeviceInfo, CheckFirmwareBufRequest, ClearDiagRequest,
-    ConfigFociTransducersRequest, ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FlashFirmwareRequest,
-    FocusWord, LANES_PER_UNIT, MAX_FOCI, NUM_BLOCKS_PER_LANE, OUTPUT_MASK_LANE_SIZE,
-    PATTERN_DATA_SIZE, PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE,
-    ReadLastFaultResponse, ReadPhaseCorrectionResponse, ReadRelayDiagResponse,
-    ReadSyncDiagResponse, Tag, WriteBufRequest, WriteFirmwareBufRequest,
-    WritePatternComponentRequest, WritePatternFociRequest, WritePatternFusedRequest,
+    ARRAY_UID_LEN, ArrayDeviceInfo, CheckFirmwareBufRequest, ConfigFociTransducersRequest,
+    ErrorKind, FOCI_TRANSDUCER_TABLE_SIZE, FlashFirmwareRequest, FocusWord, LANES_PER_UNIT,
+    MAX_FOCI, NUM_BLOCKS_PER_LANE, OUTPUT_MASK_LANE_SIZE, PATTERN_DATA_SIZE,
+    PATTERN_FUSED_LANE_SIZE, PATTERN_MAX_SAMPLES, PWE_TABLE_SIZE, ReadLastFaultResponse,
+    ReadPhaseCorrectionResponse, ReadSyncDiagResponse, Tag, WriteBufRequest,
+    WriteFirmwareBufRequest, WritePatternComponentRequest, WritePatternFociRequest,
+    WritePatternFusedRequest,
 };
 use zerocopy::{FromBytes, IntoBytes};
 
@@ -33,27 +33,16 @@ impl Unit {
             Ok(status) => status,
             Err(kind) => return err(kind),
         };
-        let blocks = status.len();
         let body = match tag {
             Tag::ArrayReadFirmwareVersion => [EMULATOR_FIRMWARE_VERSION; NUM_BLOCKS_PER_UNIT]
                 .as_bytes()
                 .to_vec(),
-            Tag::ArrayEcho => {
-                let slot = (1 + payload.len()).min(ARRAY_ECHO_SLOT_MAX);
-                let mut echo = vec![u8::from(ErrorKind::NoError)];
-                echo.extend_from_slice(payload);
-                echo.truncate(slot);
-                echo.repeat(blocks)
-            }
             Tag::ArrayHeartbeat => lane_slots(&status, true, |_| Vec::new()),
             Tag::ArrayReadLastFault => lane_slots(&status, false, |_| {
                 vec![0; size_of::<ReadLastFaultResponse>()]
             }),
             Tag::ArrayReadSyncDiag => lane_slots(&status, true, |_| {
                 vec![0; size_of::<ReadSyncDiagResponse>()]
-            }),
-            Tag::ArrayReadRelayDiag => lane_slots(&status, true, |_| {
-                vec![0; size_of::<ReadRelayDiagResponse>()]
             }),
             Tag::ArrayReadPhaseCorrection => lane_slots(&status, true, |d| {
                 ReadPhaseCorrectionResponse {
@@ -85,9 +74,6 @@ impl Unit {
     fn deliver_to_blocks(&mut self, tag: Tag, payload: &[u8]) -> Result<Vec<ErrorKind>, ErrorKind> {
         let lanes = LANES_PER_UNIT;
         match tag {
-            Tag::ArrayEcho if payload.len() > UART_PAYLOAD_SIZE => {
-                Err(ErrorKind::InvalidPacketSize)
-            }
             Tag::ArrayCheckFirmwareBuf if payload.len() < size_of::<CheckFirmwareBufRequest>() => {
                 Err(ErrorKind::InvalidPacketSize)
             }
@@ -178,14 +164,6 @@ impl Unit {
                 }
                 Ok(self.on_every_block(tag, &[req.offset.as_bytes(), &data[..len]].concat()))
             }
-            Tag::ArrayClearDiag => {
-                let (req, _) = ClearDiagRequest::read_from_prefix(payload)
-                    .map_err(|_| ErrorKind::InvalidPacketSize)?;
-                if !req.is_valid() {
-                    return Err(ErrorKind::InvalidDiagTarget);
-                }
-                Ok(self.on_every_block(tag, payload))
-            }
             Tag::ArrayInit => {
                 self.set_sync(true);
                 Ok(self.on_every_block(tag, payload))
@@ -195,17 +173,14 @@ impl Unit {
             | Tag::ArrayUpdateFirmware
             | Tag::ArrayCommitFirmwareUpdate
             | Tag::ArrayStorePhaseCorrection => Ok(self.on_every_block(tag, payload)),
-            Tag::ArrayEcho
-            | Tag::ArrayReadFirmwareVersion
+            Tag::ArrayReadFirmwareVersion
             | Tag::ArrayHeartbeat
             | Tag::ArrayReadLastFault
             | Tag::ArrayReadSyncDiag
-            | Tag::ArrayReadRelayDiag
             | Tag::ArrayReadPhaseCorrection
             | Tag::ArrayReadDeviceInfo
             | Tag::ArrayRestorePhaseCorrection
             | Tag::ArrayClear
-            | Tag::ArrayRealign
             | Tag::ArrayConfigPattern
             | Tag::ArrayChangePatternBank
             | Tag::ArrayConfigFociPattern

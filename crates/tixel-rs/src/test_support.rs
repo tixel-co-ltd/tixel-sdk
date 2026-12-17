@@ -217,7 +217,6 @@ impl Chain {
             sync_loss_stops: 0.into(),
             phc_sec: 0.into(),
             phc_ns: 0.into(),
-            timed_enable_missed: 0.into(),
         }
     }
 }

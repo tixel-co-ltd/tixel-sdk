@@ -77,7 +77,6 @@ pub enum ErrorKind {
     InvalidSilencerSetting,
     InvalidBufferOffset,
     InvalidPulseWidth,
-    InvalidSyncTime,
     InvalidConfig,
     NotInitialized,
     FociNotConfigured,
@@ -97,10 +96,7 @@ pub enum ErrorKind {
 impl ErrorKind {
     pub(crate) fn from_wire(kind: WireErrorKind) -> Self {
         match kind {
-            WireErrorKind::InvalidBlockId
-            | WireErrorKind::TooManyBlocks
-            | WireErrorKind::InvalidDiagTarget
-            | WireErrorKind::InvalidDiagRequest => Self::InvalidRequest,
+            WireErrorKind::InvalidBlockId | WireErrorKind::TooManyBlocks => Self::InvalidRequest,
             WireErrorKind::InvalidBank => Self::InvalidBank,
             WireErrorKind::InvalidSampleIndex => Self::InvalidSampleIndex,
             WireErrorKind::InvalidDivider => Self::InvalidDivider,
@@ -114,7 +110,6 @@ impl ErrorKind {
             WireErrorKind::InvalidSilencerSetting => Self::InvalidSilencerSetting,
             WireErrorKind::InvalidBufferOffset => Self::InvalidBufferOffset,
             WireErrorKind::InvalidPulseWidth => Self::InvalidPulseWidth,
-            WireErrorKind::InvalidSyncTime => Self::InvalidSyncTime,
             WireErrorKind::InvalidConfig => Self::InvalidConfig,
             WireErrorKind::NotInitialized => Self::NotInitialized,
             WireErrorKind::FociNotConfigured => Self::FociNotConfigured,

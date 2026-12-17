@@ -352,22 +352,17 @@ fn invalid_requests_return_the_specified_error_kind() {
             vec![0, 0, 0, 0, 1, 0, 129],
             ErrorKind::InvalidPulseWidth,
         ),
-        (Tag::ArrayClearDiag, vec![0], ErrorKind::InvalidDiagTarget),
-        (Tag::ArrayClearDiag, vec![8], ErrorKind::InvalidDiagTarget),
-        (Tag::ArrayEcho, vec![0; 145], ErrorKind::InvalidPacketSize),
         (
             Tag::ArrayRestorePhaseCorrection,
             vec![],
             ErrorKind::PhaseCorrectionNotStored,
         ),
-        (Tag::EnableSyncAt, vec![0; 16], ErrorKind::InvalidSyncTime),
         (
             Tag::GatewaySetConfig,
             vec![0; 47],
             ErrorKind::InvalidPacketSize,
         ),
         (Tag::GatewaySetConfig, vec![0; 48], ErrorKind::InvalidConfig),
-        (Tag::InternalDiag, vec![], ErrorKind::NotSupportedTag),
     ];
     for (tag, payload, expected) in cases {
         assert_eq!(error_of(&mut chain, tag, &payload), expected, "{tag:?}");

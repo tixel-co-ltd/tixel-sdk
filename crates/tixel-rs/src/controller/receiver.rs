@@ -5,7 +5,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::{BufMut, Bytes};
-use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, ErrorKind, Tag, TixelHeader};
+use tixel_rs_core::protocol::{ARRAY_PIPELINE_WINDOW, Tag, TixelHeader};
 use tokio::sync::{mpsc, oneshot};
 use zerocopy::FromBytes;
 
@@ -16,13 +16,6 @@ use crate::transport::Transport;
 use crate::udp::{Channel, RECV_BUFFER_BYTES, UdpError, build_frame};
 
 const MIN_HEARTBEAT_PERIOD: Duration = Duration::from_millis(1);
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DeviceStats {
-    pub sent: u64,
-    pub acked: u64,
-    pub device_errors: u64,
-}
 
 pub(super) type Replies = Result<Vec<(usize, RxFrame)>, Error>;
 
@@ -58,7 +51,6 @@ pub(super) enum Message {
         payloads: Payloads,
         reply: oneshot::Sender<Replies>,
     },
-    Stats(oneshot::Sender<Vec<DeviceStats>>),
 }
 
 struct Round {
@@ -71,7 +63,6 @@ struct Round {
 
 struct Table {
     rounds: Vec<Round>,
-    stats: Vec<DeviceStats>,
     msg_id: u16,
 }
 
@@ -96,19 +87,11 @@ impl Table {
     }
 
     fn open(&mut self, msg_id: u16, tag: Tag, units: Vec<usize>, reply: oneshot::Sender<Replies>) {
-        let windowed = tag.is_array_forward();
-        if windowed {
-            for &unit in &units {
-                if let Some(stats) = self.stats.get_mut(unit) {
-                    stats.sent += 1;
-                }
-            }
-        }
         self.rounds.push(Round {
             msg_id,
             outstanding: units,
             replies: Vec::new(),
-            windowed,
+            windowed: tag.is_array_forward(),
             reply,
         });
     }
@@ -137,13 +120,6 @@ impl Table {
         let Ok((header, payload)) = TixelHeader::read_from_prefix(datagram) else {
             return;
         };
-        if let Some(stats) = self.stats.get_mut(unit) {
-            if header.error() == ErrorKind::NoError {
-                stats.acked += 1;
-            } else {
-                stats.device_errors += 1;
-            }
-        }
         let msg_id = header.msg_id();
         let Some(index) = self
             .rounds
@@ -192,7 +168,6 @@ impl<T: Transport> Receiver<T> {
     ) -> Self {
         let table = Table {
             rounds: Vec::new(),
-            stats: vec![DeviceStats::default(); units.len()],
             msg_id,
         };
         Self {
@@ -235,9 +210,6 @@ impl<T: Transport> Receiver<T> {
                                 let _ = reply.send(Err(e));
                             }
                         }
-                    }
-                    Message::Stats(reply) => {
-                        let _ = reply.send(table.stats.clone());
                     }
                 }
             }
@@ -319,7 +291,6 @@ mod tests {
     fn a_msg_id_still_waiting_for_a_reply_is_skipped_when_the_counter_wraps() {
         let mut table = Table {
             rounds: Vec::new(),
-            stats: vec![DeviceStats::default()],
             msg_id: u16::MAX,
         };
         let (reply, _replies) = oneshot::channel();

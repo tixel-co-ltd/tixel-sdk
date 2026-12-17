@@ -11,7 +11,6 @@ pub enum Tag {
     ReadUnitInfo = 0x05,
     ResetId = 0x06,
     ReadSyncStatus = 0x09,
-    EnableSyncAt = 0x0A,
     ReadDeviceInfo = 0x0B,
     Synchronize = 0x0C,
     GatewayWriteFirmwareBuf = 0x10,
@@ -26,10 +25,8 @@ pub enum Tag {
     GatewaySetConfig = 0x1A,
     GatewayReadConfig = 0x1B,
     ReadFirmwareVersion = 0x30,
-    InternalDiag = 0x31,
 
     ArrayReadFirmwareVersion = 0x80,
-    ArrayEcho = 0x81,
     ArrayHeartbeat = 0x82,
     ArrayWriteFirmwareBuf = 0x83,
     ArrayCheckFirmwareBuf = 0x84,
@@ -42,7 +39,6 @@ pub enum Tag {
     ArrayConfigModulation = 0x8B,
     ArrayConfigSilencer = 0x8C,
     ArrayReadLastFault = 0x8D,
-    ArrayRealign = 0x8E,
     ArrayReadSyncDiag = 0x8F,
     ArrayWritePatternIntensity = 0x90,
     ArrayConfigPattern = 0x91,
@@ -53,9 +49,7 @@ pub enum Tag {
     ArrayWritePulseWidthBuf = 0x96,
     ArrayWriteOutputMask = 0x97,
     ArrayWritePatternPacked = 0x98,
-    ArrayReadRelayDiag = 0x99,
     ArrayClear = 0x9A,
-    ArrayClearDiag = 0x9B,
     ArrayWritePhaseCorrection = 0x9C,
     ArrayStorePhaseCorrection = 0x9D,
     ArrayReadPhaseCorrection = 0x9E,
@@ -82,7 +76,6 @@ impl Tag {
             self,
             Self::ArrayInit
                 | Self::ArrayUpdateFirmware
-                | Self::ArrayRealign
                 | Self::GatewayResetArray
                 | Self::ReleaseFailsafe
                 | Self::GatewaySetConfig
@@ -104,9 +97,7 @@ mod tests {
         assert!(Tag::ArrayWritePulseWidthBuf.is_array_forward());
         assert!(Tag::ArrayWriteOutputMask.is_array_forward());
         assert!(Tag::ArrayWritePatternPacked.is_array_forward());
-        assert!(Tag::ArrayReadRelayDiag.is_array_forward());
         assert!(Tag::ArrayClear.is_array_forward());
-        assert!(Tag::ArrayClearDiag.is_array_forward());
         assert!(Tag::ArrayWritePhaseCorrection.is_array_forward());
         assert!(Tag::ArrayStorePhaseCorrection.is_array_forward());
         assert!(Tag::ArrayReadPhaseCorrection.is_array_forward());
@@ -118,7 +109,6 @@ mod tests {
         assert!(!Tag::Synchronize.is_array_forward());
         assert!(!Tag::Echo.is_array_forward());
         assert!(!Tag::ReadFirmwareVersion.is_array_forward());
-        assert!(!Tag::InternalDiag.is_array_forward());
         assert!(!Tag::GatewayUpdateFirmware.is_array_forward());
         assert!(!Tag::GatewayReboot.is_array_forward());
         assert!(!Tag::ReleaseFailsafe.is_array_forward());
@@ -131,7 +121,6 @@ mod tests {
     fn only_commands_the_gateway_runs_exclusively_are_exclusive() {
         assert!(Tag::ArrayInit.is_exclusive());
         assert!(Tag::ArrayUpdateFirmware.is_exclusive());
-        assert!(Tag::ArrayRealign.is_exclusive());
         assert!(Tag::GatewayResetArray.is_exclusive());
         assert!(Tag::ReleaseFailsafe.is_exclusive());
         assert!(Tag::GatewaySetConfig.is_exclusive());
@@ -157,7 +146,6 @@ mod tests {
             (Tag::ReadUnitInfo, 0x05),
             (Tag::ResetId, 0x06),
             (Tag::ReadSyncStatus, 0x09),
-            (Tag::EnableSyncAt, 0x0A),
             (Tag::ReadDeviceInfo, 0x0B),
             (Tag::GatewayWriteFirmwareBuf, 0x10),
             (Tag::GatewayCheckFirmwareBuf, 0x11),
@@ -171,9 +159,7 @@ mod tests {
             (Tag::GatewaySetConfig, 0x1A),
             (Tag::GatewayReadConfig, 0x1B),
             (Tag::ReadFirmwareVersion, 0x30),
-            (Tag::InternalDiag, 0x31),
             (Tag::ArrayReadFirmwareVersion, 0x80),
-            (Tag::ArrayEcho, 0x81),
             (Tag::ArrayHeartbeat, 0x82),
             (Tag::ArrayWriteFirmwareBuf, 0x83),
             (Tag::ArrayCheckFirmwareBuf, 0x84),
@@ -192,14 +178,11 @@ mod tests {
             (Tag::ArrayConfigModulation, 0x8B),
             (Tag::ArrayConfigSilencer, 0x8C),
             (Tag::ArrayReadLastFault, 0x8D),
-            (Tag::ArrayRealign, 0x8E),
             (Tag::ArrayReadSyncDiag, 0x8F),
             (Tag::ArrayWritePulseWidthBuf, 0x96),
             (Tag::ArrayWriteOutputMask, 0x97),
             (Tag::ArrayWritePatternPacked, 0x98),
-            (Tag::ArrayReadRelayDiag, 0x99),
             (Tag::ArrayClear, 0x9A),
-            (Tag::ArrayClearDiag, 0x9B),
             (Tag::ArrayWritePhaseCorrection, 0x9C),
             (Tag::ArrayStorePhaseCorrection, 0x9D),
             (Tag::ArrayReadPhaseCorrection, 0x9E),

@@ -81,7 +81,6 @@ impl Transport for OneUnitLoopback {
                 sync_loss_stops: 0.into(),
                 phc_sec: 0.into(),
                 phc_ns: 0.into(),
-                timed_enable_missed: 0.into(),
             }
             .as_bytes()
             .to_vec(),
@@ -145,8 +144,6 @@ fn a_controller_runs_on_a_user_transport_without_a_runtime() {
 
     assert_eq!(controller.units().len(), 1);
     assert_eq!(controller.units()[0].addr, UNIT);
-    let stats = run_beside(receiver.as_mut(), controller.stats()).unwrap();
-    assert_eq!(stats[0].device_errors, 0);
 }
 
 #[tokio::test(start_paused = true)]

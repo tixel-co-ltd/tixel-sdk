@@ -1,6 +1,5 @@
 #![cfg(feature = "udp")]
 
-use std::time::Duration;
 use tixel_rs::geometry::{Geometry, Tixel};
 
 use tixel_rs::commands::ReadFirmwareVersion;
@@ -34,22 +33,4 @@ async fn a_controller_opens_an_emulator_over_loopback_udp() {
             .iter()
             .all(|unit| unit.unit_id().is_some())
     );
-}
-
-#[tokio::test]
-async fn a_client_sends_heartbeats() {
-    let emulator = UdpEmulator::bind(2, 0).await.unwrap();
-    let port = emulator.port().unwrap();
-    tokio::spawn(async move { emulator.run().await });
-
-    let geometry = Geometry::new(vec![Tixel::default(); 2]);
-    let option = TransportOption {
-        iface: Interface::Loopback(port),
-        heartbeat_interval: Some(Duration::from_millis(10)),
-        ..TransportOption::default()
-    };
-    let client = Client::open(&geometry, &option).await.unwrap();
-    let before = client.stats().await.unwrap()[0].acked;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(client.stats().await.unwrap()[0].acked - before > 3);
 }

@@ -50,10 +50,9 @@ pub struct SyncStatus {
     pub sync_loss_stops: U32,
     pub phc_sec: U32,
     pub phc_ns: U32,
-    pub timed_enable_missed: U32,
 }
 
-const _: () = assert!(size_of::<SyncStatus>() == 36);
+const _: () = assert!(size_of::<SyncStatus>() == 32);
 
 /// `EnableSync` carries the requested `sync_u` state; any non-zero value enables it.
 #[repr(C)]
@@ -98,33 +97,6 @@ impl SynchronizeResponse {
     }
 }
 
-pub const ENABLE_SYNC_AT_MIN_LEAD_SEC: u32 = 2;
-pub const ENABLE_SYNC_AT_MAX_LEAD_SEC: u32 = 60;
-
-#[derive(FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
-#[repr(C)]
-pub struct EnableSyncAtWire {
-    pub seconds: [u8; 6],
-    pub reserved: [u8; 2],
-    pub nanos: U32,
-    pub reserved2: [u8; 4],
-}
-
-const _: () = assert!(size_of::<EnableSyncAtWire>() == 16);
-
-impl EnableSyncAtWire {
-    pub fn new(seconds: u64) -> Self {
-        let mut bytes = [0u8; 6];
-        bytes.copy_from_slice(&seconds.to_le_bytes()[..6]);
-        Self {
-            seconds: bytes,
-            reserved: [0; 2],
-            nanos: U32::ZERO,
-            reserved2: [0; 4],
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,7 +115,6 @@ mod tests {
             sync_loss_stops: 1.into(),
             phc_sec: 99.into(),
             phc_ns: 500.into(),
-            timed_enable_missed: 3.into(),
         };
         let out = status.as_bytes();
         assert_eq!(SyncState::from_wire(out[0]), Some(SyncState::Holdover));
@@ -152,6 +123,5 @@ mod tests {
         assert_eq!(out[3], 9);
         assert_eq!(i32::from_le_bytes(out[8..12].try_into().unwrap()), -21);
         assert_eq!(u32::from_le_bytes(out[24..28].try_into().unwrap()), 99);
-        assert_eq!(u32::from_le_bytes(out[32..36].try_into().unwrap()), 3);
     }
 }

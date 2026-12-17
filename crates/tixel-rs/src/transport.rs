@@ -1,9 +1,6 @@
-use std::boxed::Box;
 use std::future::Future;
 use std::net::SocketAddrV6;
 use std::time::Duration;
-
-pub type TransportError = Box<dyn std::error::Error + Send + Sync>;
 
 pub trait Transport {
     type Error: std::error::Error + Send + Sync + 'static;

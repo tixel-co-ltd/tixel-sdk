@@ -2,10 +2,9 @@ mod forward;
 
 use tixel_protocol::{
     AssignIdRequest, CheckFirmwareBufRequest, DeviceInfoResponse, DownstreamFlagsResponse,
-    ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
-    ErrorKind, FirmwareVersion, FlashFirmwareRequest, GATEWAY_UID_LEN, GatewayConfigPayload,
-    LANES_PER_UNIT, NUM_BLOCKS_PER_LANE, ReadLastFaultResponse, SyncState, SyncStatus,
-    SynchronizeResponse, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest,
+    EnableSyncRequest, ErrorKind, FirmwareVersion, FlashFirmwareRequest, GATEWAY_UID_LEN,
+    GatewayConfigPayload, LANES_PER_UNIT, NUM_BLOCKS_PER_LANE, ReadLastFaultResponse, SyncState,
+    SyncStatus, SynchronizeResponse, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest,
 };
 use zerocopy::{FromBytes, IntoBytes};
 
@@ -134,14 +133,12 @@ impl Unit {
             tag,
             Tag::EnableSync
                 | Tag::ReadSyncStatus
-                | Tag::EnableSyncAt
                 | Tag::Synchronize
                 | Tag::ReleaseFailsafe
                 | Tag::GatewaySetConfig
                 | Tag::GatewayReadConfig
                 | Tag::ReadUnitInfo
-        ) || tag.is_array_forward()
-            || (0x31..=0x3F).contains(&raw_tag);
+        ) || tag.is_array_forward();
         if assigned_only && !assigned {
             return None;
         }
@@ -179,7 +176,6 @@ impl Unit {
                 self.set_sync(req.enabled());
                 ok(Vec::new())
             }
-            Tag::EnableSyncAt => self.enable_sync_at(payload, delivery),
             Tag::Synchronize => self.synchronize(delivery),
             Tag::ReadSyncStatus => ok(self.sync_status(delivery).as_bytes().to_vec()),
             Tag::ReadFirmwareVersion => ok(EMULATOR_FIRMWARE_VERSION.as_bytes().to_vec()),
@@ -254,38 +250,15 @@ impl Unit {
             sync_loss_stops: 0.into(),
             phc_sec: ((elapsed_ns / NS_PER_SEC) as u32).into(),
             phc_ns: ((elapsed_ns % NS_PER_SEC) as u32).into(),
-            timed_enable_missed: 0.into(),
         }
     }
 
     fn synchronize(&mut self, delivery: Delivery) -> Option<Reply> {
         self.set_sync(false);
-        let (kind, body) = self.forward(Tag::ArrayRealign, &[])?;
-        if kind != ErrorKind::NoError {
-            return Some((kind, body));
-        }
+        self.blocks.iter_mut().for_each(Block::realign);
         self.set_sync(true);
         let edge_sec = self.sync_status(delivery).phc_sec.get() + 1;
         ok(SynchronizeResponse::new(edge_sec, 0).as_bytes().to_vec())
-    }
-
-    fn enable_sync_at(&mut self, payload: &[u8], delivery: Delivery) -> Option<Reply> {
-        let Ok((req, _)) = EnableSyncAtWire::read_from_prefix(payload) else {
-            return err(ErrorKind::InvalidPacketSize);
-        };
-        let mut seconds = [0u8; 8];
-        seconds[..6].copy_from_slice(&req.seconds);
-        let target = u64::from_le_bytes(seconds);
-        let now = u64::from(self.sync_status(delivery).phc_sec.get());
-        let lead = target.saturating_sub(now);
-        let in_range = target > now
-            && lead >= u64::from(ENABLE_SYNC_AT_MIN_LEAD_SEC)
-            && lead <= u64::from(ENABLE_SYNC_AT_MAX_LEAD_SEC);
-        if req.nanos.get() != 0 || !in_range {
-            return err(ErrorKind::InvalidSyncTime);
-        }
-        self.set_sync(true);
-        ok(Vec::new())
     }
 
     fn set_config(&mut self, payload: &[u8]) -> Option<Reply> {

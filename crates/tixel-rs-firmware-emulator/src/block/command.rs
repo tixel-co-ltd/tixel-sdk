@@ -81,10 +81,6 @@ impl Block {
                 self.clear();
                 Ok(())
             }
-            Tag::ArrayRealign => {
-                self.realign();
-                Ok(())
-            }
             _ => Ok(()),
         }
     }

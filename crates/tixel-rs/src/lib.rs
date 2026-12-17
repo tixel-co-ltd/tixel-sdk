@@ -14,7 +14,7 @@ pub mod udp;
 pub use client::Client;
 #[doc(hidden)]
 pub use controller::UnitEntry;
-pub use controller::{Controller, DeviceController, DeviceStats, InitError, Receiver};
+pub use controller::{Controller, DeviceController, InitError, Receiver};
 pub use datagram::{Datagram, Frame, FrameIter, Frames};
 pub use device_info::{DeviceInfo, SerialNumber};
 pub use error::{Error, ErrorKind, PayloadError, SilencerAxis};
@@ -27,6 +27,6 @@ pub use tixel_rs_core::{
     point,
 };
 pub use tixel_rs_core::{common, geometry, nalgebra, params, units, value};
-pub use transport::{Transport, TransportError};
+pub use transport::Transport;
 pub use udp::TokioUdpTransport;
 pub use udp::{Interface, TransportOption, UdpError};

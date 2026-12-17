@@ -1,7 +1,5 @@
 mod buf;
-mod clear_diag;
 mod device_info;
-mod echo;
 mod fault;
 mod firmware;
 mod foci;
@@ -11,18 +9,13 @@ mod output_mask;
 mod pattern;
 mod phase_correction;
 mod pulse_width;
-mod relay_diag;
 mod silencer;
 mod sync;
 mod sync_diag;
 mod unit_info;
 
 pub use buf::{ARRAY_WRITE_BUF_MAX_CHUNK, GATEWAY_WRITE_BUF_MAX_CHUNK, WriteBufRequest};
-pub use clear_diag::{
-    CLEAR_DIAG_ALL, CLEAR_DIAG_FAULT, CLEAR_DIAG_RELAY, CLEAR_DIAG_SYNC, ClearDiagRequest,
-};
 pub use device_info::{ARRAY_UID_LEN, ArrayDeviceInfo, DeviceInfoResponse, GATEWAY_UID_LEN};
-pub use echo::{ARRAY_ECHO_DATA_MAX, ARRAY_ECHO_HEADER_LEN, ARRAY_ECHO_SLOT_MAX, ARRAY_ECHO_SLOTS};
 pub use fault::{
     BOOT_ERROR_BAD_MAGIC, BOOT_ERROR_CLOCK, BOOT_ERROR_FAULT, BOOT_ERROR_FLASH,
     BOOT_ERROR_INVALID_IMAGE, FAULT_FILE_BUF_LEN, FAULT_KIND_BOOTLOADER_PREPARE,
@@ -57,12 +50,6 @@ pub use phase_correction::{
     PHASE_CORRECTION_UNIT_SIZE, ReadPhaseCorrectionResponse,
 };
 pub use pulse_width::{MAX_PULSE_WIDTH, PWE_TABLE_SIZE};
-pub use relay_diag::{
-    RELAY_CODE_NONE, RELAY_DIRECTION_DOWNSTREAM, RELAY_DIRECTION_UPSTREAM, RELAY_DIRECTIONS,
-    RELAY_ERROR_KINDS, RELAY_ERROR_SLOTS, RELAY_KIND_OVERSIZED, RELAY_KIND_READ, RELAY_KIND_RUNT,
-    RELAY_KIND_WRITE, ReadRelayDiagResponse, RelayDirection, RelayErrorKind, decode_relay_code,
-    relay_code,
-};
 pub use silencer::{
     ConfigSilencerRequest, SILENCER_DEFAULT_COMPLETION_STEPS_INTENSITY,
     SILENCER_DEFAULT_COMPLETION_STEPS_PHASE, SILENCER_DEFAULT_MODE, SILENCER_FLAG_STRICT_MODE,
@@ -70,9 +57,8 @@ pub use silencer::{
     SILENCER_MODE_MAX, SILENCER_UPDATE_RATE_DISABLED,
 };
 pub use sync::{
-    ENABLE_SYNC_AT_MAX_LEAD_SEC, ENABLE_SYNC_AT_MIN_LEAD_SEC, EnableSyncAtWire, EnableSyncRequest,
-    SYNC_ENABLE_OFFSET, SYNC_STATUS_FLAG_STOPPED, SYNC_U_PERIOD_TICKS, SyncState, SyncStatus,
-    SynchronizeResponse,
+    EnableSyncRequest, SYNC_ENABLE_OFFSET, SYNC_STATUS_FLAG_STOPPED, SYNC_U_PERIOD_TICKS,
+    SyncState, SyncStatus, SynchronizeResponse,
 };
 pub use sync_diag::ReadSyncDiagResponse;
 pub use unit_info::{
