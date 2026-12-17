@@ -36,7 +36,7 @@ impl Geometry {
                 .enumerate()
                 .map(|(i, d)| {
                     let mut device = d.into();
-                    device.set_idx(i);
+                    device.idx = i;
                     device
                 })
                 .collect(),

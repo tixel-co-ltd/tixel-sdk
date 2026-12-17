@@ -37,13 +37,6 @@ impl Default for GreedyOption {
     }
 }
 
-fn intensity_at(intensities: PatternIntensity<'_>, d: usize, t: usize) -> Intensity {
-    match intensities {
-        PatternIntensity::Uniform(intensity) => intensity,
-        PatternIntensity::PerDevice(intensities) => intensities[d][t],
-    }
-}
-
 #[allow(clippy::many_single_char_names)]
 pub fn greedy<'a>(
     geometry: &Geometry,
@@ -108,7 +101,10 @@ pub fn greedy<'a>(
         }
         let d = device_offsets.partition_point(|&start| start <= index) - 1;
         let t = index - device_offsets[d];
-        let intensity = intensity_at(intensities, d, t);
+        let intensity = match intensities {
+            PatternIntensity::Uniform(intensity) => intensity,
+            PatternIntensity::PerDevice(intensities) => intensities[d][t],
+        };
         if intensity == Intensity::MIN {
             continue;
         }

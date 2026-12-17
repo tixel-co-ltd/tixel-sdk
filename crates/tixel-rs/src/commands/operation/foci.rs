@@ -118,7 +118,8 @@ pub struct WriteFociBuffer<'a> {
 
 impl Command for WriteFociBuffer<'_> {
     fn expand(self, expansion: &mut Expansion<'_>) -> Result<(), Error> {
-        let chunk = samples_per_frame(usize::from(num_foci(self.points)?));
+        let chunk = (FOCI_UART_PAYLOAD_LIMIT - size_of::<WritePatternFociRequest>())
+            / (size_of::<FocusWord>() * usize::from(num_foci(self.points)?));
         for (i, points) in self.points.chunks(chunk).enumerate() {
             let index = self.start_index.saturating_add(i * chunk);
             if index.saturating_add(points.len()) > usize::from(PATTERN_MAX_SAMPLES) {
@@ -214,12 +215,6 @@ fn encode_focus(point: Point3<f32>, trailer: u8) -> Result<FocusWord, Error> {
 }
 
 const FOCI_UART_PAYLOAD_LIMIT: usize = 124;
-
-#[must_use]
-const fn samples_per_frame(num_foci: usize) -> usize {
-    (FOCI_UART_PAYLOAD_LIMIT - size_of::<WritePatternFociRequest>())
-        / (size_of::<FocusWord>() * num_foci)
-}
 
 #[cfg(test)]
 mod tests {

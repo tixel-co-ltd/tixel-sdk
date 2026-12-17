@@ -33,18 +33,6 @@ impl Default for StmIntensity<'_> {
     }
 }
 
-impl<'a> StmIntensity<'a> {
-    fn for_pattern(self, index: usize) -> PatternIntensity<'a> {
-        match self {
-            StmIntensity::Uniform(intensity) => PatternIntensity::Uniform(intensity),
-            StmIntensity::SameForAllIndices(intensities) => {
-                PatternIntensity::PerDevice(intensities)
-            }
-            StmIntensity::PerIndex(intensities) => PatternIntensity::PerDevice(&intensities[index]),
-        }
-    }
-}
-
 impl From<Intensity> for StmIntensity<'_> {
     fn from(value: Intensity) -> Self {
         StmIntensity::Uniform(value)
@@ -129,7 +117,15 @@ impl Command for PatternStm<'_> {
         }
         let bank = self.option.bank;
         for (index, phases) in self.phases.iter().enumerate() {
-            let intensities = self.intensities.for_pattern(index);
+            let intensities = match self.intensities {
+                StmIntensity::Uniform(intensity) => PatternIntensity::Uniform(intensity),
+                StmIntensity::SameForAllIndices(intensities) => {
+                    PatternIntensity::PerDevice(intensities)
+                }
+                StmIntensity::PerIndex(intensities) => {
+                    PatternIntensity::PerDevice(&intensities[index])
+                }
+            };
             let index = index as u16;
             match self.option.encoding {
                 PatternEncoding::Full => {

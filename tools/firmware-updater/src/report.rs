@@ -76,7 +76,10 @@ pub fn println(line: impl Display) {
     let mut report = REPORT.lock().unwrap();
     if let Some(r) = report.as_mut() {
         r.write_log(format_args!("{line}"));
-        r.clear();
+        if r.drawn_len > 0 {
+            eprint!("\r{:width$}\r", "", width = r.drawn_len);
+            r.drawn_len = 0;
+        }
     }
     eprintln!("{line}");
 }
@@ -112,21 +115,10 @@ impl Report {
             let _ = std::io::stderr().flush();
             self.drawn_len = line.chars().count();
         } else if self.shown.as_ref() != Some(&(percent, self.status.clone())) {
-            eprintln!("{}", progress_line(percent, &self.status));
+            eprintln!("[{percent:3}%] {}", self.status);
             self.shown = Some((percent, self.status.clone()));
         }
     }
-
-    fn clear(&mut self) {
-        if self.drawn_len > 0 {
-            eprint!("\r{:width$}\r", "", width = self.drawn_len);
-            self.drawn_len = 0;
-        }
-    }
-}
-
-fn progress_line(percent: u64, status: &str) -> String {
-    format!("[{percent:3}%] {status}")
 }
 
 fn utc_parts(since_epoch: std::time::Duration) -> (String, String, u32) {
@@ -178,10 +170,5 @@ mod tests {
             "2026-12-11 07:23:16 UTC"
         );
         assert_eq!(built_at("2026-04-29T00:00:00Z"), "2026-04-29T00:00:00Z");
-    }
-
-    #[test]
-    fn a_progress_line_carries_the_percentage_and_the_status() {
-        assert_eq!(progress_line(5, "Writing"), "[  5%] Writing");
     }
 }

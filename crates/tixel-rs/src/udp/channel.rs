@@ -25,22 +25,24 @@ pub(crate) fn build_frame(msg_id: u16, tag: Tag, fill: impl FnOnce(&mut BytesMut
     buf
 }
 
-fn transport_error(e: impl std::error::Error) -> UdpError {
-    UdpError::Io(e.to_string())
-}
-
 pub(crate) trait Channel: Transport {
     fn unicast_dst(&self, addr: Ipv6Addr) -> SocketAddrV6 {
         SocketAddrV6::new(addr, TIXEL_UDP_PORT, 0, self.all_devices_dst().scope_id())
     }
 
     async fn send(&self, dst: SocketAddrV6, frame: &[u8]) -> Result<(), UdpError> {
-        self.send_to(dst, frame).await.map_err(transport_error)
+        self.send_to(dst, frame)
+            .await
+            .map_err(|e| UdpError::Io(e.to_string()))
     }
 
     async fn recv(&self, buf: &mut [u8; RECV_BUFFER_BYTES]) -> Result<(usize, Ipv6Addr), UdpError> {
         loop {
-            match self.recv_from(buf).await.map_err(transport_error)? {
+            match self
+                .recv_from(buf)
+                .await
+                .map_err(|e| UdpError::Io(e.to_string()))?
+            {
                 (len, _) if len >= RECV_BUFFER_BYTES => {
                     tracing::debug!("dropped a datagram that does not fit the receive buffer");
                 }
@@ -63,10 +65,6 @@ pub(crate) trait Channel: Transport {
             expired.as_mut().poll(cx).map(|()| Ok(None))
         })
         .await
-    }
-
-    async fn sleep(&self, duration: Duration) {
-        self.sleep_until(self.now() + duration).await
     }
 }
 

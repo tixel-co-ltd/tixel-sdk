@@ -25,32 +25,10 @@ pub(super) enum Payloads {
     Unit(usize, Bytes),
 }
 
-impl Payloads {
-    pub(super) fn max_len(&self) -> usize {
-        match self {
-            Self::Broadcast(payload) | Self::Unit(_, payload) => payload.len(),
-            Self::PerUnit(datagrams) => datagrams
-                .iter()
-                .map(|d| d.payload().len())
-                .max()
-                .unwrap_or(0),
-        }
-    }
-
-    fn units(&self, num_units: usize) -> Vec<usize> {
-        match self {
-            Self::Unit(unit, _) => vec![*unit],
-            Self::Broadcast(_) | Self::PerUnit(_) => (0..num_units).collect(),
-        }
-    }
-}
-
-pub(super) enum Message {
-    Round {
-        tag: Tag,
-        payloads: Payloads,
-        reply: oneshot::Sender<Replies>,
-    },
+pub(super) struct Message {
+    pub(super) tag: Tag,
+    pub(super) payloads: Payloads,
+    pub(super) reply: oneshot::Sender<Replies>,
 }
 
 struct Round {
@@ -94,10 +72,6 @@ impl Table {
             windowed: tag.is_array_forward(),
             reply,
         });
-    }
-
-    fn sweep(&mut self) {
-        self.rounds.retain(|r| !r.reply.is_closed());
     }
 
     fn poll_abandoned(&mut self, cx: &mut Context<'_>) -> Poll<()> {
@@ -191,25 +165,30 @@ impl<T: Transport> Receiver<T> {
         let mut held = None;
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
-            table.sweep();
+            table.rounds.retain(|r| !r.reply.is_closed());
             while let Some(message) = held.take().or_else(|| inbox.try_recv().ok()) {
-                match message {
-                    Message::Round { tag, .. } if !table.fits(tag) => {
-                        held = Some(message);
-                        break;
-                    }
-                    Message::Round {
-                        tag,
-                        payloads,
-                        reply,
-                    } => {
-                        let msg_id = table.next_msg_id();
-                        match transmit(transport, &units, msg_id, tag, &payloads).await {
-                            Ok(()) => table.open(msg_id, tag, payloads.units(units.len()), reply),
-                            Err(e) => {
-                                let _ = reply.send(Err(e));
+                if !table.fits(message.tag) {
+                    held = Some(message);
+                    break;
+                }
+                let Message {
+                    tag,
+                    payloads,
+                    reply,
+                } = message;
+                let msg_id = table.next_msg_id();
+                match transmit(transport, &units, msg_id, tag, &payloads).await {
+                    Ok(()) => {
+                        let targets = match payloads {
+                            Payloads::Unit(unit, _) => vec![unit],
+                            Payloads::Broadcast(_) | Payloads::PerUnit(_) => {
+                                (0..units.len()).collect()
                             }
-                        }
+                        };
+                        table.open(msg_id, tag, targets, reply);
+                    }
+                    Err(e) => {
+                        let _ = reply.send(Err(e));
                     }
                 }
             }

@@ -4,7 +4,7 @@ use tixel_protocol::{
     AssignIdRequest, CheckFirmwareBufRequest, DeviceInfoResponse, DownstreamFlagsResponse,
     EnableSyncRequest, ErrorKind, FirmwareVersion, FlashFirmwareRequest, GATEWAY_UID_LEN,
     GatewayConfigPayload, LANES_PER_UNIT, NUM_BLOCKS_PER_LANE, ReadLastFaultResponse, SyncState,
-    SyncStatus, SynchronizeResponse, Tag, TixelHeader, UnitInfoResponse, WriteBufRequest,
+    SyncStatus, SynchronizeResponse, Tag, UnitInfoResponse, WriteBufRequest,
 };
 use zerocopy::{FromBytes, IntoBytes};
 
@@ -112,21 +112,12 @@ impl Unit {
         self.blocked = true;
     }
 
-    fn reboot(&mut self) {
-        self.reset_id();
-        self.config = GatewayConfigPayload::DEFAULT;
-        self.sync_enabled = true;
-        self.enable_seq = 0;
-    }
-
-    pub(crate) fn handle(&mut self, datagram: &[u8], delivery: Delivery) -> Option<Vec<u8>> {
-        let (mut header, payload) = TixelHeader::read_from_prefix(datagram).ok()?;
-        let (error, body) = self.respond(header.tag, payload, delivery)?;
-        header.set_error(error);
-        Some([header.as_bytes(), &body].concat())
-    }
-
-    fn respond(&mut self, raw_tag: u8, payload: &[u8], delivery: Delivery) -> Option<Reply> {
+    pub(crate) fn respond(
+        &mut self,
+        raw_tag: u8,
+        payload: &[u8],
+        delivery: Delivery,
+    ) -> Option<Reply> {
         let tag = Tag::from(raw_tag);
         let assigned = self.unit_id.is_some();
         let assigned_only = matches!(
@@ -218,7 +209,10 @@ impl Unit {
                 if delivery.broadcast {
                     return None;
                 }
-                self.reboot();
+                self.reset_id();
+                self.config = GatewayConfigPayload::DEFAULT;
+                self.sync_enabled = true;
+                self.enable_seq = 0;
                 ok(Vec::new())
             }
             Tag::GatewaySetConfig => self.set_config(payload),

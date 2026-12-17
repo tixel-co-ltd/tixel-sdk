@@ -106,7 +106,9 @@ impl<'a, T: Transport> Initializer<'a, T> {
         self.extra_discover_responses = 0;
 
         self.reset_id().await?;
-        self.transport.sleep(self.config.reset_settle).await;
+        self.transport
+            .sleep_until(self.transport.now() + self.config.reset_settle)
+            .await;
 
         let assigned = self.enumerate().await?;
         let observed = self.read_unit_info().await?;

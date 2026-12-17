@@ -109,7 +109,14 @@ fn axis_span_units(geometry: &Geometry, points: &[ControlPoints]) -> Result<u32,
             focus.add(p.point.x, p.point.y, p.point.z)?;
         }
     }
-    Ok(transducer.max_delta(&focus))
+    Ok((0..3)
+        .map(|axis| {
+            let forward = focus.max[axis].saturating_sub(transducer.min[axis]);
+            let backward = transducer.max[axis].saturating_sub(focus.min[axis]);
+            forward.max(backward).max(0).unsigned_abs()
+        })
+        .max()
+        .unwrap_or(0))
 }
 
 struct Span {
@@ -130,17 +137,6 @@ impl Span {
             self.max[axis] = self.max[axis].max(units);
         }
         Ok(())
-    }
-
-    fn max_delta(&self, other: &Self) -> u32 {
-        (0..3)
-            .map(|axis| {
-                let forward = other.max[axis].saturating_sub(self.min[axis]);
-                let backward = self.max[axis].saturating_sub(other.min[axis]);
-                forward.max(backward).max(0).unsigned_abs()
-            })
-            .max()
-            .unwrap_or(0)
     }
 }
 

@@ -79,13 +79,6 @@ impl Controller {
     pub fn units(&self) -> &[UnitEntry] {
         &self.units
     }
-
-    async fn post(&self, message: Message) -> Result<(), Error> {
-        self.outbox
-            .send(message)
-            .await
-            .map_err(|_| Error::ReceiverStopped)
-    }
 }
 
 fn frame_tag(frame: Frame<'_>) -> Tag {

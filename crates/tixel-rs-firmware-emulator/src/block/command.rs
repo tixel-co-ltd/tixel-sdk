@@ -90,7 +90,10 @@ impl Block {
         if data.len() < PATTERN_DATA_SIZE {
             return Err(ErrorKind::InvalidPacketSize);
         }
-        let slot = sample_target(req.bank.as_u8(), req.index.get())?;
+        if req.index.get() >= PATTERN_MAX_SAMPLES {
+            return Err(ErrorKind::InvalidSampleIndex);
+        }
+        let slot = sample_slot(req.bank.as_u8(), req.index.get());
         let values = self.own(data);
         let phases = &mut self.pattern_phases[slot];
         let intensities = &mut self.pattern_intensities[slot];
@@ -295,13 +298,6 @@ fn bank_change(bank: u8, transition_mode: u8) -> Result<BankChange, ErrorKind> {
         bank,
         transition_mode,
     })
-}
-
-fn sample_target(bank: u8, index: u16) -> Result<usize, ErrorKind> {
-    if index >= PATTERN_MAX_SAMPLES {
-        return Err(ErrorKind::InvalidSampleIndex);
-    }
-    Ok(sample_slot(bank, index))
 }
 
 fn buffer_write(payload: &[u8], capacity: usize) -> Result<(usize, &[u8]), ErrorKind> {

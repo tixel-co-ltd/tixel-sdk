@@ -34,7 +34,13 @@ where
     mask.validate(geometry)?;
     validate_dst_len(phases, geometry)?;
     validate_dst_len(intensities, geometry)?;
-    reject_focus_on_enabled_transducer(geometry, mask, foci)?;
+    for (d, dev) in geometry.iter().enumerate() {
+        for (t, &pos) in dev.positions().iter().enumerate() {
+            if mask.is_enabled(d, t) {
+                reject_focus_on_transducer(foci, d, t, pos)?;
+            }
+        }
+    }
 
     let k = wavenumber(wavelength);
     let (tr_pos, tr_dir) = enabled_transducers(geometry, mask);
@@ -43,21 +49,6 @@ where
     let amps = target_amplitudes(backend, foci);
     let q = solve(backend, &g, &amps, enabled);
     quantize(backend, &q, constraint, mask, enabled, phases, intensities);
-    Ok(())
-}
-
-fn reject_focus_on_enabled_transducer(
-    geometry: &Geometry,
-    mask: TransducerMask<'_>,
-    foci: &[AmplitudeTarget],
-) -> Result<(), HoloError> {
-    for (d, dev) in geometry.iter().enumerate() {
-        for (t, &pos) in dev.positions().iter().enumerate() {
-            if mask.is_enabled(d, t) {
-                reject_focus_on_transducer(foci, d, t, pos)?;
-            }
-        }
-    }
     Ok(())
 }
 

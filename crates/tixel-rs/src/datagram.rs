@@ -51,7 +51,15 @@ impl Frames {
             next_frame: 0,
         })
         .and_then(|decoder| {
-            check_silencer(&self.timings, geometry.num_devices()).map(|()| decoder)
+            (0..geometry.num_devices()).try_for_each(|device| {
+                check_device_silencer(
+                    self.timings
+                        .iter()
+                        .filter(|(only, _)| only.is_none_or(|only| only == device))
+                        .map(|(_, timing)| timing),
+                )
+            })?;
+            Ok(decoder)
         });
         if encoded.is_err() {
             self.frames.clear();
@@ -336,17 +344,6 @@ impl<'g> Expansion<'g> {
         self.frames.frames.push(entry);
         self.next_frame += 1;
     }
-}
-
-fn check_silencer(timings: &[(Option<usize>, Timing)], num_devices: usize) -> Result<(), Error> {
-    (0..num_devices).try_for_each(|device| {
-        check_device_silencer(
-            timings
-                .iter()
-                .filter(|(only, _)| only.is_none_or(|only| only == device))
-                .map(|(_, timing)| timing),
-        )
-    })
 }
 
 fn check_device_silencer<'a>(timings: impl Iterator<Item = &'a Timing>) -> Result<(), Error> {

@@ -61,12 +61,14 @@ impl Controller {
         for frame in &frames {
             let (tag, payloads) = round(frame, device)?;
             let (reply, replies) = oneshot::channel();
-            self.post(Message::Round {
-                tag,
-                payloads,
-                reply,
-            })
-            .await?;
+            self.outbox
+                .send(Message {
+                    tag,
+                    payloads,
+                    reply,
+                })
+                .await
+                .map_err(|_| Error::ReceiverStopped)?;
             pending.push(replies);
         }
         Ok((pending, decode))
@@ -91,7 +93,14 @@ fn round(frame: Frame<'_>, device: Option<usize>) -> Result<(Tag, Payloads), Err
             Payloads::PerUnit(frame.datagrams().to_vec()),
         ),
     };
-    let len = payloads.max_len();
+    let len = match &payloads {
+        Payloads::Broadcast(payload) | Payloads::Unit(_, payload) => payload.len(),
+        Payloads::PerUnit(datagrams) => datagrams
+            .iter()
+            .map(|d| d.payload().len())
+            .max()
+            .unwrap_or(0),
+    };
     if len > MAX_PAYLOAD_SIZE {
         return Err(PayloadError::PayloadTooLarge { len }.into());
     }

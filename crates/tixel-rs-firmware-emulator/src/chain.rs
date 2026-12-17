@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+use tixel_protocol::TixelHeader;
+use zerocopy::{FromBytes, IntoBytes};
+
 use crate::unit::{Delivery, Unit};
 
 pub const WAVE_PERIOD: Duration = Duration::from_micros(25);
@@ -36,15 +39,12 @@ impl Chain {
         self.elapsed_waves
     }
 
-    fn reachable(&self) -> usize {
-        self.units
+    pub fn handle(&mut self, dst: Destination, datagram: &[u8]) -> Vec<(usize, Vec<u8>)> {
+        let reachable = self
+            .units
             .iter()
             .position(Unit::is_blocking_downstream)
-            .map_or(self.units.len(), |blocking| blocking + 1)
-    }
-
-    pub fn handle(&mut self, dst: Destination, datagram: &[u8]) -> Vec<(usize, Vec<u8>)> {
-        let reachable = self.reachable();
+            .map_or(self.units.len(), |blocking| blocking + 1);
         let (targets, broadcast) = match dst {
             Destination::All => (0..reachable, true),
             Destination::Unit(unit) if unit < reachable => (unit..unit + 1, false),
@@ -56,9 +56,10 @@ impl Chain {
         };
         targets
             .filter_map(|unit| {
-                self.units[unit]
-                    .handle(datagram, delivery)
-                    .map(|reply| (unit, reply))
+                let (mut header, payload) = TixelHeader::read_from_prefix(datagram).ok()?;
+                let (error, body) = self.units[unit].respond(header.tag, payload, delivery)?;
+                header.set_error(error);
+                Some((unit, [header.as_bytes(), &body].concat()))
             })
             .collect()
     }

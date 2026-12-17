@@ -52,16 +52,6 @@ impl SilencerSettings {
     }
 }
 
-const fn wrap_phase(distance: i32) -> i32 {
-    if distance > 32768 {
-        distance - 65536
-    } else if distance < -32768 {
-        distance + 65536
-    } else {
-        distance
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Silencer<const IS_PHASE: bool> {
     current: i32,
@@ -91,15 +81,6 @@ impl<const IS_PHASE: bool> Silencer<IS_PHASE> {
         self.current
     }
 
-    fn distance_to(&self, target: u8) -> i32 {
-        let distance = (i32::from(target) << 8) - self.current;
-        if IS_PHASE {
-            wrap_phase(distance)
-        } else {
-            distance
-        }
-    }
-
     pub fn force(&mut self, target: u8) -> u8 {
         *self = Self::new(target);
         target
@@ -108,7 +89,14 @@ impl<const IS_PHASE: bool> Silencer<IS_PHASE> {
     pub fn apply(&mut self, target: u8, setting: SilencerSetting) -> u8 {
         let retargeted = self.target != target;
         self.target = target;
-        let distance = self.distance_to(target);
+        let mut distance = (i32::from(target) << 8) - self.current;
+        if IS_PHASE {
+            if distance > 32768 {
+                distance -= 65536;
+            } else if distance < -32768 {
+                distance += 65536;
+            }
+        }
         let rate = match setting.mode {
             SilencerMode::FixedUpdateRate => {
                 self.value_mem = 0;

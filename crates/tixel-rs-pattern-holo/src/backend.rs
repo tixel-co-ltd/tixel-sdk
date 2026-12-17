@@ -134,9 +134,13 @@ impl LinAlgBackend for NalgebraBackend {
         v: &Self::Vector,
         constraint: IntensityConstraint,
     ) -> (Vec<Phase>, Vec<Intensity>) {
-        let max = max_coefficient(v.as_slice());
+        let max = v
+            .iter()
+            .map(nalgebra::Complex::norm_sqr)
+            .fold(0.0_f32, f32::max)
+            .sqrt();
         v.iter()
-            .map(|&v| phase_and_intensity(v, constraint, max))
+            .map(|&v| (phase_of(v), constraint.convert(v.norm(), max)))
             .unzip()
     }
 }
@@ -147,21 +151,6 @@ fn hadamard_normalize(x: &mut DVector<Complex<f32>>, r: &DVector<Complex<f32>>) 
         let (re, im) = (b.re * inv, b.im * inv);
         *b = Complex::new(re * a.re - im * a.im, re * a.im + im * a.re);
     }
-}
-
-fn max_coefficient(q: &[Complex<f32>]) -> f32 {
-    q.iter()
-        .map(nalgebra::Complex::norm_sqr)
-        .fold(0.0_f32, f32::max)
-        .sqrt()
-}
-
-fn phase_and_intensity(
-    v: Complex<f32>,
-    constraint: IntensityConstraint,
-    max_coefficient: f32,
-) -> (Phase, Intensity) {
-    (phase_of(v), constraint.convert(v.norm(), max_coefficient))
 }
 
 #[cfg(test)]

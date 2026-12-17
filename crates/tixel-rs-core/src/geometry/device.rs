@@ -3,7 +3,7 @@ use nalgebra::{Isometry3, Point3, Translation3, UnitQuaternion, UnitVector3, Vec
 
 #[derive(Clone, Debug)]
 pub struct Device {
-    idx: usize,
+    pub(super) idx: usize,
     rotation: UnitQuaternion<f32>,
     positions: Vec<Point3<f32>>,
     inv: Isometry3<f32>,
@@ -24,10 +24,6 @@ impl Device {
     #[must_use]
     pub fn to_local(&self, p: Point3<f32>) -> Point3<f32> {
         self.inv * p
-    }
-
-    pub(super) fn set_idx(&mut self, idx: usize) {
-        self.idx = idx;
     }
 
     #[must_use]
