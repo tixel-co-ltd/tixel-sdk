@@ -3,7 +3,7 @@ use tixel_protocol::{EnableSyncRequest, SyncStatus, SynchronizeResponse};
 use zerocopy::{FromBytes, IntoBytes, TryFromBytes};
 
 use crate::{
-    instruction::HalError,
+    instruction::ResponseError,
     instruction::RxFrame,
     instruction::{Ack, Instruction, Response, Tag, check_response_error},
 };
@@ -50,10 +50,10 @@ impl Instruction for ReadSyncStatus {
 impl Response for ReadSyncStatusResponse {
     type Output = SyncStatus;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         let (status, _) = SyncStatus::try_ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(*status)
     }
 }
@@ -79,10 +79,10 @@ impl Instruction for GatewaySynchronize {
 impl Response for GatewaySynchronizeResponse {
     type Output = SynchronizeResponse;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         SynchronizeResponse::read_from_prefix(&frame.payload)
             .map(|(response, _)| response)
-            .map_err(|_| HalError::InvalidResponse)
+            .map_err(|_| ResponseError::InvalidResponse)
     }
 }

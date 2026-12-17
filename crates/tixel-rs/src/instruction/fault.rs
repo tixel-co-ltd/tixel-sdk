@@ -10,7 +10,9 @@ use tixel_protocol::{
 use tixel_rs_core::protocol::ErrorKind;
 use zerocopy::FromBytes;
 
-use crate::instruction::{HalError, Instruction, Response, RxFrame, Tag, check_response_error};
+use crate::instruction::{
+    Instruction, Response, ResponseError, RxFrame, Tag, check_response_error,
+};
 
 /// The `.fault_info` record a gateway or an array module reports. Both firmwares keep the
 /// same record, so the host has one type for it.
@@ -131,10 +133,10 @@ impl Instruction for GatewayReadLastFault {
 impl Response for GatewayReadLastFaultResponse {
     type Output = FaultInfo;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         let (wire, _) = ReadLastFaultResponse::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(FaultInfo::from(wire))
     }
 }
@@ -166,9 +168,9 @@ impl Instruction for ArrayReadLastFault {
 impl Response for ArrayReadLastFaultResponse {
     type Output = Vec<LaneFaultInfo>;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         let (lanes, _) = <LaneMap<ReadLastFaultResponse>>::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LaneFaultInfo {

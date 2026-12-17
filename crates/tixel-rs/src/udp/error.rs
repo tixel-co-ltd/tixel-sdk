@@ -2,13 +2,13 @@ use std::string::String;
 
 use thiserror::Error;
 
-use crate::controller::InitError;
+use crate::controller::DiscoveryError;
 
 use tixel_rs_core::protocol::TIXEL_UDP_PORT;
 
 #[derive(Debug, Clone, Error)]
 #[non_exhaustive]
-pub enum UdpError {
+pub enum NetworkError {
     #[error("network interface `{0}` not found")]
     InterfaceNotFound(String),
 
@@ -33,7 +33,7 @@ pub enum UdpError {
     AmbiguousInterface(String),
 
     #[error("device discovery failed: {0}")]
-    Discovery(InitError),
+    Discovery(DiscoveryError),
 
     #[error("geometry declares {expected} devices but {found} are attached")]
     DeviceCountMismatch { expected: usize, found: usize },
@@ -41,7 +41,7 @@ pub enum UdpError {
     #[error("socket error: {0}")]
     Io(String),
 }
-impl From<std::io::Error> for UdpError {
+impl From<std::io::Error> for NetworkError {
     fn from(e: std::io::Error) -> Self {
         Self::Io(std::string::ToString::to_string(&e))
     }

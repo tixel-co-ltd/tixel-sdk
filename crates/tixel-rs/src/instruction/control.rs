@@ -84,7 +84,7 @@ impl Response for EchoResponse {
     fn deserialize(
         &mut self,
         frame: crate::instruction::RxFrame,
-    ) -> Result<Self::Output, crate::instruction::HalError> {
+    ) -> Result<Self::Output, crate::instruction::ResponseError> {
         check_response_error(&frame)?;
         Ok(frame.payload)
     }

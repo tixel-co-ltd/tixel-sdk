@@ -26,9 +26,9 @@ impl Harness {
         let transport = EmulatorTransport::new(num_units);
         let controller = runtime
             .block_on(async {
-                let (controller, receiver) =
+                let (controller, connection) =
                     Controller::open_with(&geometry, transport.clone()).await?;
-                tokio::spawn(receiver.run(None));
+                tokio::spawn(connection.run(None));
                 controller.init().await?;
                 Ok::<_, tixel_rs::Error>(controller)
             })

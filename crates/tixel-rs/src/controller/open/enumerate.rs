@@ -12,8 +12,8 @@ use crate::instruction::{
     AssignId, Discover, Instruction, ReadUnitInfo, ReadUnitInfoOutput, ResetId, Response, RxFrame,
     UnblockDownstream, UnblockDownstreamOutput,
 };
-use crate::transport::Transport;
-use crate::udp::{Channel, RECV_BUFFER_BYTES, UdpError, build_frame};
+use crate::transport::{RECV_BUFFER_BYTES, Transport, TransportExt, build_frame};
+use crate::udp::NetworkError;
 
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,7 +24,7 @@ pub struct UnitEntry {
 
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
-pub enum InitError {
+pub enum DiscoveryError {
     #[error("power cycle required: {reason}")]
     RequirePowerCycle { reason: String },
     #[error("invalid response: {reason}")]
@@ -43,7 +43,7 @@ enum CrossCheckResult {
     Mismatch,
 }
 
-pub(crate) struct InitializerConfig {
+pub(crate) struct EnumeratorConfig {
     pub(crate) retry: usize,
     pub(crate) reset_settle: Duration,
     pub(crate) reset_collect: Duration,
@@ -52,7 +52,7 @@ pub(crate) struct InitializerConfig {
     pub(crate) read_unit_info_collect: Duration,
 }
 
-impl Default for InitializerConfig {
+impl Default for EnumeratorConfig {
     fn default() -> Self {
         Self {
             retry: 3,
@@ -65,16 +65,16 @@ impl Default for InitializerConfig {
     }
 }
 
-pub(crate) struct Initializer<'a, T> {
+pub(crate) struct Enumerator<'a, T> {
     transport: &'a T,
-    pub(crate) config: InitializerConfig,
+    pub(crate) config: EnumeratorConfig,
     pub(crate) msg_id: u16,
     discover_msg_ids: Vec<u16>,
     extra_discover_responses: usize,
 }
 
-impl<'a, T: Transport> Initializer<'a, T> {
-    pub(crate) fn new(transport: &'a T, config: InitializerConfig) -> Self {
+impl<'a, T: Transport> Enumerator<'a, T> {
+    pub(crate) fn new(transport: &'a T, config: EnumeratorConfig) -> Self {
         Self {
             transport,
             config,
@@ -84,24 +84,24 @@ impl<'a, T: Transport> Initializer<'a, T> {
         }
     }
 
-    pub(crate) async fn initialize(&mut self) -> Result<Vec<UnitEntry>, InitError> {
+    pub(crate) async fn enumerate(&mut self) -> Result<Vec<UnitEntry>, DiscoveryError> {
         let mut last_reason = String::new();
         for _ in 0..self.config.retry {
-            match self.initialize_once().await {
+            match self.enumerate_once().await {
                 Ok(tbl) => return Ok(tbl),
-                Err(InitError::Retry { reason }) => {
+                Err(DiscoveryError::Retry { reason }) => {
                     tracing::warn!("device discovery failed; retrying: {reason}");
                     last_reason = reason;
                 }
                 Err(e) => return Err(e),
             }
         }
-        Err(InitError::RequirePowerCycle {
-            reason: format!("initialization retry limit reached ({last_reason})"),
+        Err(DiscoveryError::RequirePowerCycle {
+            reason: format!("discovery retry limit reached ({last_reason})"),
         })
     }
 
-    async fn initialize_once(&mut self) -> Result<Vec<UnitEntry>, InitError> {
+    async fn enumerate_once(&mut self) -> Result<Vec<UnitEntry>, DiscoveryError> {
         self.discover_msg_ids.clear();
         self.extra_discover_responses = 0;
 
@@ -110,11 +110,11 @@ impl<'a, T: Transport> Initializer<'a, T> {
             .sleep_until(self.transport.now() + self.config.reset_settle)
             .await;
 
-        let assigned = self.enumerate().await?;
+        let assigned = self.assign_ids().await?;
         let observed = self.read_unit_info().await?;
 
         if self.extra_discover_responses > 0 {
-            return Err(InitError::Retry {
+            return Err(DiscoveryError::Retry {
                 reason: format!(
                     "{} extra discovery responses: a device answered out of turn, \
                      so the device order may not follow the cabling",
@@ -125,19 +125,19 @@ impl<'a, T: Transport> Initializer<'a, T> {
 
         match Self::cross_check(&assigned, &observed) {
             CrossCheckResult::Consistent => Ok(assigned),
-            CrossCheckResult::ExtraneousResponses => Err(InitError::Retry {
+            CrossCheckResult::ExtraneousResponses => Err(DiscoveryError::Retry {
                 reason: "unexpected devices answered the discovery cross-check".to_string(),
             }),
-            CrossCheckResult::Insufficient => Err(InitError::RequirePowerCycle {
+            CrossCheckResult::Insufficient => Err(DiscoveryError::RequirePowerCycle {
                 reason: "fewer devices answered than were discovered".to_string(),
             }),
-            CrossCheckResult::Mismatch => Err(InitError::RequirePowerCycle {
+            CrossCheckResult::Mismatch => Err(DiscoveryError::RequirePowerCycle {
                 reason: "the devices disagree with the discovered order and addresses".to_string(),
             }),
         }
     }
 
-    async fn reset_id(&mut self) -> Result<(), InitError> {
+    async fn reset_id(&mut self) -> Result<(), DiscoveryError> {
         self.send(self.transport.all_devices_dst(), &ResetId)
             .await?;
         let _ = self
@@ -147,12 +147,12 @@ impl<'a, T: Transport> Initializer<'a, T> {
         Ok(())
     }
 
-    async fn enumerate(&mut self) -> Result<Vec<UnitEntry>, InitError> {
+    async fn assign_ids(&mut self) -> Result<Vec<UnitEntry>, DiscoveryError> {
         let mut assigned = Vec::<UnitEntry>::new();
         loop {
             let Some(unassigned) = self.discover().await? else {
                 if assigned.is_empty() {
-                    return Err(InitError::RequirePowerCycle {
+                    return Err(DiscoveryError::RequirePowerCycle {
                         reason: format!(
                             "no device responded to discovery (sent to {ALL_NODES}%{}). \
                              If a device is connected, check the host firewall: the reply comes \
@@ -162,7 +162,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                         ),
                     });
                 }
-                return Err(InitError::Retry {
+                return Err(DiscoveryError::Retry {
                     reason: "device discovery stopped early (is the chain broken?)".to_string(),
                 });
             };
@@ -176,7 +176,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         }
     }
 
-    async fn discover(&mut self) -> Result<Option<Ipv6Addr>, InitError> {
+    async fn discover(&mut self) -> Result<Option<Ipv6Addr>, DiscoveryError> {
         self.send(self.transport.all_devices_dst(), &Discover)
             .await?;
         let current_msg_id = self.msg_id;
@@ -190,7 +190,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                 .create_response()
                 .deserialize(frame)
                 .map(Some)
-                .map_err(|e| InitError::InvalidResponse {
+                .map_err(|e| DiscoveryError::InvalidResponse {
                     reason: format!("{e}"),
                 }),
             None => Ok(None),
@@ -201,7 +201,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         &mut self,
         unassigned: Ipv6Addr,
         unit_id: u8,
-    ) -> Result<Ipv6Addr, InitError> {
+    ) -> Result<Ipv6Addr, DiscoveryError> {
         loop {
             let current = self.msg_id;
             self.send(
@@ -236,7 +236,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         &mut self,
         addr: Ipv6Addr,
         unit_id: u8,
-    ) -> Result<UnblockDownstreamOutput, InitError> {
+    ) -> Result<UnblockDownstreamOutput, DiscoveryError> {
         let frame = loop {
             let current = self.msg_id;
             self.send(self.transport.unicast_dst(addr), &UnblockDownstream)
@@ -258,12 +258,12 @@ impl<'a, T: Transport> Initializer<'a, T> {
         UnblockDownstream
             .create_response()
             .deserialize(frame)
-            .map_err(|e| InitError::InvalidResponse {
+            .map_err(|e| DiscoveryError::InvalidResponse {
                 reason: format!("{e}"),
             })
     }
 
-    async fn read_unit_info(&mut self) -> Result<Vec<UnitEntry>, InitError> {
+    async fn read_unit_info(&mut self) -> Result<Vec<UnitEntry>, DiscoveryError> {
         self.send(self.transport.all_devices_dst(), &ReadUnitInfo)
             .await?;
         let frames = self
@@ -278,7 +278,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
                 let out: ReadUnitInfoOutput =
                     response
                         .deserialize(frame)
-                        .map_err(|e| InitError::InvalidResponse {
+                        .map_err(|e| DiscoveryError::InvalidResponse {
                             reason: format!("{e}"),
                         })?;
                 Ok(UnitEntry {
@@ -309,7 +309,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         &mut self,
         dst: std::net::SocketAddrV6,
         instruction: &I,
-    ) -> Result<(), InitError> {
+    ) -> Result<(), DiscoveryError> {
         let frame = build_frame(self.msg_id, I::tag(), |buf: &mut BytesMut| {
             instruction.serialize(buf);
         });
@@ -320,7 +320,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
         &mut self,
         expected_msg_id: u16,
         timeout: Duration,
-    ) -> Result<Option<RxFrame>, InitError> {
+    ) -> Result<Option<RxFrame>, DiscoveryError> {
         let deadline = self.transport.now() + timeout;
         let mut buf = [0; RECV_BUFFER_BYTES];
         loop {
@@ -347,7 +347,7 @@ impl<'a, T: Transport> Initializer<'a, T> {
     async fn collect_multicast_responses(
         &mut self,
         window: Duration,
-    ) -> Result<Vec<RxFrame>, InitError> {
+    ) -> Result<Vec<RxFrame>, DiscoveryError> {
         let expected = self.msg_id;
         let deadline = self.transport.now() + window;
         let mut out = Vec::new();
@@ -382,8 +382,8 @@ fn parse_frame(src_addr: Ipv6Addr, bytes: &[u8]) -> Option<RxFrame> {
     })
 }
 
-fn io_err(e: UdpError) -> InitError {
-    InitError::Io {
+fn io_err(e: NetworkError) -> DiscoveryError {
+    DiscoveryError::Io {
         reason: e.to_string(),
     }
 }
@@ -426,28 +426,28 @@ mod tests {
 
     #[test]
     fn cross_check_detects_each_case() {
-        type Init<'a> = Initializer<'a, SimTransport>;
+        type Subject<'a> = Enumerator<'a, SimTransport>;
         let a = vec![entry(0), entry(1)];
 
-        assert_eq!(Init::cross_check(&a, &a), CrossCheckResult::Consistent);
+        assert_eq!(Subject::cross_check(&a, &a), CrossCheckResult::Consistent);
 
         let mut extra = a.clone();
         extra.push(entry(7));
         assert_eq!(
-            Init::cross_check(&a, &extra),
+            Subject::cross_check(&a, &extra),
             CrossCheckResult::ExtraneousResponses
         );
 
         let mut twice = a.clone();
         twice.push(entry(0));
         assert_eq!(
-            Init::cross_check(&a, &twice),
+            Subject::cross_check(&a, &twice),
             CrossCheckResult::ExtraneousResponses,
             "two units holding the same id answer from the same address"
         );
 
         assert_eq!(
-            Init::cross_check(&a, &a[..1]),
+            Subject::cross_check(&a, &a[..1]),
             CrossCheckResult::Insufficient
         );
 
@@ -459,7 +459,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            Init::cross_check(&a, &wrong_addr),
+            Subject::cross_check(&a, &wrong_addr),
             CrossCheckResult::Mismatch
         );
     }
@@ -628,16 +628,16 @@ mod tests {
         SimTransport(sim.clone())
     }
 
-    fn initializer(transport: &SimTransport) -> Initializer<'_, SimTransport> {
-        Initializer::new(
+    fn enumerator(transport: &SimTransport) -> Enumerator<'_, SimTransport> {
+        Enumerator::new(
             transport,
-            InitializerConfig {
+            EnumeratorConfig {
                 reset_settle: Duration::from_millis(1),
                 reset_collect: Duration::from_millis(20),
                 discover_timeout: Duration::from_millis(20),
                 unicast_timeout: Duration::from_millis(20),
                 read_unit_info_collect: Duration::from_millis(20),
-                ..InitializerConfig::default()
+                ..EnumeratorConfig::default()
             },
         )
     }
@@ -645,9 +645,9 @@ mod tests {
     #[tokio::test]
     async fn two_units_answering_one_discover_fail_enumeration() {
         let transport = transport(&shared(Sim::new(2, true)));
-        let mut init = initializer(&transport);
-        match init.initialize_once().await {
-            Err(InitError::Retry { reason }) => {
+        let mut enumerator = enumerator(&transport);
+        match enumerator.enumerate_once().await {
+            Err(DiscoveryError::Retry { reason }) => {
                 assert!(reason.contains("extra discovery responses"), "{reason}");
             }
             other => panic!("expected Retry, got {other:?}"),
@@ -657,10 +657,10 @@ mod tests {
     #[tokio::test]
     async fn each_unit_is_addressed_where_its_assign_id_reply_came_from() {
         let transport = transport(&shared(Sim::new(3, false)));
-        let mut init = initializer(&transport);
-        let assigned = init.initialize_once().await.unwrap();
+        let mut enumerator = enumerator(&transport);
+        let assigned = enumerator.enumerate_once().await.unwrap();
         assert_eq!(assigned, vec![entry(0), entry(1), entry(2)]);
-        assert_eq!(init.extra_discover_responses, 0);
+        assert_eq!(enumerator.extra_discover_responses, 0);
     }
 
     #[tokio::test]
@@ -669,8 +669,8 @@ mod tests {
         sim.lost_assign_ids = 10;
         let sim = shared(sim);
         let transport = transport(&sim);
-        let mut init = initializer(&transport);
-        let assigned = init.initialize_once().await.unwrap();
+        let mut enumerator = enumerator(&transport);
+        let assigned = enumerator.enumerate_once().await.unwrap();
         assert_eq!(assigned, vec![entry(0), entry(1)]);
         assert_eq!(sim.borrow().assign_ids, 12);
     }
@@ -681,8 +681,8 @@ mod tests {
         sim.lost_assign_id_replies = 1;
         let sim = shared(sim);
         let transport = transport(&sim);
-        let mut init = initializer(&transport);
-        let assigned = init.initialize_once().await.unwrap();
+        let mut enumerator = enumerator(&transport);
+        let assigned = enumerator.enumerate_once().await.unwrap();
         assert_eq!(assigned, vec![entry(0), entry(1)]);
         assert_eq!(
             sim.borrow().assign_ids,
@@ -696,9 +696,9 @@ mod tests {
         let mut sim = Sim::enumerated(3);
         sim.misses_reset_id = Some(0);
         let transport = transport(&shared(sim));
-        let mut init = initializer(&transport);
-        match init.initialize_once().await {
-            Err(InitError::Retry { reason }) => {
+        let mut enumerator = enumerator(&transport);
+        match enumerator.enumerate_once().await {
+            Err(DiscoveryError::Retry { reason }) => {
                 assert!(reason.contains("unexpected devices"), "{reason}");
             }
             other => panic!("expected Retry, got {other:?}"),
@@ -710,8 +710,8 @@ mod tests {
         let mut sim = Sim::enumerated(3);
         sim.misses_reset_id = Some(0);
         let transport = transport(&shared(sim));
-        let mut init = initializer(&transport);
-        let assigned = init.initialize().await.unwrap();
+        let mut enumerator = enumerator(&transport);
+        let assigned = enumerator.enumerate().await.unwrap();
         assert_eq!(assigned, vec![entry(0), entry(1), entry(2)]);
     }
 }

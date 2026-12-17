@@ -2,7 +2,7 @@ use std::vec::Vec;
 
 use crate::commands::Command;
 use crate::datagram::Expansion;
-use crate::error::{Error, convert_hal};
+use crate::error::Error;
 use crate::instruction::{Instruction, Response, RxFrame, check_response_error};
 
 #[diagnostic::on_unimplemented(
@@ -59,9 +59,9 @@ impl<C: Command> ToAll for C {}
 impl<C: Command> ToOne for C {}
 
 pub(crate) fn check_all(device: usize, frames: Vec<RxFrame>) -> Result<(), Error> {
-    frames
-        .iter()
-        .try_for_each(|frame| check_response_error(frame).map_err(|e| convert_hal(device, e)))
+    frames.iter().try_for_each(|frame| {
+        check_response_error(frame).map_err(|e| Error::from_response(device, e))
+    })
 }
 
 pub(crate) fn exactly<const N: usize>(frames: Vec<RxFrame>) -> Result<[RxFrame; N], Error> {
@@ -76,7 +76,7 @@ pub(crate) fn decode<I: Instruction>(
     instruction
         .create_response()
         .deserialize(frame)
-        .map_err(|e| convert_hal(device, e))
+        .map_err(|e| Error::from_response(device, e))
 }
 
 #[doc(hidden)]

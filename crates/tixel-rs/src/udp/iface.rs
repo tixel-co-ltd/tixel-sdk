@@ -5,12 +5,9 @@ use std::vec::Vec;
 use tixel_rs_core::protocol::{Tag, TixelHeader};
 use zerocopy::FromBytes;
 
-use crate::transport::Transport;
+use crate::transport::{RECV_BUFFER_BYTES, Transport, TransportExt, build_frame};
 
-use super::{
-    Channel, Interface, RECV_BUFFER_BYTES, TokioUdpTransport, TransportOption, UdpError,
-    build_frame,
-};
+use super::{Interface, NetworkError, TokioUdpTransport, TransportOption};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(200);
 const PROBE_MSG_ID: u16 = 0xFFFF;
@@ -46,7 +43,7 @@ fn link_local_interfaces_in(ifaces: Vec<if_addrs::Interface>) -> Vec<LinkLocalIn
     out
 }
 
-pub async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpError> {
+pub async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, NetworkError> {
     let send_buffer_bytes = option.send_buffer_bytes;
     match &option.iface {
         Interface::Auto => autodetect(send_buffer_bytes).await,
@@ -62,8 +59,8 @@ pub async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpE
                         .map(|list| list.iter().any(|i| i.name == *name))
                         .unwrap_or(false)
                     {
-                        true => UdpError::NoLinkLocalAddress(name.clone()),
-                        false => UdpError::InterfaceNotFound(name.clone()),
+                        true => NetworkError::NoLinkLocalAddress(name.clone()),
+                        false => NetworkError::InterfaceNotFound(name.clone()),
                     }
                 })?;
             Ok(TokioUdpTransport::open(iface.scope_id, send_buffer_bytes)?)
@@ -73,7 +70,7 @@ pub async fn resolve(option: &TransportOption) -> Result<TokioUdpTransport, UdpE
 
 async fn autodetect(
     send_buffer_bytes: Option<std::num::NonZeroUsize>,
-) -> Result<TokioUdpTransport, UdpError> {
+) -> Result<TokioUdpTransport, NetworkError> {
     let mut responded = Vec::new();
     for iface in link_local_interfaces_in(if_addrs::get_if_addrs()?) {
         let Ok(transport) = TokioUdpTransport::open(iface.scope_id, send_buffer_bytes) else {
@@ -84,9 +81,9 @@ async fn autodetect(
         }
     }
     match responded.len() {
-        0 => Err(UdpError::NoDeviceFound),
+        0 => Err(NetworkError::NoDeviceFound),
         1 => Ok(responded.pop().expect("checked len").1),
-        _ => Err(UdpError::AmbiguousInterface(
+        _ => Err(NetworkError::AmbiguousInterface(
             responded
                 .iter()
                 .map(|(name, _)| name.as_str())
@@ -96,7 +93,7 @@ async fn autodetect(
     }
 }
 
-async fn probe(transport: &TokioUdpTransport) -> Result<bool, UdpError> {
+async fn probe(transport: &TokioUdpTransport) -> Result<bool, NetworkError> {
     let frame = build_frame(PROBE_MSG_ID, Tag::ReadFirmwareVersion, |_| {});
     transport.send(transport.all_devices_dst(), &frame).await?;
     let deadline = transport.now() + PROBE_TIMEOUT;

@@ -13,8 +13,8 @@ pub struct Client {
 impl Client {
     pub async fn open(geometry: &Geometry, option: &TransportOption) -> Result<Self, Error> {
         let transport = crate::udp::resolve(option).await?;
-        let (controller, receiver) = Controller::open_with(geometry, transport).await?;
-        tokio::spawn(receiver.run(option.heartbeat_interval));
+        let (controller, connection) = Controller::open_with(geometry, transport).await?;
+        tokio::spawn(connection.run(option.heartbeat_interval));
         let client = Self { controller };
         if option.init_on_open {
             client.init().await?;

@@ -61,10 +61,10 @@ pub(crate) async fn open_chain_configured(
     let chain = new_chain(units);
     configure(&mut chain.borrow_mut());
     let geometry = Geometry::new(vec![Tixel::default(); units]);
-    let (controller, receiver) = Controller::open_with(&geometry, ChainTransport(chain.clone()))
+    let (controller, connection) = Controller::open_with(&geometry, ChainTransport(chain.clone()))
         .await
         .unwrap();
-    tokio::spawn(receiver.run(option.heartbeat_interval));
+    tokio::spawn(connection.run(option.heartbeat_interval));
     if option.init_on_open {
         controller.init().await.unwrap();
     }

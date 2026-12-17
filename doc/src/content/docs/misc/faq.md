@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-## `open` が `UdpError::NoDeviceFound` で失敗する
+## `open` が `NetworkError::NoDeviceFound` で失敗する
 
 デバイスがどのネットワークインタフェースからも応答しませんでした.
 以下を確認してください.
@@ -13,17 +13,17 @@ sidebar:
 - デバイスの電源が入っていて, PC と Ethernet ケーブルで接続されているか.
 - ホストのファイアウォールが, 送信元 UDP ポート 34997 からの受信を許可しているか ([ホストのネットワーク設定](/tixel-sdk/getting-started/setup/network/) 参照).
 
-## `open` が `UdpError::NoLinkLocalAddress` で失敗する
+## `open` が `NetworkError::NoLinkLocalAddress` で失敗する
 
 指定したネットワークインタフェースで IPv6 が無効になっています.
 IPv6 を有効にしてください ([ホストのネットワーク設定](/tixel-sdk/getting-started/setup/network/) 参照).
 
-## `open` が `UdpError::AmbiguousInterface` で失敗する
+## `open` が `NetworkError::AmbiguousInterface` で失敗する
 
 複数のネットワークインタフェースからデバイスが応答しました.
 [`TransportOption`](/tixel-sdk/api/basics/transport-option/#interface) の `iface` で使うインタフェースを指定してください.
 
-## `open` が `UdpError::DeviceCountMismatch` で失敗する
+## `open` が `NetworkError::DeviceCountMismatch` で失敗する
 
 `Geometry` に指定したデバイスの台数と, 実際に接続されているデバイスの台数が一致しません.
 `Geometry` の台数と, 全デバイスの電源・Ethernet ケーブルの接続を確認してください.

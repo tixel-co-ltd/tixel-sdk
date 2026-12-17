@@ -53,10 +53,10 @@ If you keep waiting for a send whose reply never arrives, later sends may stop m
 | `Loopback(port)` | The [Simulator](/tixel-sdk/en/guide/simulator/) listening on the given loopback port                       |
 
 `Auto` probes every interface that has an IPv6 link-local address and uses the one on which a device responded.
-If no interface gets a response, the result is `UdpError::NoDeviceFound`; if several do, it is `UdpError::AmbiguousInterface`.
+If no interface gets a response, the result is `NetworkError::NoDeviceFound`; if several do, it is `NetworkError::AmbiguousInterface`.
 In the latter case, choose the interface with `Name`.
 
-If the interface given by `Name` does not exist, the result is `UdpError::InterfaceNotFound`; if it has no IPv6 link-local address, it is `UdpError::NoLinkLocalAddress`.
+If the interface given by `Name` does not exist, the result is `NetworkError::InterfaceNotFound`; if it has no IPv6 link-local address, it is `NetworkError::NoLinkLocalAddress`.
 
 An `Interface` can also be built from a string.
 `"loopback"` gives `Loopback` on the default port (34997), `"loopback:<port>"` gives `Loopback` on that port, and anything else is an interface name.

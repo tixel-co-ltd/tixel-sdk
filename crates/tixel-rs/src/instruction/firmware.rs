@@ -9,7 +9,7 @@ use tixel_rs_core::protocol::FirmwareVersion;
 use zerocopy::{FromBytes, IntoBytes};
 
 use crate::instruction::{
-    Ack, HalError, Instruction, Response, RxFrame, Tag, check_response_error,
+    Ack, Instruction, Response, ResponseError, RxFrame, Tag, check_response_error,
 };
 
 pub struct ReadFirmwareVersion;
@@ -36,11 +36,11 @@ impl Response for ReadFirmwareVersionResponse {
     fn deserialize(
         &mut self,
         frame: crate::instruction::RxFrame,
-    ) -> Result<Self::Output, crate::instruction::HalError> {
+    ) -> Result<Self::Output, crate::instruction::ResponseError> {
         check_response_error(&frame)?;
         FirmwareVersion::read_from_prefix(&frame.payload)
             .map(|(version, _)| version)
-            .map_err(|_| crate::instruction::HalError::InvalidResponse)
+            .map_err(|_| crate::instruction::ResponseError::InvalidResponse)
     }
 }
 
@@ -65,7 +65,7 @@ impl Instruction for ArrayReadFirmwareVersion {
 impl Response for ArrayReadFirmwareVersionResponse {
     type Output = Vec<FirmwareVersion>;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         if frame.payload.is_empty()
             || !frame
@@ -73,14 +73,16 @@ impl Response for ArrayReadFirmwareVersionResponse {
                 .len()
                 .is_multiple_of(size_of::<FirmwareVersion>())
         {
-            return Err(HalError::InvalidResponse);
+            return Err(ResponseError::InvalidResponse);
         }
         frame
             .payload
             .as_chunks::<{ size_of::<FirmwareVersion>() }>()
             .0
             .iter()
-            .map(|c| FirmwareVersion::read_from_bytes(c).map_err(|_| HalError::InvalidResponse))
+            .map(|c| {
+                FirmwareVersion::read_from_bytes(c).map_err(|_| ResponseError::InvalidResponse)
+            })
             .collect()
     }
 }

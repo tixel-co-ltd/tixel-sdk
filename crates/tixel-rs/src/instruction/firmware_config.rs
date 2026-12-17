@@ -5,7 +5,7 @@ use tixel_protocol::GatewayConfigPayload;
 use zerocopy::{FromBytes, IntoBytes};
 
 use crate::{
-    instruction::HalError,
+    instruction::ResponseError,
     instruction::RxFrame,
     instruction::{Ack, Instruction, Response, Tag, check_response_error},
 };
@@ -116,10 +116,10 @@ impl Instruction for GatewayReadConfig {
 impl Response for GatewayReadConfigResponse {
     type Output = FirmwareConfig;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         let (payload, _) = GatewayConfigPayload::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(FirmwareConfig::from_payload(payload))
     }
 }

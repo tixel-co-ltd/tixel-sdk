@@ -7,7 +7,7 @@ use tixel_protocol::{
 use zerocopy::FromBytes;
 
 use crate::{
-    instruction::HalError,
+    instruction::ResponseError,
     instruction::RxFrame,
     instruction::{Ack, Instruction, Response, Tag, check_response_error},
 };
@@ -38,7 +38,7 @@ impl Instruction for ArrayWritePhaseCorrection {
 impl Response for ArrayWritePhaseCorrectionResponse {
     type Output = ();
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)
     }
 }
@@ -127,10 +127,10 @@ impl Instruction for ArrayReadPhaseCorrection {
 impl Response for ArrayReadPhaseCorrectionResponse {
     type Output = Vec<LanePhaseCorrection>;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         let (lanes, _) =
             <LaneMap<BlockSlot<ReadPhaseCorrectionResponse>>>::ref_from_prefix(&frame.payload)
-                .map_err(|_| HalError::InvalidResponse)?;
+                .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LanePhaseCorrection {

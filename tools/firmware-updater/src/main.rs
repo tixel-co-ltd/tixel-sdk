@@ -137,10 +137,10 @@ async fn run_cli(args: Cli) -> Result<()> {
         let transport = tixel_rs::udp::resolve(&option)
             .await
             .context("failed to connect to the devices")?;
-        let (controller, receiver) = Controller::open_with(&geometry, transport)
+        let (controller, connection) = Controller::open_with(&geometry, transport)
             .await
             .context("failed to connect to the devices")?;
-        tokio::spawn(receiver.run(None));
+        tokio::spawn(connection.run(None));
         Ok(controller)
     };
 
@@ -350,10 +350,10 @@ mod tests {
         };
         let geometry = Geometry::new(vec![Tixel::default(); UNITS]);
         let open = || async {
-            let (controller, receiver) = Controller::open_with(&geometry, recorder.clone())
+            let (controller, connection) = Controller::open_with(&geometry, recorder.clone())
                 .await
                 .context("open")?;
-            tokio::spawn(receiver.run(None));
+            tokio::spawn(connection.run(None));
             Ok(controller)
         };
         let result = run(open, &bundle, force, None).await;

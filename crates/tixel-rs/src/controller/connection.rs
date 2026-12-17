@@ -12,8 +12,8 @@ use zerocopy::FromBytes;
 use crate::datagram::Datagram;
 use crate::error::Error;
 use crate::instruction::RxFrame;
-use crate::transport::Transport;
-use crate::udp::{Channel, RECV_BUFFER_BYTES, UdpError, build_frame};
+use crate::transport::{RECV_BUFFER_BYTES, Transport, TransportExt, build_frame};
+use crate::udp::NetworkError;
 
 const MIN_HEARTBEAT_PERIOD: Duration = Duration::from_millis(1);
 
@@ -121,19 +121,19 @@ impl Table {
 
 enum Event {
     Beat,
-    Received(Result<(usize, Ipv6Addr), UdpError>),
+    Received(Result<(usize, Ipv6Addr), NetworkError>),
     Abandoned,
     Message(Option<Message>),
 }
 
-pub struct Receiver<T: Transport> {
+pub struct Connection<T: Transport> {
     transport: T,
     units: Vec<Ipv6Addr>,
     inbox: mpsc::Receiver<Message>,
     table: Table,
 }
 
-impl<T: Transport> Receiver<T> {
+impl<T: Transport> Connection<T> {
     pub(super) fn new(
         transport: T,
         units: Vec<Ipv6Addr>,

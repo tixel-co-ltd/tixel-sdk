@@ -4,7 +4,7 @@ use tixel_protocol::{LANES_PER_UNIT, LaneMap, NUM_BLOCKS_PER_LANE};
 use zerocopy::FromBytes;
 
 use crate::{
-    instruction::HalError,
+    instruction::ResponseError,
     instruction::RxFrame,
     instruction::{Instruction, Response, Tag},
 };
@@ -77,9 +77,9 @@ impl Instruction for ArrayHeartbeat {
 impl Response for ArrayHeartbeatResponse {
     type Output = Vec<LaneHeartbeat>;
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         let (lanes, _) = <LaneMap<u8>>::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(lanes
             .iter()
             .map(|lane| LaneHeartbeat {

@@ -20,10 +20,10 @@ use zerocopy::{FromBytes, IntoBytes};
 async fn open(units: usize) -> (Controller, EmulatorTransport) {
     let geometry = Geometry::new(vec![Tixel::default(); units]);
     let transport = EmulatorTransport::new(units);
-    let (controller, receiver) = Controller::open_with(&geometry, transport.clone())
+    let (controller, connection) = Controller::open_with(&geometry, transport.clone())
         .await
         .unwrap();
-    tokio::spawn(receiver.run(None));
+    tokio::spawn(connection.run(None));
     controller.init().await.unwrap();
     (controller, transport)
 }

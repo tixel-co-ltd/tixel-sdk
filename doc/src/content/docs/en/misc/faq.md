@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-## `open` fails with `UdpError::NoDeviceFound`
+## `open` fails with `NetworkError::NoDeviceFound`
 
 No device responded on any network interface.
 Check the following.
@@ -13,17 +13,17 @@ Check the following.
 - The devices are powered on and connected to the PC with Ethernet cables.
 - The host firewall allows inbound UDP from source port 34997 (see [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/)).
 
-## `open` fails with `UdpError::NoLinkLocalAddress`
+## `open` fails with `NetworkError::NoLinkLocalAddress`
 
 IPv6 is disabled on the specified network interface.
 Enable IPv6 (see [Host Network Setup](/tixel-sdk/en/getting-started/setup/network/)).
 
-## `open` fails with `UdpError::AmbiguousInterface`
+## `open` fails with `NetworkError::AmbiguousInterface`
 
 Devices responded on more than one network interface.
 Specify the interface to use with `iface` of [`TransportOption`](/tixel-sdk/en/api/basics/transport-option/#interface).
 
-## `open` fails with `UdpError::DeviceCountMismatch`
+## `open` fails with `NetworkError::DeviceCountMismatch`
 
 The number of devices in the `Geometry` does not match the number of devices actually connected.
 Check the number of devices in the `Geometry` and the power and Ethernet connections of all devices.

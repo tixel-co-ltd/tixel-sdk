@@ -120,13 +120,13 @@ use tixel_rs_core::protocol::{ErrorKind, TixelHeader};
 
 pub trait Response: Unpin {
     type Output;
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError>;
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError>;
 }
 
 impl Response for () {
     type Output = ();
 
-    fn deserialize(&mut self, _frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, _frame: RxFrame) -> Result<Self::Output, ResponseError> {
         Ok(())
     }
 }
@@ -144,12 +144,12 @@ pub struct Ack;
 impl Response for Ack {
     type Output = ();
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)
     }
 }
 
-pub fn check_response_error(frame: &RxFrame) -> Result<(), HalError> {
+pub fn check_response_error(frame: &RxFrame) -> Result<(), ResponseError> {
     let kind = frame.header.error();
     match kind {
         ErrorKind::NoError => Ok(()),
@@ -160,9 +160,9 @@ pub fn check_response_error(frame: &RxFrame) -> Result<(), HalError> {
                 .copied()
                 .map(ErrorKind::from)
                 .collect();
-            Err(HalError::RemoteUartError { kind: e, lane_diag })
+            Err(ResponseError::RemoteUartError { kind: e, lane_diag })
         }
-        e => Err(HalError::RemoteError(e)),
+        e => Err(ResponseError::RemoteError(e)),
     }
 }
 
@@ -175,7 +175,7 @@ pub struct RxFrame {
 
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
-pub enum HalError {
+pub enum ResponseError {
     #[error("invalid response")]
     InvalidResponse,
     #[error("device returned error code {:#04x}", u8::from(*.0))]

@@ -3,7 +3,7 @@ use std::net::Ipv6Addr;
 use tixel_protocol::{AssignIdRequest, DownstreamFlagsResponse, UnitInfoResponse};
 use zerocopy::{FromBytes, IntoBytes};
 
-use crate::instruction::{Ack, HalError, Instruction, Response, Tag, check_response_error};
+use crate::instruction::{Ack, Instruction, Response, ResponseError, Tag, check_response_error};
 
 pub(crate) struct Discover;
 
@@ -29,7 +29,7 @@ impl Response for DiscoverResponse {
     fn deserialize(
         &mut self,
         frame: crate::instruction::RxFrame,
-    ) -> Result<Self::Output, HalError> {
+    ) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         Ok(frame.src_addr)
     }
@@ -109,10 +109,10 @@ impl Response for ReadUnitInfoResponse {
     fn deserialize(
         &mut self,
         frame: crate::instruction::RxFrame,
-    ) -> Result<Self::Output, HalError> {
+    ) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         let (info, _) = UnitInfoResponse::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(ReadUnitInfoOutput {
             unit_id: info.unit_id,
             addr: frame.src_addr,
@@ -152,10 +152,10 @@ impl Response for UnblockDownstreamResponse {
     fn deserialize(
         &mut self,
         frame: crate::instruction::RxFrame,
-    ) -> Result<Self::Output, HalError> {
+    ) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)?;
         let (flags, _) = DownstreamFlagsResponse::ref_from_prefix(&frame.payload)
-            .map_err(|_| HalError::InvalidResponse)?;
+            .map_err(|_| ResponseError::InvalidResponse)?;
         Ok(UnblockDownstreamOutput {
             downstream_link: flags.downstream_link(),
         })

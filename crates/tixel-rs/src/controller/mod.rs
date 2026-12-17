@@ -1,10 +1,10 @@
+mod connection;
 pub(crate) mod open;
-mod receiver;
 mod send;
 mod sync;
 
-pub use open::{InitError, UnitEntry};
-pub use receiver::Receiver;
+pub use connection::Connection;
+pub use open::{DiscoveryError, UnitEntry};
 pub use send::DeviceController;
 
 use std::vec::Vec;
@@ -19,7 +19,7 @@ use crate::error::Error;
 use crate::instruction;
 use crate::transport::Transport;
 
-use receiver::Message;
+use connection::Message;
 
 pub struct Controller {
     geometry: Geometry,
@@ -31,10 +31,10 @@ impl Controller {
     pub async fn open_with<T: Transport>(
         geometry: &Geometry,
         transport: T,
-    ) -> Result<(Self, Receiver<T>), Error> {
+    ) -> Result<(Self, Connection<T>), Error> {
         let (units, msg_id) = open::open(&transport, geometry.num_devices()).await?;
         let (outbox, inbox) = mpsc::channel(1);
-        let receiver = Receiver::new(
+        let connection = Connection::new(
             transport,
             units.iter().map(|unit| unit.addr).collect(),
             inbox,
@@ -45,7 +45,7 @@ impl Controller {
             units,
             outbox,
         };
-        Ok((controller, receiver))
+        Ok((controller, connection))
     }
 
     pub async fn init(&self) -> Result<(), Error> {
@@ -123,7 +123,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_receiver_sends_heartbeats_at_the_configured_interval() {
+    async fn the_connection_sends_heartbeats_at_the_configured_interval() {
         let option = crate::udp::TransportOption {
             init_on_open: false,
             heartbeat_interval: Some(Duration::from_millis(10)),
@@ -218,17 +218,17 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn dropping_the_controller_stops_its_receiver() {
-        let (controller, receiver) =
+    async fn dropping_the_controller_stops_its_connection() {
+        let (controller, connection) =
             Controller::open_with(&geometry(1), ChainTransport(new_chain(1)))
                 .await
                 .unwrap();
-        let receiving = tokio::spawn(receiver.run(None));
+        let running = tokio::spawn(connection.run(None));
         settle().await;
 
         drop(controller);
 
-        receiving.await.unwrap();
+        running.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

@@ -13,7 +13,7 @@ use tixel_protocol::{
 };
 use tixel_rs::commands::Pattern;
 use tixel_rs::geometry::{Geometry, Tixel};
-use tixel_rs::{Controller, Error, Transport, UdpError};
+use tixel_rs::{Controller, Error, NetworkError, Transport};
 use zerocopy::{FromBytes, IntoBytes};
 
 const UNIT: Ipv6Addr = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0xff, 0xfe00, 1);
@@ -113,14 +113,17 @@ fn run_to_completion<F: Future>(future: F) -> F::Output {
     run_beside(pin!(core::future::pending::<()>()), future)
 }
 
-fn run_beside<F: Future>(mut receiver: Pin<&mut impl Future<Output = ()>>, future: F) -> F::Output {
+fn run_beside<F: Future>(
+    mut connection: Pin<&mut impl Future<Output = ()>>,
+    future: F,
+) -> F::Output {
     let mut future = pin!(future);
     let mut cx = Context::from_waker(Waker::noop());
     for _ in 0..1000 {
         if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
             return output;
         }
-        let _ = receiver.as_mut().poll(&mut cx);
+        let _ = connection.as_mut().poll(&mut cx);
     }
     panic!("the future made no progress without a runtime");
 }
@@ -130,14 +133,14 @@ fn a_controller_runs_on_a_user_transport_without_a_runtime() {
     let geometry = Geometry::new(vec![Tixel::default()]);
     let transport = OneUnitLoopback::default();
 
-    let (controller, receiver) =
+    let (controller, connection) =
         run_to_completion(Controller::open_with(&geometry, transport)).unwrap();
-    let mut receiver = pin!(receiver.run(None));
-    run_beside(receiver.as_mut(), controller.init()).unwrap();
+    let mut connection = pin!(connection.run(None));
+    run_beside(connection.as_mut(), controller.init()).unwrap();
     let phases = geometry.phase_buffer();
     let intensities = geometry.intensity_buffer();
     run_beside(
-        receiver.as_mut(),
+        connection.as_mut(),
         controller.send(Pattern::new(&phases, &intensities)),
     )
     .unwrap();
@@ -153,9 +156,9 @@ async fn open_waits_until_every_unit_locks_to_ptp() {
     let free_run_polls = Rc::clone(&transport.free_run_polls);
     free_run_polls.set(3);
 
-    let (controller, receiver) = Controller::open_with(&geometry, transport).await.unwrap();
+    let (controller, connection) = Controller::open_with(&geometry, transport).await.unwrap();
     tokio::select! {
-        () = receiver.run(None) => unreachable!(),
+        () = connection.run(None) => unreachable!(),
         result = controller.init() => result.unwrap(),
     }
 
@@ -170,7 +173,7 @@ fn a_geometry_that_does_not_match_the_chain_is_rejected() {
 
     assert!(matches!(
         opened,
-        Err(Error::Network(UdpError::DeviceCountMismatch {
+        Err(Error::Network(NetworkError::DeviceCountMismatch {
             expected: 2,
             found: 1
         }))

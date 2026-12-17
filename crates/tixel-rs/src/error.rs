@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use crate::instruction::HalError;
-use crate::udp::UdpError;
+use crate::instruction::ResponseError;
+use crate::udp::NetworkError;
 use tixel_rs_core::params::{EMISSION_MAX_INDICES, MOD_BUFFER_SAMPLES, NUM_FOCI_MAX};
 use tixel_rs_core::protocol::{ErrorKind as WireErrorKind, MAX_PAYLOAD_SIZE};
 
@@ -18,10 +18,10 @@ pub enum Error {
     },
     #[error("timed out waiting for response")]
     Timeout,
-    #[error("the receiver task is not running")]
-    ReceiverStopped,
+    #[error("the connection task is not running")]
+    ConnectionClosed,
     #[error("network error: {0}")]
-    Network(#[from] UdpError),
+    Network(#[from] NetworkError),
     #[error("invalid payload: {0}")]
     InvalidPayload(#[from] PayloadError),
     #[error("invalid response")]
@@ -47,16 +47,16 @@ impl Error {
             wire: kind,
         }
     }
-}
 
-pub(crate) fn convert_hal(device: usize, e: HalError) -> Error {
-    match e {
-        HalError::RemoteError(kind) => Error::device(device, kind),
-        HalError::RemoteUartError { kind, lane_diag } => {
-            tracing::debug!("device {device} per-lane status: {lane_diag:?}");
-            Error::device(device, kind)
+    pub(crate) fn from_response(device: usize, e: ResponseError) -> Self {
+        match e {
+            ResponseError::RemoteError(kind) => Self::device(device, kind),
+            ResponseError::RemoteUartError { kind, lane_diag } => {
+                tracing::debug!("device {device} per-lane status: {lane_diag:?}");
+                Self::device(device, kind)
+            }
+            ResponseError::InvalidResponse => Self::InvalidResponse,
         }
-        HalError::InvalidResponse => Error::InvalidResponse,
     }
 }
 

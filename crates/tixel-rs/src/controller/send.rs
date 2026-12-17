@@ -3,7 +3,7 @@ use std::future::Future;
 use tixel_rs_core::protocol::{MAX_PAYLOAD_SIZE, Tag};
 use tokio::sync::oneshot;
 
-use super::receiver::{Message, Payloads, Replies};
+use super::connection::{Message, Payloads, Replies};
 use super::{Controller, frame_tag};
 use crate::commands::{Decode, Distribution, Request, ToAll, ToOne};
 use crate::datagram::{Frame, Frames};
@@ -68,7 +68,7 @@ impl Controller {
                     reply,
                 })
                 .await
-                .map_err(|_| Error::ReceiverStopped)?;
+                .map_err(|_| Error::ConnectionClosed)?;
             pending.push(replies);
         }
         Ok((pending, decode))
@@ -113,7 +113,7 @@ async fn collect(
 ) -> Result<Vec<Vec<RxFrame>>, Error> {
     let mut replies: Vec<Vec<RxFrame>> = (0..num_units).map(|_| Vec::new()).collect();
     for round in pending {
-        for (unit, frame) in round.await.map_err(|_| Error::ReceiverStopped)?? {
+        for (unit, frame) in round.await.map_err(|_| Error::ConnectionClosed)?? {
             replies[unit].push(frame);
         }
     }

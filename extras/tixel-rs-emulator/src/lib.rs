@@ -78,9 +78,9 @@ impl Emulator {
         F: AsyncFnOnce(&mut Recorder) -> Result<(), EmulatorError>,
     {
         let transport = EmulatorTransport::new(self.geometry.num_devices());
-        let (controller, receiver) =
+        let (controller, connection) =
             Controller::open_with(&self.geometry, transport.clone()).await?;
-        let mut receiving = pin!(receiver.run(None));
+        let mut running = pin!(connection.run(None));
         let mut work = pin!(async {
             controller.init().await?;
             let start_wave = transport.with_chain(|chain| chain.elapsed_waves());
@@ -100,7 +100,7 @@ impl Emulator {
             if let Poll::Ready(done) = work.as_mut().poll(cx) {
                 return Poll::Ready(done);
             }
-            let _ = receiving.as_mut().poll(cx);
+            let _ = running.as_mut().poll(cx);
             Poll::Pending
         })
         .await?;

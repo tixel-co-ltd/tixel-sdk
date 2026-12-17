@@ -1,7 +1,7 @@
 use bytes::{Bytes, BytesMut};
 
 use crate::{
-    instruction::HalError,
+    instruction::ResponseError,
     instruction::RxFrame,
     instruction::{Instruction, Response, Tag, check_response_error},
 };
@@ -31,7 +31,7 @@ impl Instruction for ArrayWriteOutputMask {
 impl Response for ArrayWriteOutputMaskResponse {
     type Output = ();
 
-    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, HalError> {
+    fn deserialize(&mut self, frame: RxFrame) -> Result<Self::Output, ResponseError> {
         check_response_error(&frame)
     }
 }
