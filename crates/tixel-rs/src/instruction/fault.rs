@@ -19,7 +19,7 @@ use crate::instruction::{
 #[derive(Debug, Clone)]
 pub struct FaultInfo {
     pub panic_count: u32,
-    pub hardfault_count: u32,
+    pub fault_count: u32,
     pub last_kind: FaultKind,
     pub last_line: u32,
     pub last_pc: u32,
@@ -33,7 +33,7 @@ impl From<&ReadLastFaultResponse> for FaultInfo {
     fn from(wire: &ReadLastFaultResponse) -> Self {
         Self {
             panic_count: wire.panic_count.get(),
-            hardfault_count: wire.hardfault_count.get(),
+            fault_count: wire.fault_count.get(),
             last_kind: wire.kind(),
             last_line: wire.last_line.get(),
             last_pc: wire.last_pc.get(),
@@ -56,8 +56,8 @@ impl std::fmt::Display for FaultInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "panic={} hardfault={} kind={:?}",
-            self.panic_count, self.hardfault_count, self.last_kind
+            "panic={} fault={} kind={:?}",
+            self.panic_count, self.fault_count, self.last_kind
         )?;
         match self.last_kind {
             FaultKind::Panic => {
@@ -92,7 +92,7 @@ impl std::fmt::Display for FaultInfo {
                     self.last_pc, self.last_lr
                 )?;
             }
-            FaultKind::BootloaderPrepare => {
+            FaultKind::Bootloader => {
                 let cause = match self.last_line {
                     BOOT_ERROR_FLASH => "flash access",
                     BOOT_ERROR_BAD_MAGIC => "bad state magic",
@@ -188,7 +188,7 @@ mod tests {
     fn info(last_kind: FaultKind) -> FaultInfo {
         FaultInfo {
             panic_count: 0,
-            hardfault_count: 0,
+            fault_count: 0,
             last_kind,
             last_line: 0,
             last_pc: 0,
@@ -206,13 +206,13 @@ mod tests {
         fault.last_lr = 48_000_000;
         assert_eq!(
             fault.to_string(),
-            "panic=0 hardfault=0 kind=ClockMismatch with clk_sys=123000000 Hz clk_peri=48000000 Hz"
+            "panic=0 fault=0 kind=ClockMismatch with clk_sys=123000000 Hz clk_peri=48000000 Hz"
         );
     }
 
     #[test]
-    fn a_bootloader_prepare_failure_names_its_boot_error() {
-        let mut fault = info(FaultKind::BootloaderPrepare);
+    fn a_bootloader_failure_names_its_boot_error() {
+        let mut fault = info(FaultKind::Bootloader);
         fault.last_line = BOOT_ERROR_BAD_MAGIC;
         assert!(fault.to_string().ends_with("(bad state magic, code 2)"));
         fault.last_line = BOOT_ERROR_FLASH;
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn a_bootloader_fault_shows_where_the_bootloader_stopped() {
-        let mut fault = info(FaultKind::BootloaderPrepare);
+        let mut fault = info(FaultKind::Bootloader);
         fault.last_line = BOOT_ERROR_FAULT;
         fault.last_pc = 0x1000_0f12;
         fault.last_lr = 0x1000_0a01;

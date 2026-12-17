@@ -10,7 +10,7 @@ pub const FAULT_KIND_CORE1_PANIC: u32 = 4;
 pub const FAULT_KIND_CORE1_HARDFAULT: u32 = 5;
 pub const FAULT_KIND_CORE1_SPURIOUS_IRQ: u32 = 6;
 pub const FAULT_KIND_CLOCK_MISMATCH: u32 = 7;
-pub const FAULT_KIND_BOOTLOADER_PREPARE: u32 = 8;
+pub const FAULT_KIND_BOOTLOADER: u32 = 8;
 pub const FAULT_KIND_WATCHDOG_RESET: u32 = 9;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub enum FaultKind {
     /// The bootloader could not hand control to the application. `last_line` holds one of the
     /// `BOOT_ERROR_*` codes; for [`BOOT_ERROR_FAULT`] the `last_pc` / `last_lr` / `last_xpsr`
     /// fields hold the bootloader's exception frame.
-    BootloaderPrepare,
+    Bootloader,
     WatchdogReset,
     Unknown(u32),
 }
@@ -50,14 +50,14 @@ impl From<u32> for FaultKind {
             FAULT_KIND_CORE1_HARDFAULT => Self::Core1HardFault,
             FAULT_KIND_CORE1_SPURIOUS_IRQ => Self::Core1SpuriousIrq,
             FAULT_KIND_CLOCK_MISMATCH => Self::ClockMismatch,
-            FAULT_KIND_BOOTLOADER_PREPARE => Self::BootloaderPrepare,
+            FAULT_KIND_BOOTLOADER => Self::Bootloader,
             FAULT_KIND_WATCHDOG_RESET => Self::WatchdogReset,
             other => Self::Unknown(other),
         }
     }
 }
 
-/// `last_line` values for [`FaultKind::BootloaderPrepare`]. 1 and 2 mirror `embassy_boot::BootError`;
+/// `last_line` values for [`FaultKind::Bootloader`]. 1 and 2 mirror `embassy_boot::BootError`;
 /// 3 means the reset vector of the committed ACTIVE image failed the bootloader's check; 4 means
 /// the crystal oscillator did not start; 5 means the bootloader itself hard faulted.
 pub const BOOT_ERROR_FLASH: u32 = 1;
@@ -72,7 +72,7 @@ pub const BOOT_ERROR_FAULT: u32 = 5;
 #[derive(Clone, Copy, FromBytes, IntoBytes, Immutable, KnownLayout, Unaligned)]
 pub struct ReadLastFaultResponse {
     pub panic_count: U32,
-    pub hardfault_count: U32,
+    pub fault_count: U32,
     pub last_kind: U32,
     pub last_line: U32,
     pub last_pc: U32,
@@ -86,7 +86,7 @@ impl ReadLastFaultResponse {
     pub const fn zeroed() -> Self {
         Self {
             panic_count: U32::ZERO,
-            hardfault_count: U32::ZERO,
+            fault_count: U32::ZERO,
             last_kind: U32::ZERO,
             last_line: U32::ZERO,
             last_pc: U32::ZERO,
@@ -144,8 +144,8 @@ mod tests {
             FaultKind::ClockMismatch
         );
         assert_eq!(
-            FaultKind::from(FAULT_KIND_BOOTLOADER_PREPARE),
-            FaultKind::BootloaderPrepare
+            FaultKind::from(FAULT_KIND_BOOTLOADER),
+            FaultKind::Bootloader
         );
         assert_eq!(
             FaultKind::from(FAULT_KIND_WATCHDOG_RESET),
