@@ -7,7 +7,7 @@ use crate::{
 
 pub const PATTERN_MAX_SAMPLES: u16 = 1024;
 pub const NUM_PATTERN_BANKS: u8 = 2;
-pub const PATTERN_DIVIDER_SILENCED_MIN: u16 = 10;
+pub const PATTERN_DIVIDER_SILENCED_MIN: u16 = 5;
 pub const PATTERN_DIVIDER_HOLD: u16 = 0;
 pub const PATTERN_REP_INFINITE: u16 = 0;
 

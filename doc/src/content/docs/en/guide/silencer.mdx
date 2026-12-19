@@ -66,7 +66,7 @@ For how to deal with it, see [Tutorial/Silencer](/tixel-sdk/en/getting-started/t
 
 Regardless of the Silencer settings, no interpolation is performed in the following cases.
 
-- When the sampling frequency of the Pattern (STM) exceeds 4 kHz (the division of `SamplingConfig` is less than 10).
+- When the sampling frequency of the Pattern (STM) exceeds 8 kHz (the division of `SamplingConfig` is less than 5).
   Neither phase nor intensity is interpolated, and the targets are output as they are. Intensity changes caused by the Modulation are not interpolated either.
 
 [^suzuki2020]: Suzuki, Shun, et al. "Reducing amplitude fluctuation by gradual phase shift in midair ultrasound haptics." IEEE transactions on haptics 13.1 (2020): 87-93.
