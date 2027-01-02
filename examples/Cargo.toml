@@ -1,0 +1,22 @@
+[package]
+name = "tixel-examples"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tixel-rs = { workspace = true }
+tixel-rs-pattern = { workspace = true }
+tixel-rs-modulation = { workspace = true }
+
+anyhow = { workspace = true }
+clap = { workspace = true, features = ["derive", "std"] }
+
+tracing-subscriber = { version = "0.3.24", features = ["fmt", "env-filter"] }
+tokio = { workspace = true, features = [
+    "rt",
+    "macros",
+    "rt-multi-thread",
+    "signal",
+    "time",
+] }

@@ -1,0 +1,25 @@
+[package]
+name = "tixel-firmware-protocol"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+
+[features]
+default = []
+defmt = ["dep:defmt"]
+impl-debug = []
+complex = ["dep:num-complex"]
+
+[dependencies]
+defmt = { workspace = true, optional = true }
+
+zerocopy = { workspace = true, features = ["derive"] }
+num_enum = { workspace = true }
+crc = { workspace = true }
+
+num-complex = { workspace = true, features = ["libm"], optional = true }
+
+[lints]
